@@ -24,8 +24,10 @@ export function AddPhotos({ person, label = 'Add photos', soft = true }) {
   return html`<input ref=${input} type="file" accept="image/*" multiple hidden onChange=${pick}/><button class=${'btn' + (soft ? ' soft' : '')} disabled=${!!busy || demo} onClick=${() => input.current.click()}><${Icon} n="images" fill size=${20}/>${busy || label}</button>`;
 }
 export function Photo({ photo, cls = '' }) {
-  const [src, set] = useState(null), [bad, setBad] = useState(false);
-  useEffect(() => { let on = true; set(null); setBad(false); if (demo) return; urlFor(photo.path).then(u => on && set(u)).catch(() => on && setBad(true)); return () => { on = false; }; }, [photo.path]);
+  const [src, set] = useState(null), [bad, setBad] = useState(false), [tries, again] = useState(0);
+  useEffect(() => { let on = true; set(null); setBad(false); if (demo) return; urlFor(photo.path).then(u => on && set(u)).catch(() => on && setBad(true)); return () => { on = false; }; }, [photo.path, tries]);
+  // A link can expire while the app stays open, so ask for a fresh one once, and again when the connection is back.
+  useEffect(() => { if (!bad) return; const retry = () => again(n => n + 1); if (!tries) retry(); addEventListener('online', retry); return () => removeEventListener('online', retry); }, [bad]);
   return html`<div class=${'photo ' + cls}>${src && !bad ? html`<img src=${src} alt="One of your memories" loading="lazy" onError=${() => { urls.delete(photo.path); setBad(true); }}/>` : bad ? html`<p class="quiet">Photo needs a connection</p>` : ''}</div>`;
 }
 /** Same photo for a whole hour, and every photo appears once before any repeats. */

@@ -13,9 +13,11 @@ export const disableLock = () => localStorage.removeItem(KEY);
 export const lockAvailable = async () => { try { return !!await window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } };
 const random = n => crypto.getRandomValues(new Uint8Array(n));
 
-/** Call straight from a tap. */
-export async function enableLock(email = 'HQ') {
-  const c = await navigator.credentials.create({ publicKey: { challenge: random(32), rp: { name: 'HQ' }, user: { id: random(16), name: email, displayName: email }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000 } });
+/** Why turning the lock on failed, in plain words. */
+export const lockProblem = e => e?.name === 'NotAllowedError' ? 'Face ID was not finished, so the lock is still off.' : 'Face ID could not be set up here. The lock is still off.';
+/** Call straight from a tap: iPhones only show Face ID then. */
+export async function enableLock(name = 'HQ') {
+  let c; try { c = await navigator.credentials.create({ publicKey: { challenge: random(32), rp: { name: 'HQ' }, user: { id: random(16), name, displayName: name }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000 } }); } catch (e) { throw new Error(lockProblem(e)); }
   localStorage.setItem(KEY, toB64(c.rawId));
 }
 async function faceId() {

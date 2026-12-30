@@ -52,7 +52,14 @@ export function dayProgress(habits, isDone, day, preview = false) {
 }
 
 /** Finds a time written in an event title: "12:30 dermatologist", "9am bronson", "dentist tue 4pm". */
+const RANGE = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap]\.?m\.?)?\s*(?:-|\u2013|to)\s*(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\b\.?/i;
 export function titleTime(title = '') {
+  const r = title.match(RANGE);
+  if (r) { // "5-9pm shift": the start is the latest hour before the end. `len` is in hours.
+    const at = (h, m, half) => Number(h) % 12 + (half.toLowerCase() === 'p' ? 12 : 0) + Number(m || 0) / 60, a = Number(r[1]) % 12 + Number(r[2] || 0) / 60; let end = at(r[4], r[5], r[6]);
+    let from = r[3] ? at(r[1], r[2], r[3][0]) : a + 12 < end || a >= end ? a + 12 : a; if (!r[3] && end === 0) from = a + 12; if (end <= from) end += 24;
+    return { h: Math.floor(from), m: Number(r[2] || 0), len: end - from };
+  }
   let m = title.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(a|p)\.?m\b\.?/i);
   if (m) return { h: Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0), m: Number(m[2] || 0) };
   m = title.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
@@ -62,7 +69,7 @@ export function titleTime(title = '') {
   if (h >= 1 && h < 7 && m[1].length === 1) h += 12;
   return { h, m: Number(m[2]) };
 }
-export const cleanTitle = (t = '') => t.replace(/\b(1[0-2]|0?[1-9])(:[0-5]\d)?\s*[ap]\.?m\b\.?|\b([01]?\d|2[0-3]):[0-5]\d\b/gi, '').replace(/\s{2,}/g, ' ').replace(/^[\s\-,@]+|[\s\-,@]+$/g, '') || t;
+export const cleanTitle = (t = '') => t.replace(RANGE, '').replace(/\b(1[0-2]|0?[1-9])(:[0-5]\d)?\s*[ap]\.?m\b\.?|\b([01]?\d|2[0-3]):[0-5]\d\b/gi, '').replace(/\s{2,}/g, ' ').replace(/^[\s\-,@]+|[\s\-,@]+$/g, '') || t;
 
 /** Calendar rule from the owner: a time in the title always beats the time set on the event. */
 export function eventTime(ev) {
@@ -73,7 +80,10 @@ export function eventTime(ev) {
   return { h: d.getHours(), m: d.getMinutes(), fromTitle: false };
 }
 export const eventDays = ev => { // end date of an all-day event is exclusive
-  if (!ev.allDay) return [keyOf(new Date(ev.start))];
+  if (!ev.allDay) { // a trip with set times covers every day, a late night only its first
+    const from = keyOf(new Date(ev.start)), long = new Date(ev.end) - new Date(ev.start) >= 864e5, last = long ? keyOf(new Date(new Date(ev.end) - 1)) : from, days = [];
+    for (let d = from; d <= last && days.length < 60; d = addDays(d, 1)) days.push(d); return days;
+  }
   const out = []; const end = ev.end && ev.end > ev.start ? ev.end : addDays(ev.start, 1);
   for (let d = ev.start; d < end && out.length < 60; d = addDays(d, 1)) out.push(d);
   return out;

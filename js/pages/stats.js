@@ -1,9 +1,10 @@
+import { LifeCards } from '../life.js';
 import { html, useState, Icon, Card, Page, Bars, LineChart, Radar, Scatter, Heat, Meter, buzz, num, shortDate } from '../ui.js';
 import { useStore } from '../store.js';
 import { dayKey, weekday, addDays, lastDays, daysBetween, toDate, sum, avg } from '../logic.js';
 import { counted, findings, dailyCompletion, byWeekday, habitTable, trackedDays, daySeries, goodDays, habitPairs, finishHours, lifeBalance, isRun } from '../insights.js';
 import { gather } from '../gather.js';
-import { startInfo, mean, dayColor } from '../data.js';
+import { startInfo, mean, dayColor } from '../data.js'; import { spentIn } from '../finance.js';
 
 const dec = v => num(v, 1);
 const usd = v => '$' + num(v);
@@ -80,7 +81,7 @@ function records(data, v, completion, table) {
   best('best day rating', v.rating, x => num(x)); best('most habits', v.habits, x => num(x));
   const pages = new Map(); for (const r of data.readlog || []) pages.set(r.day, (pages.get(r.day) || 0) + Math.max(0, r.to - r.from)); best('most pages', pages, x => num(x));
   const streak = [...table].sort((a, b) => b.best - a.best)[0]; if (streak?.best) out.push([streak.best, 'longest streak', streak.name]);
-  let run = 0, top = 0, end; for (const c of completion) { run = c.pct === 100 ? run + 1 : 0; if (run > top) { top = run; end = c.day; } }
+  let run = 0, top = 0, end; for (const c of completion) { if (c.pct == null) continue; run = c.pct === 100 ? run + 1 : 0; if (run > top) { top = run; end = c.day; } }
   if (top) out.push([top, 'perfect days in a row', `to ${shortDate(end)}`]);
   return out;
 }
@@ -96,7 +97,7 @@ function Months({ data, v, completion, day }) {
   const months = [...new Set([...trackedDays(data, day)].map(d => d.slice(0, 7)))].sort().slice(-6).reverse(); if (!months.length) return null;
   const avgIn = (map, m) => mean([...map].filter(([d]) => d.startsWith(m) && d <= day).map(x => x[1])), show = (x, f) => x == null ? '--' : f(x);
   return html`<${Card} title="Month by month" icon="chart-bar" c="blue" cls="wide"><table class="hx-table"><thead><tr>${['Month', 'Habits', 'Sleep', 'Workouts', 'Miles', 'Rating', 'Spent'].map(t => html`<th scope="col">${t}</th>`)}</tr></thead><tbody>${months.map(m => { const w = (data.workout || []).filter(x => x.day.startsWith(m)), pct = mean(completion.filter(c => c.day.startsWith(m) && c.day < day).map(c => c.pct));
-    return html`<tr key=${m}><th scope="row">${toDate(m + '-01').toLocaleDateString('en-US', { month: 'short' })}</th><td>${show(pct, x => `${num(x)}%`)}</td><td>${show(avgIn(v.sleep, m), dec)}</td><td>${w.length}</td><td>${dec(sum(w.filter(isRun).map(x => x.miles || 0)))}</td><td>${show(avgIn(v.rating, m), num)}</td><td>${v.spending.size ? usd(sum([...v.spending].filter(([d]) => d.startsWith(m)).map(x => x[1]))) : '--'}</td></tr>`; })}</tbody></table></${Card}>`;
+    return html`<tr key=${m}><th scope="row">${toDate(m + '-01').toLocaleDateString('en-US', { month: 'short' })}</th><td>${show(pct, x => `${num(x)}%`)}</td><td>${show(avgIn(v.sleep, m), dec)}</td><td>${w.length}</td><td>${dec(sum(w.filter(isRun).map(x => x.miles || 0)))}</td><td>${show(avgIn(v.rating, m), num)}</td><td>${v.spending.size ? usd(spentIn(data.txn.filter(t => t.day.startsWith(m) && t.day <= day))) : '--'}</td></tr>`; })}</tbody></table></${Card}>`;
 }
 
 function Pace({ data, day, first, days }) {
@@ -125,6 +126,6 @@ export default function Stats() {
     ${days > 0 && cells.length > 0 && html`<${Card} title="Every day so far" icon="squares-four" c="gold" cls="wide"><${Heat} cells=${cells} label="Habit completion, brighter means more done"/></${Card}>`}
     <${Habits} data=${data} day=${day}/>
     ${wall.length > 0 && html`<${Card} title="Records" icon="trophy" c="gold" cls="wide"><div class="hx-wall">${wall.map(([n, t, s]) => html`<${Stat} v=${n} t=${t} s=${s}/>`)}</div></${Card}>`}
-    <${Totals} data=${data} day=${day}/><${Months} data=${data} v=${v} completion=${completion} day=${day}/><${Pace} data=${data} day=${day} first=${first} days=${days}/><${Unlocks} v=${v} days=${days}/>
+    <${LifeCards}/><${Totals} data=${data} day=${day}/><${Months} data=${data} v=${v} completion=${completion} day=${day}/><${Pace} data=${data} day=${day} first=${first} days=${days}/><${Unlocks} v=${v} days=${days}/>
   </${Page}>`;
 }

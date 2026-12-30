@@ -11,6 +11,7 @@ const short = day => toDate(day).toLocaleDateString('en-US', { month: 'short', d
 const when = x => `${toDate(x.day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${x.t ? ', ' + fmtTime(x.t) : ''}`;
 const away = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
 const items = n => `${n} ${n === 1 ? 'thing' : 'things'}`;
+const dueAt = x => { const d = toDate(x.day); d.setHours(x.t ? x.t.h : 23, x.t ? x.t.m : 59, 0, 0); return d; };
 const isDone = x => has('schooldone:' + x.id);
 
 function tick(x, el) {
@@ -28,8 +29,8 @@ function Item({ x, color }) {
 function Hero({ x, color }) {
   if (!x) return html`<${Card} title="Next deadline" icon="target" cls="wide"><p class="quiet">Nothing open. New assignments and exams show up here.</p></${Card}>`;
   // Hours matter once it is close; the ring empties over the last two weeks.
-  const d = toDate(x.day); d.setHours(x.t ? x.t.h : 23, x.t ? x.t.m : 59, 0, 0); const h = Math.max(0, Math.floor((d - Date.now()) / 36e5)), close = h < 48;
-  return html`<${Card} title="Next deadline" icon="target" cls="wide"><div class="sch-hero"><${Rings} size=${104} rings=${[{ value: Math.max(1, 14 - x.left), max: 14, color, label: 'Time used of two weeks' }]}><b>${close ? h : x.left}</b><span>${close ? 'hours' : 'days'}</span></${Rings}>
+  const h = Math.max(0, Math.ceil((dueAt(x) - Date.now()) / 36e5)), close = h < 48;
+  return html`<${Card} title="Next deadline" icon="target" cls="wide"><div class="sch-hero"><${Rings} size=${104} rings=${[{ value: Math.max(1, 14 - x.left), max: 14, color, label: 'Time used of two weeks' }]}><b>${!h ? 'Past' : close ? h : x.left}</b><span>${!h ? 'due' : close ? h === 1 ? 'hour' : 'hours' : 'days'}</span></${Rings}>
     <div><b>${x.name}</b><p class="quiet">${[x.course, when(x)].filter(Boolean).join(', ')}</p><button class="btn" onClick=${e => tick(x, e.currentTarget)}><${Icon} n="check" size=${18}/>Mark done</button></div></div></${Card}>`;
 }
 function Workload({ all, today, color }) {
@@ -60,7 +61,7 @@ function Due({ all, color, canvas, cal }) {
   const groups = [['This week', open.filter(x => x.left < 7)], ['Later', open.filter(x => x.left >= 7)]].filter(g => g[1].length);
   return html`${groups.map(([t, l]) => html`<${Card} key=${t} title=${`${t}, ${l.length}`} icon="list-checks">${l.map(x => html`<${Item} key=${x.id} x=${x} color=${color(x.course)}/>`)}</${Card}>`)}
     ${(finished.length > 0 || older.length > 0) && html`<${Card} title=${`Done, ${finished.length + older.length}`} icon="check-circle" c="gold">${finished.map(x => html`<${Item} key=${x.id} x=${x} color=${color(x.course)}/>`)}${older.slice(0, 8).map(d => { const x = { id: d.id.slice(11), name: d.title }; return html`<div key=${d.id} class="row sch-done"><${Tick} x=${x} done=${true}/><div><b>${d.title}</b><small>Ticked ${short(d.day)}</small></div></div>`; })}</${Card}>`}
-    ${!canvas?.data && html`<${Card} title="Canvas" icon="graduation-cap"><p class="quiet">Not connected yet. Add your Canvas calendar link to see due dates.</p><button class="btn soft sch-gap" onClick=${() => { buzz(); go('settings'); }}>Open Settings</button></${Card}>`}
+    ${!canvas?.data && html`<${Card} title="Canvas" icon="graduation-cap"><p class="quiet">${canvas?.error ? 'Canvas could not be read. Check the link in Settings.' : 'Not connected yet. Add your Canvas calendar link to see due dates.'}</p><button class="btn soft sch-gap" onClick=${() => { buzz(); go('settings'); }}>Open Settings</button></${Card}>`}
     ${(canvas?.data || cal?.data) && html`<p class="quiet wide">${[canvas && updated(canvas) && `Canvas: ${updated(canvas)}`, cal && updated(cal) && `Calendar: ${updated(cal)}`].filter(Boolean).join('. ')}</p>`}`;
 }
 function CourseSheet({ c, term, onClose }) {
@@ -109,11 +110,11 @@ function Gpa() {
 }
 export default function School() {
   useStore(); const today = dayKey(), canvas = feed('canvas'), cal = feed('calendar');
-  const all = schoolItems(canvas?.data?.events, cal?.data?.events, today), open = all.filter(x => !isDone(x));
+  const all = schoolItems(canvas?.data?.events, cal?.data?.events, today), open = all.filter(x => !isDone(x)), next = open.find(x => dueAt(x) > Date.now()) || open[0];
   const names = [...new Set([...all.map(x => x.course), ...list('course').map(c => c.name)].filter(Boolean))].sort();
   const color = course => course ? HUES[names.indexOf(course) % HUES.length] : 'var(--ink-2)';
   return html`<${Page} title="School" back="more" editable>
-    ${(canvas?.data || cal?.data || all.length > 0) && html`<${Hero} x=${open[0]} color=${color(open[0]?.course)}/><${Workload} all=${all} today=${today} color=${color}/><${Courses} open=${open} color=${color}/><${Exams} open=${open}/>`}
+    ${(canvas?.data || cal?.data || all.length > 0) && html`<${Hero} x=${next} color=${color(next?.course)}/><${Workload} all=${all} today=${today} color=${color}/><${Courses} open=${open} color=${color}/><${Exams} open=${open}/>`}
     <${Semester} events=${cal?.data?.events} today=${today}/>
     <${Due} all=${all} color=${color} canvas=${canvas} cal=${cal}/>
     <${Gpa}/></${Page}>`;

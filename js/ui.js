@@ -13,10 +13,11 @@ export function burst(el, color = 'var(--gold)') { if (!el || matchMedia('(prefe
 let editing = false; const editFns = new Set(); export const setEditing = v => { editing = v; editFns.forEach(f => f()); };
 export function useEditing() { const [, set] = useState(0); useEffect(() => { const f = () => set(n => n + 1); editFns.add(f); return () => editFns.delete(f); }, []); return editing; }
 
-export const money = (n, cents = false) => n == null ? '--' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
-export const num = (n, d = 0) => n == null ? '--' : n.toLocaleString('en-US', { maximumFractionDigits: d });
+const tidy = (n, d) => Math.round(n * 10 ** d) / 10 ** d || 0; // never "-0"
+export const money = (n, cents = false) => n == null ? '--' : tidy(n, cents ? 2 : 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
+export const num = (n, d = 0) => n == null ? '--' : tidy(n, d).toLocaleString('en-US', { maximumFractionDigits: d });
 export const shortDate = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
-export const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`; };
+export const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : m < 2160 ? '1 day ago' : `${Math.round(m / 1440)} days ago`; };
 
 /** c = color: blue cyan violet pink red orange gold lime green. half = two per row on phones. to = whole card opens a page. */
 export const Card = ({ title, icon, action, onAction, to, children, cls = '', c = 'blue', half }) => { const inner = html`${title && html`<header class="card-h">${icon && html`<${Icon} n=${icon} fill size=${15}/>`}<h2>${title}</h2>${action ? html`<button class="link" onClick=${onAction || (() => go(to))}>${action}</button>` : to && html`<${Icon} n="caret-right" size=${13} cls="more"/>`}</header>`}${children}`; const k = `card c-${c} ${half ? 'half' : ''} ${cls}`;

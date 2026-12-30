@@ -43,7 +43,7 @@ function DayRow({ x, tag, open }) {
 }
 
 export default function Days() {
-  useStore(); const today = dayKey(), [year, setYear] = useState(+today.slice(0, 4)), [day, setDay] = useState(null), [q, setQ] = useState(''), [filter, setFilter] = useState('all'), [shown, setShown] = useState(14);
+  useStore(); const today = dayKey(), [picked, setYear] = useState(null), year = picked ?? +today.slice(0, 4), [day, setDay] = useState(null), [q, setQ] = useState(''), [filter, setFilter] = useState('all'), [shown, setShown] = useState(14);
   const checks = list('checkin'), moments = list('moment'), start = settings().startDay, all = ratingsOf(checks, null, today), rated = new Map([...ratingsOf(checks, start, today)].filter(([d]) => +d.slice(0, 4) === year));
   const every = feedDays(checks, moments, today), feed = q || filter !== 'all' ? feedDays(checks, moments, today, { q, filter }) : every, first = +(every.at(-1)?.day || today).slice(0, 4), practice = [...all.keys()].some(d => +d.slice(0, 4) === year && !rated.has(d));
   const then = [['A year ago', yearBack(today)], ['A month ago', monthBack(today)]].map(([t, d]) => [t, every.find(x => x.day === d)]).filter(x => x[1]);

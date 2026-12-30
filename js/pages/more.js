@@ -27,6 +27,9 @@ function tiles(day) {
     ['journal', 'notebook', 'Days', 'violet', list('moment').filter(m => m.day === day).length, 'notes today', days.map(d => list('moment').filter(m => m.day === d).length)],
     ['stats', 'chart-line', 'Stats', 'cyan', scores[13] ?? '--', 'day score', scores],
     ['habits', 'list-checks', 'Habits', 'gold', list('habit').filter(h => !h.archived).length, 'active', days.map(d => progress(d).done.length)],
+    ['files', 'note-pencil', 'Notes and files', 'blue', list('note').length + (feed('google')?.data?.drive?.length || 0), 'notes and recent files'],
+    ['music', 'music-notes', 'Music', 'violet', feed('spotify')?.data?.top?.short?.tracks?.length || '--', 'favorite songs lately'],
+    ['ai', 'sparkle', 'Claude', 'orange', feed('claude')?.data?.week ? `${Math.round(feed('claude').data.week.pct)}%` : '--', 'of your weekly limit'],
     ['settings', 'gear', 'Settings', 'cyan', `${cs.filter(c => c.ok).length}/${cs.length}`, 'connected'],
   ];
 }
@@ -38,6 +41,7 @@ const SEARCH = [
   ['goal', 'target', 'Goal', g => [g.title, ...(g.steps || []).map(s => s.t)].join(' '), () => 'goals'],
   ['moment', 'notebook', 'Days', m => m.text, () => 'journal'],
   ['movie', 'film-slate', 'Movie', m => m.title, () => 'fun'],
+  ['note', 'note-pencil', 'Note', n => `${n.title} ${n.text || ''}`, () => 'files'],
   ['book', 'book-open', 'Book', b => `${b.title} ${b.author || ''}`, () => 'fun'],
   ['fun', 'confetti', 'Fun idea', f => f.title, () => 'fun'],
 ];

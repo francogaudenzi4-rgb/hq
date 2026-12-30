@@ -8,7 +8,7 @@ const logo = t => t.logo || t.logos?.[0]?.href || '';
 export function game(e) {
   const c = e.competitions[0], us = c.competitors.find(x => x.team.abbreviation === ABBR), them = c.competitors.find(x => x !== us); if (!us || !them) return null;
   const st = c.status?.type || {}, a = score(us.score), b = score(them.score);
-  return { id: e.id, week: e.week?.number ?? null, date: e.date, timeKnown: e.timeValid !== false, home: us.homeAway === 'home', opponent: them.team.displayName, oppAbbr: them.team.abbreviation, oppLogo: logo(them.team), oppRecord: rec(them), tv: (c.broadcasts || []).map(b => b.media?.shortName || b.names?.[0]).filter(Boolean).join(', '), state: st.state || 'pre', detail: st.shortDetail || '', us: a, them: b, won: st.completed ? a > b : null, tied: st.completed ? a === b : null };
+  return { id: e.id, week: e.week?.number ?? null, round: e.seasonType?.type === 3 ? e.week?.text || 'Playoffs' : null, date: e.date, timeKnown: e.timeValid !== false, home: us.homeAway === 'home', opponent: them.team.displayName, oppAbbr: them.team.abbreviation, oppLogo: logo(them.team), oppRecord: rec(them), tv: (c.broadcasts || []).map(b => b.media?.shortName || b.names?.[0]).filter(Boolean).join(', '), state: st.state || 'pre', detail: st.shortDetail || '', us: a, them: b, won: st.completed ? a > b : null, tied: st.completed ? a === b : null };
 }
 const all = stand => (stand?.children || []).flatMap(c => c.standings?.entries || []);
 /** League rank of points scored and allowed per game, and where an eliminated team would draft. */
@@ -23,7 +23,7 @@ export function league(rows, abbr = ABBR) {
 const leadersOf = sum => (sum?.leaders || []).find(t => t.team?.abbreviation === ABBR)?.leaders?.map(l => { const top = l.leaders?.[0]; return top?.athlete && { stat: l.displayName || l.name, name: top.athlete.displayName, pos: top.athlete.position?.abbreviation || '', value: top.displayValue || '', photo: top.athlete.headshot?.href || '' }; }).filter(Boolean) || [];
 const hex = c => /^[0-9a-f]{6}$/i.test(c || '') ? '#' + c : '';
 export async function nfl() {
-  const [team, sched, stand, news] = await Promise.all([soft(get(`${S}/teams/${TEAM}`)), get(`${S}/teams/${TEAM}/schedule`), soft(get('https://site.api.espn.com/apis/v2/sports/football/nfl/standings')), soft(get(`${S}/news?team=${TEAM}&limit=12`))]);
+  const [team, sched, stand, news] = await Promise.all([soft(get(`${S}/teams/${TEAM}`)), get(`${S}/teams/${TEAM}/schedule?seasontype=2`), soft(get('https://site.api.espn.com/apis/v2/sports/football/nfl/standings')), soft(get(`${S}/news?team=${TEAM}&limit=12`))]);
   let games = (sched.events || []).map(game).filter(Boolean);
   if (!games.some(g => g.state !== 'post')) { const post = await soft(get(`${S}/teams/${TEAM}/schedule?seasontype=3`)); games = games.concat((post?.events || []).map(game).filter(Boolean)); }
   const next = games.find(g => g.state === 'pre') || null, live = games.find(g => g.state === 'in') || null, focus = live || next;
@@ -36,8 +36,9 @@ export async function nfl() {
     live.us = score(mine?.score) ?? live.us; live.them = score(other?.score) ?? live.them; live.detail = head?.status?.type?.shortDetail || live.detail;
     const p = sum?.winprobability?.at(-1)?.homeWinPercentage; live.winPct = p == null ? null : Math.round((live.home ? p : 1 - p) * 100);
   }
-  let sb = sbNow; const wk = sbNow?.week?.number;
-  if (sbNow?.events?.length && sbNow.events.every(e => e.status.type.completed) && next?.week && next.week !== wk && next.week <= 18) sb = await soft(get(`${S}/scoreboard?seasontype=2&week=${next.week}`)) || sbNow;
+  // Playoff weeks start again at 1, so the season type has to match too.
+  let sb = sbNow; const wk = sbNow?.week?.number, type = next?.round ? 3 : 2;
+  if (sbNow?.events?.length && sbNow.events.every(e => e.status.type.completed) && next?.week && (next.week !== wk || sbNow.season?.type !== type)) sb = await soft(get(`${S}/scoreboard?seasontype=${type}&week=${next.week}`)) || sbNow;
   if (next && !live) { const p = +(next.home ? sum?.predictor?.homeTeam : sum?.predictor?.awayTeam)?.gameProjection; next.model = p > 0 ? Math.round(p) : null; }
   if (focus) { focus.line = sum?.pickcenter?.[0]?.details || ''; focus.overUnder = sum?.pickcenter?.[0]?.overUnder ?? null; focus.venue = sum?.gameInfo?.venue?.fullName || ''; focus.tv ||= (sum?.header?.competitions?.[0]?.broadcasts || []).map(b => b.media?.shortName).filter(Boolean).join(', '); }
   const row = e => { const s = Object.fromEntries(e.stats.map(x => [x.name, x.displayValue])); return { abbr: e.team.abbreviation, name: e.team.shortDisplayName, logo: logo(e.team), w: +s.wins || 0, l: +s.losses || 0, t: +s.ties || 0, record: s.overall || '', seed: +s.playoffSeed || 99, clinched: s.clincher || '', pf: s.pointsFor == null ? null : +s.pointsFor, pa: s.pointsAgainst == null ? null : +s.pointsAgainst, streak: s.streak || '', div: s['vs. Div.'] || s.divisionRecord || '', conf: s['vs. Conf.'] || '' }; };
@@ -48,14 +49,16 @@ export async function nfl() {
   return {
     results: done, bye: sched.byeWeek ?? null, ranks, draft, leaders: leadersOf(sum),
     team: { record: me?.record || '', standing: team?.team?.standingSummary || '', logo: logo(team?.team || {}), eliminated: me?.clinched === 'e' }, next, live, last: games.filter(g => g.state === 'post').slice(-5).reverse(), schedule: games.filter(g => g.state === 'pre'),
-    division: afc.filter(t => AFC_WEST.includes(t.abbr)).sort((a, b) => (b.w + b.t / 2) - (a.w + a.t / 2) || a.seed - b.seed), playoffs: { afc: afc.slice(0, 7), nfc: nfc.slice(0, 7) }, week: sb?.week?.number ?? null,
+    division: afc.filter(t => AFC_WEST.includes(t.abbr)).sort((a, b) => (b.w + b.t / 2) - (a.w + a.t / 2) || a.seed - b.seed), playoffs: { afc: afc.slice(0, 7), nfc: nfc.slice(0, 7) }, week: sb?.season?.type === 2 ? sb.week?.number ?? null : null,
     scoreboard: (sb?.events || []).map(e => ({ id: e.id, date: e.date, state: e.status.type.state, detail: e.status.type.shortDetail, away: side(e, 'away'), home: side(e, 'home') })),
     injuries: (focus && sum?.injuries || []).filter(t => t.team.abbreviation === ABBR).flatMap(t => t.injuries.map(i => ({ name: i.athlete.displayName, pos: i.athlete.position?.abbreviation || '', status: i.status, detail: i.details?.type || '' }))),
     news: (news?.articles || []).map(a => ({ title: a.headline, url: a.links?.web?.href || '', source: 'ESPN', date: a.published, image: a.images?.[0]?.url || '' })).filter(a => a.url.startsWith('https://')),
   };
 }
+/** The betting sites name some teams differently from ESPN. */
+export const KALSHI = { WSH: 'WAS', JAX: 'JAC' }, POLY = { LAR: 'la' };
 /** Chance the Chargers win, from Polymarket's public prices. */
 export async function polymarket(next) {
-  if (!next) return null; const slug = `nfl-${(next.home ? next.oppAbbr : ABBR).toLowerCase()}-${(next.home ? ABBR : next.oppAbbr).toLowerCase()}-${next.date.slice(0, 10)}`, p = await get(`https://gamma-api.polymarket.com/markets/slug/${slug}`); if (!p?.outcomes) return null;
+  if (!next) return null; const opp = (POLY[next.oppAbbr] || next.oppAbbr).toLowerCase(), slug = `nfl-${next.home ? opp : 'lac'}-${next.home ? 'lac' : opp}-${next.date.slice(0, 10)}`, p = await get(`https://gamma-api.polymarket.com/markets/slug/${slug}`); if (!p?.outcomes) return null;
   const i = JSON.parse(p.outcomes).findIndex(o => /chargers/i.test(o)); return i < 0 ? null : { pct: Math.round(+JSON.parse(p.outcomePrices)[i] * 100), url: `https://polymarket.com/event/${p.events?.[0]?.slug || slug}` };
 }

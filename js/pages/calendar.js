@@ -3,24 +3,25 @@ import { useStore, feed } from '../store.js';
 import { dayKey, addDays, weekday, toDate, fmtTime, eventDays, eventTime, cleanTitle } from '../logic.js';
 import { countdowns, lanes, eventType, freeTime } from '../school-logic.js';
 
-export const updated = f => f?.fetched_at ? `Updated ${ago(f.fetched_at)}${f.error ? '. Last refresh failed' : ''}` : f?.error ? 'Last refresh failed' : null;
+export const updated = f => f?.data && f.fetched_at ? `Updated ${ago(f.fetched_at)}${f.error ? '. Last refresh failed' : ''}` : f?.error ? 'Last refresh failed' : null;
 const TYPES = { school: ['School', 'var(--blue)'], work: ['Work', 'var(--orange)'], money: ['Money', 'var(--green)'], people: ['People', 'var(--pink)'], sport: ['Sport', 'var(--lime)'], health: ['Health', 'var(--red)'], other: ['Other', 'var(--violet)'] };
 const fmt = (day, o) => toDate(day).toLocaleDateString('en-US', o);
 const short = day => fmt(day, { month: 'short', day: 'numeric' });
 const month = day => day.slice(0, 8) + '01';
 const hrs = n => `${num(n, 1)} hr`;
 const count = n => `${n} ${n === 1 ? 'event' : 'events'}`;
+// Late plans run on to 4 am, when his day ends.
 const WAKE = 8, BED = 23;
 
 // The note appears only when the title's time disagrees with the time set on the event.
 const titleNote = e => { if (!e.t?.fromTitle || e.allDay) return null; const d = new Date(e.start); return d.getHours() === e.t.h && d.getMinutes() === e.t.m ? null : `title says ${fmtTime(e.t)}`; };
 function prep(e) {
-  const t = eventTime(e), type = eventType(e.title), from = t ? t.h + t.m / 60 : null, len = e.allDay ? 1 : (new Date(e.end) - new Date(e.start)) / 36e5;
-  return { ...e, name: cleanTitle(e.title || 'Untitled'), t, type, color: TYPES[type][1], from, to: t ? Math.min(24, from + Math.max(.5, len || 1)) : null };
+  const t = eventTime(e), type = eventType(e.title), from = t ? t.h + t.m / 60 : null, len = t?.len || (e.allDay ? 1 : (new Date(e.end) - new Date(e.start)) / 36e5);
+  return { ...e, name: cleanTitle(e.title || 'Untitled'), t, type, color: TYPES[type][1], from, to: t ? Math.min(28, from + Math.max(.5, len || 1)) : null };
 }
 function index(events) {
   const m = new Map();
-  for (const raw of events) { const e = prep(raw); for (const d of eventDays(raw)) m.set(d, [...(m.get(d) || []), e]); }
+  for (const raw of events) { const e = prep(raw); eventDays(raw).forEach((d, i) => m.set(d, [...(m.get(d) || []), i && !raw.allDay ? { ...e, t: null, from: null, to: null } : e])); } // later days of a trip have no start time
   for (const list of m.values()) list.sort((a, b) => (a.from ?? -1) - (b.from ?? -1));
   return d => m.get(d) || [];
 }
@@ -84,10 +85,10 @@ function Agenda({ on, sel, today }) {
 const OpenGoogle = () => html`<a class="btn soft wide" href="https://calendar.google.com" target="_blank" rel="noopener" onClick=${buzz}><${Icon} n="arrow-square-out" size=${18}/>Open Google Calendar</a>`;
 
 export default function Calendar() {
-  useStore(); const today = dayKey(), f = feed('calendar'); const [sel, setSel] = useState(today);
+  useStore(); const today = dayKey(), f = feed('calendar'); const [picked, setSel] = useState(null), sel = picked ?? today; // unpicked follows today, also after a night in the background
   if (!f?.data) return html`<${Page} title="Calendar" back="more"><div class="wide"><${Empty} icon="calendar-blank" text=${f?.error ? 'Calendar could not be read. Check the address in Settings.' : 'Not connected yet. The calendar address can only be copied on a computer, at calendar.google.com.'} action="Open calendar settings" onAction=${() => go('settings/calendar')}/></div><${OpenGoogle}/></${Page}>`;
   const events = f.data.events || [], on = index(events), start = addDays(sel, -weekday(sel)), days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const pick = d => { buzz(); setSel(d); };
+  const pick = d => { buzz(); setSel(d === today ? null : d); };
   const next = countdowns(events, today, 4);
   return html`<${Page} title="Calendar" back="more" sub=${updated(f)}>
     <div class="wide cal-bar"><button class="icon-btn" aria-label="Previous week" onClick=${() => pick(addDays(sel, -7))}><${Icon} n="caret-left"/></button><h2>${short(start)} to ${short(days[6])}</h2><button class="icon-btn" aria-label="Next week" onClick=${() => pick(addDays(sel, 7))}><${Icon} n="caret-right"/></button><button class="chip" onClick=${() => pick(today)}>Today</button></div>

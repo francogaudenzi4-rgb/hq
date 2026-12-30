@@ -14,59 +14,85 @@ const total = list => list.reduce((a, x) => a + cents(x), 0) / 100;
 /** Known [day, cents] points of each living account, oldest first. Balances of deleted accounts are ignored. */
 function histories(balances, accounts) {
   return accounts.map(a => {
-    const m = new Map(balances.filter(b => b.account === a.id).map(b => [b.day, cents(b.amount)]));
+    const m = new Map(balances.filter(b => b.account === a.id && b.amount != null).map(b => [b.day, cents(b.amount)]));
     if (a.updatedDay && a.amount != null) m.set(a.updatedDay, cents(a.amount));
     return { sign: a.group === 'debt' ? -1 : 1, points: [...m].sort((x, y) => x[0] < y[0] ? -1 : 1) };
   }).filter(h => h.points.length);
 }
 export const firstDays = (balances, accounts) => histories(balances, accounts).map(h => h.points[0][0]).sort();
-/** [{day, value}] with each account carried forward from its first known day. value is null before any. */
-export function netWorthSeries(balances, accounts, days) {
+/**
+ * [{day, value}], each account carried forward from its last known day. value is null before `from`, the first known day.
+ * An account that appears later counts at its first balance from the beginning, so linking it never looks like a gain.
+ */
+export function netWorthSeries(balances, accounts, days, from = firstDays(balances, accounts)[0]) {
   const hs = histories(balances, accounts);
   return days.map(day => {
-    let sum = 0, known = false;
-    for (const h of hs) { const p = h.points.findLast(x => x[0] <= day); if (p) { known = true; sum += h.sign * p[1]; } }
-    return { day, value: known ? sum / 100 : null };
+    if (!hs.length || day < from) return { day, value: null };
+    let sum = 0;
+    for (const h of hs) sum += h.sign * (h.points.findLast(x => x[0] <= day) || h.points[0])[1];
+    return { day, value: sum / 100 };
   });
 }
 export const byGroup = accounts => Object.fromEntries(Object.keys(GROUPS).map(g => [g, total(accounts.filter(a => a.group === g).map(a => a.amount))]));
 export const netWorth = accounts => total(accounts.map(a => (a.group === 'debt' ? -1 : 1) * (+a.amount || 0)));
 
 /** Before the start day everything is a trial and stays visible; after it, trial rows drop out of stats. */
-export const counted = (rows, start, before) => before || !start ? rows : rows.filter(r => r.day >= start || (r.source && r.source !== 'manual')); // real bank records count however old they are
+export const counted = (rows, start, before) => before || !start ? rows : rows.filter(r => r.day >= start || ['plaid', 'wallet'].includes(r.source)); // real purchases count however old they are
 const NOT_SPEND = ['Transfer', 'Pay'];
 export const isSpend = t => t.amount > 0 && !NOT_SPEND.includes(t.category);
-export const isIncome = t => t.amount < 0 && t.category !== 'Transfer';
 export const merchantOf = t => (t.merchant || t.note || t.category || 'Other').trim();
 export const daysInMonth = month => new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
 
-/** The month of `day`, up to and including `day`. Negative amounts are income, never spending. */
+/**
+ * What really went out and came in. A refund, or a friend paying him back, comes off its own category.
+ * A category never drops below zero: what is left over is money in.
+ */
+function tally(rows) {
+  const m = new Map(); let income = 0;
+  for (const t of rows) {
+    if (t.category === 'Transfer') continue;
+    if (t.category === 'Pay') { if (t.amount < 0) income -= cents(t.amount); continue; }
+    const k = t.category || 'Other'; m.set(k, (m.get(k) || 0) + cents(t.amount));
+  }
+  const cats = [...m].filter(([, c]) => c > 0).map(([category, c]) => ({ category, total: c / 100 })).sort((a, b) => b.total - a.total);
+  for (const c of m.values()) if (c < 0) income -= c;
+  return { spent: total(cats.map(c => c.total)), income: income / 100, cats };
+}
+export const spentIn = rows => tally(rows).spent;
+/** Map of day -> spent, for days with any. */
+export function dailySpend(txns) {
+  const by = new Map(); for (const t of txns) by.set(t.day, [...(by.get(t.day) || []), t]);
+  return new Map([...by].map(([d, rows]) => [d, spentIn(rows)]).filter(x => x[1] > 0));
+}
+/** Payments between him and friends, both ways. */
+export function friendsTotal(txns) {
+  const rows = txns.filter(t => t.category === 'Friends');
+  return { paid: total(rows.filter(t => t.amount > 0).map(t => t.amount)), back: total(rows.filter(t => t.amount < 0).map(t => -t.amount)), count: rows.length };
+}
+/** The month of `day`, up to and including `day`. */
 export function monthSpend(txns, day) {
   const rows = txns.filter(t => t.day.startsWith(day.slice(0, 7)) && t.day <= day);
-  const out = rows.filter(isSpend);
-  const cats = [...new Set(out.map(t => t.category || 'Other'))].map(c => ({ category: c, total: total(out.filter(t => (t.category || 'Other') === c).map(t => t.amount)) })).sort((a, b) => b.total - a.total);
-  return { spent: total(out.map(t => t.amount)), income: total(rows.filter(isIncome).map(t => -t.amount)), cats, count: rows.length };
+  return { ...tally(rows), count: rows.length };
 }
 /** Running spending for each day of 'YYYY-MM'. null after `upTo`. */
 export function cumulativeMonth(txns, month, upTo) {
-  let run = 0;
+  const rows = txns.filter(t => t.day.startsWith(month));
   return Array.from({ length: daysInMonth(month) }, (_, i) => {
     const day = `${month}-${String(i + 1).padStart(2, '0')}`;
-    for (const t of txns) if (t.day === day && isSpend(t)) run += cents(t.amount);
-    return upTo && day > upTo ? null : run / 100;
+    return upTo && day > upTo ? null : spentIn(rows.filter(t => t.day <= day));
   });
 }
 /** Estimated month total: what is spent, plus the daily average for the days left. */
 export const projection = (spent, daysCounted, daysLeft) => daysCounted > 0 ? Math.round((spent + spent / daysCounted * daysLeft) * 100) / 100 : null;
 export function merchants(txns) {
   const m = new Map();
-  for (const t of txns.filter(isSpend)) { const name = merchantOf(t), k = name.toLowerCase(), x = m.get(k) || { name, c: 0, count: 0 }; x.c += cents(t.amount); x.count++; m.set(k, x); }
-  return [...m.values()].map(x => ({ name: x.name, total: x.c / 100, count: x.count })).sort((a, b) => b.total - a.total);
+  for (const t of txns.filter(t => ![...NOT_SPEND, 'Friends'].includes(t.category))) { const name = merchantOf(t), k = name.toLowerCase(), x = m.get(k) || { name, c: 0, count: 0 }; x.c += cents(t.amount); if (t.amount > 0) x.count++; m.set(k, x); }
+  return [...m.values()].filter(x => x.c > 0).map(x => ({ name: x.name, total: x.c / 100, count: x.count })).sort((a, b) => b.total - a.total);
 }
 /** Same merchant, similar amount, about a month apart, three times or more. One skipped month is allowed. */
 export function recurring(txns, today) {
   const by = new Map();
-  for (const t of txns.filter(isSpend)) { const k = merchantOf(t).toLowerCase(); by.set(k, [...(by.get(k) || []), t]); }
+  for (const t of txns.filter(t => isSpend(t) && t.category !== 'Friends')) { const k = merchantOf(t).toLowerCase(); by.set(k, [...(by.get(k) || []), t]); }
   const similar = (a, b) => Math.abs(a - b) <= Math.max(1, b * .25), out = [];
   for (const rows of by.values()) {
     const chains = [];
@@ -78,7 +104,7 @@ export function recurring(txns, today) {
       const last = c[c.length - 1];
       // Many other charges of that size means a habit (coffee), not a subscription.
       if (c.length < 3 || daysBetween(last.day, today) > 66 || rows.filter(t => similar(t.amount, last.amount) && t.day >= c[0].day).length > c.length + 1) continue;
-      out.push({ name: merchantOf(last), amount: last.amount, was: c[0].amount, last: last.day, next: addDays(last.day, 30), times: c.length });
+      out.push({ name: merchantOf(last), amount: last.amount, was: c[0].amount, last: last.day, next: addDays(last.day, 30 * Math.max(1, Math.ceil(daysBetween(last.day, today) / 30))), times: c.length });
     }
   }
   return out.sort((a, b) => b.amount - a.amount);
@@ -88,7 +114,7 @@ export function byMonth(txns, today, n = 6) {
   const [y, m] = today.split('-').map(Number);
   return Array.from({ length: n }, (_, i) => {
     const month = keyOf(new Date(y, m - n + i, 1, 12)).slice(0, 7), rows = txns.filter(t => t.day.startsWith(month) && t.day <= today);
-    return { month, spent: total(rows.filter(isSpend).map(t => t.amount)), income: total(rows.filter(isIncome).map(t => -t.amount)), count: rows.length };
+    const { spent, income } = tally(rows); return { month, spent, income, count: rows.length };
   });
 }
 /** Holdings added up by symbol. Money in an account that no holding explains is "Not itemized". */

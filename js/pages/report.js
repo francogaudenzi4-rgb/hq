@@ -1,8 +1,8 @@
 // Morning and night reports: one question per screen, saved as he goes, then the day on one page.
 import { html, useState, useEffect, useRef, useMemo, Icon, Card, Spark, Gauge, Rings, Count, go, buzz, burst, toast, num, money, shortDate } from '../ui.js';
 import { useStore, list, get, has, add, put, patch, remove, feed, settings } from '../store.js';
-import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isDue, isEnd, fmtTime } from '../logic.js';
-import { dayFacts, dayColor, dayWord, isDone, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, weights, habits, streakOf } from '../data.js';
+import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isEnd, fmtTime } from '../logic.js';
+import { dayFacts, dayColor, dayWord, isDone, progress, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, weights, streakOf } from '../data.js';
 import { FEEL, ENERGY, Moods, habitColor, toggleHabit, eventsOn, lineOfHour } from '../parts.js';
 import { openLog } from '../log.js'; import { findings } from '../insights.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
 import { parseArg, stepsFor, resumeStep, filled, peopleFor, counts, ratingsOf, rankIn, rankText } from '../report-logic.js';
@@ -45,10 +45,10 @@ function SleepStep({ day, doc, save, pick }) {
 }
 function WeightStep({ day, next, type }) {
   const own = get('weight:' + day), past = weights().filter(w => w.day < day), last = past.at(-1), goal = settings().weightGoal;
-  const [lb, change, flush] = useDraft(own?.lb ?? last?.lb ?? '', v => { if (!(+v >= 50 && +v <= 600) || own?.lb === +v) return; put('weight', 'weight:' + day, { day, lb: +v, source: 'manual' }); for (const h of habits()) if (h.auto === 'weight' && isDue(h, day) && !isDone(day, h.id)) put('check', checkId(day, h.id), { day, habit: h.id, at: nowIso(), auto: true }); });
+  const [lb, change, flush] = useDraft(own?.lb ?? last?.lb ?? '', v => { if (!(+v >= 50 && +v <= 600) || own?.lb === +v) return; put('weight', 'weight:' + day, { day, lb: +v, source: 'manual' }); for (const h of progress(day).due) if (h.auto === 'weight' && !isDone(day, h.id)) put('check', checkId(day, h.id), { day, habit: h.id, at: nowIso(), auto: true }); });
   const to = v => { change(v); type(v); }, step = d => { buzz(); to(Math.round((+lb + d) * 10) / 10); }, diff = last && +lb ? +lb - last.lb : null;
   return html`<div class="rp-weight"><button aria-label="0.2 less" disabled=${!+lb} onClick=${() => step(-.2)}><${Icon} n="minus" size=${26}/></button><label><input type="number" inputmode="decimal" min="50" max="600" step="any" placeholder="--" aria-label="Weight in pounds" value=${lb} onInput=${e => to(e.target.value)}/><span>pounds</span></label><button aria-label="0.2 more" disabled=${!+lb} onClick=${() => step(.2)}><${Icon} n="plus" size=${26}/></button></div>
-    ${last && html`<p class="rp-fact">${Math.abs(diff) < .05 ? 'Same as' : `${num(Math.abs(diff), 1)} ${diff > 0 ? 'more' : 'less'} than`} ${shortDate(last.day)}${goal && +lb ? html`<span>${Math.abs(goal - lb) < .05 ? 'At your goal' : `${num(Math.abs(goal - lb), 1)} from ${goal}`}</span>` : ''}</p>`}
+    ${diff != null && html`<p class="rp-fact">${Math.abs(diff) < .05 ? 'Same as' : `${num(Math.abs(diff), 1)} ${diff > 0 ? 'more' : 'less'} than`} ${shortDate(last.day)}${goal && +lb ? html`<span>${Math.abs(goal - lb) < .05 ? 'At your goal' : `${num(Math.abs(goal - lb), 1)} from ${goal}`}</span>` : ''}</p>`}
     <button class="btn wide rp-main" disabled=${!(+lb >= 50 && +lb <= 600)} onClick=${() => { buzz(); change(lb); flush(); next(); }}>${own ? 'Saved. Continue' : +lb ? `Log ${num(+lb, 1)} lb` : 'Type your weight'}</button>
     ${past.length > 2 && html`<div class="rp-trail"><span>Last ${Math.min(30, past.length)} weigh-ins<b>${num(past.at(-Math.min(30, past.length)).lb, 1)} to ${num(last.lb, 1)}</b></span><${Spark} values=${past.slice(-30).map(w => w.lb)} color="var(--orange)"/></div>`}`;
 }
@@ -155,7 +155,7 @@ const Said = ({ rows }) => { const on = rows.filter(r => filled(r[2])); return o
 function Events({ day, title }) { const on = feed('calendar')?.data, ev = on ? eventsOn(day) : []; if (day < dayKey() && !ev.length) return null;
   return html`<${Card} half title=${title} icon="calendar-blank" c="blue">${!on ? html`<p class="quiet">Calendar not connected yet. <a href="#/settings/calendar">Connect</a></p>` : ev.length ? html`<div class="rp-ev">${ev.slice(0, 4).map(e => html`<p key=${e.id}><b>${e.name}</b><span>${fmtTime(e.t)}</span></p>`)}${ev.length > 4 && html`<small>${ev.length - 4} more</small>`}</div>` : html`<p class="quiet">Nothing planned. The day is yours.</p>`}</${Card}>`; }
 function Streaks({ f }) { const s = f.p.done.map(h => ({ h, s: streakOf(h, f.day) })).filter(x => x.s.streak > 1).sort((a, b) => b.s.streak - a.s.streak).slice(0, 4);
-  return html`<${Card} half title="Streaks grew" icon="fire" c="red">${s.length ? html`<div class="rp-ev">${s.map(({ h, s }) => html`<p key=${h.id}><b>${h.name}</b><span class=${s.streak === s.best ? 'gold' : ''}>${s.streak}${s.streak === s.best ? ' best' : ' days'}</span></p>`)}</div>` : html`<p class="quiet">Two days in a row starts one. Tomorrow is day two.</p>`}</${Card}>`; }
+  return html`<${Card} half title="Streaks grew" icon="fire" c="red">${s.length ? html`<div class="rp-ev">${s.map(({ h, s }) => html`<p key=${h.id}><b>${h.name}</b><span class=${s.streak === s.best ? 'gold' : ''}>${s.streak}${s.streak === s.best ? ' best' : ' days'}</span></p>`)}</div>` : html`<p class="quiet">Two days in a row starts one.</p>`}</${Card}>`; }
 function Insight({ day }) { const all = findings(gather(), day).slice(0, 5), x = all[((daysBetween('2027-01-01', day) % all.length) + all.length) % all.length]; return x ? html`<${Card} half title="About you" icon=${x.icon} c="violet"><p class="rp-insight">${x.text}</p><small>${x.detail}</small></${Card}>` : null; }
 const Quote = ({ day, part }) => html`<p class="rp-quote">${lineOfHour(toDate(day) / 24 + (part === 'pm' ? 432e5 : 0))}</p>`;
 const Rank = ({ day }) => { const t = rankText(rankIn(ratings(), day), day.slice(0, 7) === dayKey().slice(0, 7) ? 'this month' : 'in ' + toDate(day).toLocaleDateString('en-US', { month: 'long' })); return t && html`<p class="rp-rank"><${Icon} n="trophy" fill size=${17}/>${t}</p>`; };

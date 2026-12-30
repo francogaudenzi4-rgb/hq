@@ -1,10 +1,10 @@
 // Quick-log sheets, opened from the + button or any page with openLog('water').
 import { html, useState, Icon, Sheet, Field, toast, buzz, num, go } from './ui.js';
 import { list, get, add, put, patch, remove, settings, useStore } from './store.js';
-import { dayKey, isDue, checkId } from './logic.js';
+import { dayKey, checkId } from './logic.js'; import { progress } from './data.js';
 let open = () => {}; export const openLog = (kind = 'menu', props) => open({ kind, ...props });
 // A habit linked to weight or exercise ticks itself.
-const autoTick = kind => { const day = dayKey(); for (const h of list('habit')) if (h.auto === kind && isDue(h, day) && !get(checkId(day, h.id))) put('check', checkId(day, h.id), { day, habit: h.id, at: nowIso(), auto: true }); };
+const autoTick = kind => { const day = dayKey(), p = progress(day); return p.due.filter(h => h.auto === kind && !p.done.includes(h)).map(h => put('check', checkId(day, h.id), { day, habit: h.id, at: nowIso(), auto: true })); };
 const nowIso = () => new Date().toISOString();
 export function logWater(oz, name) { const id = add('water', { day: dayKey(), oz, at: nowIso() }); buzz(); toast(`${name || 'Water'}, ${oz} oz`, () => remove(id)); }
 
@@ -20,17 +20,17 @@ function Workout({ close }) {
   const [type, setType] = useState('Run'), [min, setMin] = useState('30'), [mi, setMi] = useState('');
   const T = [['Run', 'person-simple-run'], ['Tennis', 'tennis-ball'], ['Basketball', 'basketball'], ['Weights', 'barbell'], ['Golf', 'golf'], ['Walk', 'person-simple-walk'], ['Bike', 'bicycle'], ['Other', 'lightning']];
   return html`<div class="chips" role="group" aria-label="Exercise">${T.map(([t, i]) => html`<button class="chip" aria-pressed=${t === type} onClick=${() => setType(t)}><${Icon} n=${i} fill size=${18}/>${t}</button>`)}</div>
-    <form class="form" onSubmit=${e => { e.preventDefault(); const id = add('workout', { day: dayKey(), type, minutes: +min, ...(+mi > 0 ? { miles: +mi } : {}), source: 'manual', start: nowIso() }); autoTick('workout'); buzz(); toast(`${type} logged`, () => remove(id)); close(); }}>
+    <form class="form" onSubmit=${e => { e.preventDefault(); const id = add('workout', { day: dayKey(), type, minutes: +min, ...(+mi > 0 ? { miles: +mi } : {}), source: 'manual', start: nowIso() }); const ticked = autoTick('workout'); buzz(); toast(`${type} logged`, () => [id, ...ticked].forEach(remove)); close(); }}>
       <div class="split"><${Field} label="Minutes"><input type="number" inputmode="numeric" min="1" max="900" required value=${min} onInput=${e => setMin(e.target.value)}/></${Field}>${['Run', 'Walk', 'Bike'].includes(type) && html`<${Field} label="Miles"><input type="number" inputmode="decimal" min="0" step="any" value=${mi} onInput=${e => setMi(e.target.value)}/></${Field}>`}</div><button class="btn">Log ${type.toLowerCase()}</button></form>`;
 }
 function Weight({ close }) {
   const last = list('weight').sort((a, b) => a.day < b.day ? 1 : -1)[0]; const [lb, setLb] = useState(last?.lb ?? '');
   const step = d => setLb(v => Math.round((+v + d) * 10) / 10);
-  return html`<form class="form" onSubmit=${e => { e.preventDefault(); const day = dayKey(), id = 'weight:' + day, old = get(id); put('weight', id, { day, lb: +lb, source: 'manual' }); autoTick('weight'); buzz(); toast(`${num(+lb, 1)} lb saved`, () => old ? put('weight', id, old) : remove(id)); close(); }}>
+  return html`<form class="form" onSubmit=${e => { e.preventDefault(); const day = dayKey(), id = 'weight:' + day, old = get(id); put('weight', id, { day, lb: +lb, source: 'manual' }); const ticked = autoTick('weight'); buzz(); toast(`${num(+lb, 1)} lb saved`, () => { old ? put('weight', id, old) : remove(id); ticked.forEach(remove); }); close(); }}>
     <div style="display:flex;gap:10px;align-items:center"><button type="button" class="icon-btn" aria-label="Less" onClick=${() => step(-.2)}><${Icon} n="minus"/></button><input aria-label="Weight in pounds" style="text-align:center;font-size:30px;font-weight:680" type="number" inputmode="decimal" min="50" max="600" step="any" required value=${lb} onInput=${e => setLb(e.target.value)}/><button type="button" class="icon-btn" aria-label="More" onClick=${() => step(.2)}><${Icon} n="plus"/></button></div><button class="btn">Save weight</button></form>`;
 }
 function Text({ close, label, button, place, save }) { const [t, set] = useState(''); return html`<form class="form" onSubmit=${e => { e.preventDefault(); if (!t.trim()) return; const id = save(t.trim()); buzz(); toast('Saved', () => remove(id)); close(); }}><${Field} label=${label}><textarea autofocus placeholder=${place} value=${t} onInput=${e => set(e.target.value)}></textarea></${Field}><button class="btn" disabled=${!t.trim()}>${button}</button></form>`; }
-export const CATS = [['Food', 'fork-knife'], ['Transport', 'car'], ['Fun', 'game-controller'], ['Shopping', 'shopping-bag'], ['Gifts', 'gift'], ['Home', 'house'], ['School', 'graduation-cap'], ['Subscriptions', 'arrows-clockwise'], ['Other', 'dots-three']];
+export const CATS = [['Food', 'fork-knife'], ['Transport', 'car'], ['Fun', 'game-controller'], ['Shopping', 'shopping-bag'], ['Friends', 'users'], ['Gifts', 'gift'], ['Home', 'house'], ['School', 'graduation-cap'], ['Subscriptions', 'arrows-clockwise'], ['Other', 'dots-three']];
 function Spend({ close }) {
   const [amt, setAmt] = useState(''), [cat, setCat] = useState('Food'), [note, setNote] = useState('');
   return html`<form class="form" onSubmit=${e => { e.preventDefault(); const id = add('txn', { day: dayKey(), amount: +amt, category: cat, note: note.trim(), source: 'manual' }); buzz(); toast('Spending saved', () => remove(id)); close(); }}><${Field} label="Amount"><input autofocus type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="0.00" value=${amt} onInput=${e => setAmt(e.target.value)}/></${Field}>
@@ -39,7 +39,7 @@ function Spend({ close }) {
 function Read({ close, book: bookId }) {
   const books = list('book').filter(b => !b.doneDay), book = books.find(b => b.id === bookId) || books[0]; const [p, set] = useState(book?.page ?? '');
   if (!book) return html`<p>No book in progress.</p><button class="btn" onClick=${() => { close(); go('fun'); }}>Add a book</button>`;
-  return html`<form class="form" onSubmit=${e => { e.preventDefault(); const to = +p, from = book.page || 0; add('readlog', { day: dayKey(), book: book.id, from, to }); patch(book.id, { page: to, ...(book.pages && to >= book.pages ? { doneDay: dayKey() } : {}) }); buzz(); toast(to > from ? `${to - from} pages read` : 'Page saved'); close(); }}><p><b>${book.title}</b><br/><small>You were on page ${book.page || 0}${book.pages ? ` of ${book.pages}` : ''}.</small></p><${Field} label="I'm now on page"><input autofocus type="number" inputmode="numeric" min="0" max=${book.pages || 9999} required value=${p} onInput=${e => set(e.target.value)}/></${Field}><button class="btn">Save page</button></form>`;
+  return html`<form class="form" onSubmit=${e => { e.preventDefault(); const to = +p, from = book.page || 0; if (to > from) add('readlog', { day: dayKey(), book: book.id, from, to }); patch(book.id, { page: to, ...(book.pages && to >= book.pages ? { doneDay: dayKey() } : {}) }); buzz(); toast(to > from ? `${to - from} ${to - from === 1 ? 'page' : 'pages'} read` : 'Page saved'); close(); }}><p><b>${book.title}</b><br/><small>You were on page ${book.page || 0}${book.pages ? ` of ${book.pages}` : ''}.</small></p><${Field} label="I'm now on page"><input autofocus type="number" inputmode="numeric" min="0" max=${book.pages || 9999} required value=${p} onInput=${e => set(e.target.value)}/></${Field}><button class="btn">Save page</button></form>`;
 }
 function Food({ close }) {
   const id = 'nutrition:' + dayKey(), old = get(id) || {}; const [f, set] = useState({ calories: old.calories ?? '', protein: old.protein ?? '', carbs: old.carbs ?? '', fat: old.fat ?? '' });

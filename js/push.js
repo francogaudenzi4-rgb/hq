@@ -2,6 +2,8 @@
 import { sb, demo, conn, setConn } from './store.js';
 
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+/** iPhones and iPads only allow notifications when HQ was opened from its home screen icon. */
+export const needsInstall = () => (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) && !isInstalled();
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const subscription = async () => (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()) || null;
 

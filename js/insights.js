@@ -1,5 +1,6 @@
 // Pure stats over plain doc arrays, keyed by kind. No DOM, no store, so node can test it.
 // Everything is indexed once into Maps, so per-day loops never scan a list.
+import { counted as countedRows, dailySpend, isSpend, monthSpend, spentIn } from './finance.js';
 import { addDays, daysBetween, weekday, lastDays, toDate, checkId, habitStats, dayProgress, compare, sum, avg } from './logic.js';
 
 export const KINDS = ['habit', 'check', 'water', 'sleep', 'workout', 'weight', 'checkin', 'nutrition', 'steps', 'readlog'];
@@ -27,7 +28,7 @@ const trimmed = new WeakMap();
 export function counted(data, today) {
   const from = data.settings?.startDay; if (!from || from > today) return data;
   let hit = trimmed.get(data); if (hit?.from === from) return hit.out;
-  const out = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, !Array.isArray(v) ? v : k === 'habit' ? v.map(h => h.start && h.start < from ? { ...h, start: from } : h) : v.filter(d => !d.day || d.day >= from)]));
+  const out = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, !Array.isArray(v) ? v : k === 'habit' ? v.map(h => h.start && h.start < from ? { ...h, start: from } : h) : k === 'txn' ? countedRows(v, from, false) : v.filter(d => !d.day || d.day >= from)]));
   trimmed.set(data, { from, out }); return out;
 }
 const preview = (data, today) => data.settings?.startDay > today;
@@ -171,11 +172,9 @@ export function findings(raw, today) {
   versus('food-week', 'bowl-food', wholeDays(cal), 100, (g, up) => `${fmt(g)} ${up ? 'more' : 'fewer'} calories a day than last week`);
 
   const total = (m, ds) => sum(ds.map(d => m.get(d) || 0));
-  const bought = (data.txn || []).filter(isSpend), spent = sumBy(bought, t => t.amount);
-  const nowSpent = total(spent, week), wasSpent = total(spent, prior);
+  const txn = data.txn || [], nowSpent = spentIn(txn.filter(t => week.includes(t.day))), wasSpent = spentIn(txn.filter(t => prior.includes(t.day)));
   if (nowSpent > 0 && wasSpent > 0 && Math.abs(nowSpent - wasSpent) >= 10) add('spend-week', 'credit-card', `$${fmt(Math.abs(nowSpent - wasSpent))} ${nowSpent > wasSpent ? 'more' : 'less'} spent than last week`, `$${fmt(nowSpent)} in 7 days, was $${fmt(wasSpent)}`, .46);
-  const cats = new Map(); for (const t of bought) if (t.day?.slice(0, 7) === today.slice(0, 7) && t.day <= today) cats.set(t.category || 'Other', (cats.get(t.category || 'Other') || 0) + t.amount);
-  const big = [...cats].sort((a, b) => b[1] - a[1])[0]; if (big) add('spend-top', 'receipt', `${big[0]} is your biggest spend this month`, `$${fmt(big[1])} so far`, .34);
+  const big = monthSpend(txn, today).cats.find(c => c.category !== 'Other'); if (big) add('spend-top', 'receipt', `${big.category} is your biggest spend this month`, `$${fmt(big.total)} so far`, .34);
 
   const read = sumBy(data.readlog, r => Math.max(0, (r.to || 0) - (r.from || 0))), nowRead = total(read, week), wasRead = total(read, prior);
   if (nowRead > 0 && wasRead > 0 && Math.abs(nowRead - wasRead) >= 10) add('read-week', 'book-open', `${fmt(Math.abs(nowRead - wasRead))} ${nowRead > wasRead ? 'more' : 'fewer'} pages than last week`, `${fmt(nowRead)} pages in 7 days`, .43);
@@ -206,7 +205,6 @@ const TOPICS = { water: /^water/, sleep: /^(sleep|bedtime)/, weight: /^weight/, 
 export const pageFinding = (data, today, topic) => findings(data, today).find(f => TOPICS[topic]?.test(f.id)) || null;
 
 // ---- numbers for the health and stats pages ----
-export const isSpend = t => t.amount > 0 && !['Transfer', 'Pay'].includes(t.category);
 const clamp = v => Math.max(0, Math.min(1, v));
 const some = a => { const v = a.filter(x => x != null); return v.length ? avg(v) : null; };
 
@@ -218,7 +216,7 @@ export function daySeries(raw, today) {
   return {
     sleep: sumBy(data.sleep, s => s.hours), water: sumBy(data.water, w => w.oz), exercise: zeros(sumBy(data.workout, w => w.minutes)),
     calories: sumBy(data.nutrition, n => n.calories), rating: sumBy(pms, c => c.rating), energy: meanBy(data.checkin, c => c.energy),
-    stress: sumBy(pms, c => c.stress), habits: sumBy(data.check, () => 1), spending: zeros(sumBy((data.txn || []).filter(isSpend), t => t.amount)),
+    stress: sumBy(pms, c => c.stress), habits: sumBy(data.check, () => 1), spending: zeros(dailySpend(data.txn || [])),
     steps: sumBy(data.steps, s => s.steps),
   };
 }
@@ -257,13 +255,13 @@ export function lifeBalance(raw, today) {
   const data = counted(raw, today), v = daySeries(data, today), now = lastDays(today, 7), was = lastDays(addDays(today, -7), 7), set = data.settings || {};
   const pages = sumBy(data.readlog, r => Math.max(0, (r.to || 0) - (r.from || 0))), good = sumBy((data.moment || []).filter(m => m.good), () => 1);
   const movies = sumBy((data.movie || []).filter(m => m.seen && m.seenDay).map(m => ({ day: m.seenDay })), () => 1);
-  const reached = sumBy(data.contact, () => 1), close = meanBy(data.relation, r => r.score), met = sumBy(data.stranger, () => 1), buys = (data.txn || []).filter(isSpend);
+  const reached = sumBy(data.contact, () => 1), close = meanBy(data.relation, r => r.score), met = sumBy(data.stranger, () => 1), txn = data.txn || [], buys = txn.filter(isSpend);
   const sumOf = (m, ds) => sum(ds.map(d => m.get(d) || 0)), meanOf = (m, ds) => some(ds.map(d => m.get(d) ?? null));
   const part = (label, how, f, show) => { const a = f(now), b = f(was); return a == null && b == null ? null : { label, how, a, b, text: a == null ? 'Nothing this week' : show(a) }; };
   const scaled = (x, k) => x == null ? null : clamp(k(x));
   const usual = ds => { // weekly spending in the four weeks before this stretch
     const before = lastDays(addDays(ds[0], -1), 28), first = buys.reduce((a, t) => t.day < a ? t.day : a, '9999');
-    return first > before[14] ? null : sum(buys.filter(t => t.day >= before[0] && t.day <= before[27]).map(t => t.amount)) / 4;
+    return first > before[14] ? null : spentIn(txn.filter(t => t.day >= before[0] && t.day <= before[27])) / 4;
   };
   const areas = [
     ['Body', [
@@ -274,7 +272,7 @@ export function lifeBalance(raw, today) {
       part('Day rating', 'Average night rating out of 100', ds => scaled(meanOf(v.rating, ds), x => x / 100), x => `${fmt(x * 100)}`),
       part('Energy', 'Average energy from 1 to 5', ds => scaled(meanOf(v.energy, ds), x => (x - 1) / 4), x => `${fmt(x * 4 + 1, 1)} of 5`),
       part('Calm', 'Low stress scores high', ds => scaled(meanOf(v.stress, ds), x => (5 - x) / 4), x => `${fmt(x * 100)}%`)]],
-    ['Money', [part('Spending', 'Half marks means the same as your usual week. Less scores higher.', ds => { const u = usual(ds); return u ? clamp(1 - sum(buys.filter(t => ds.includes(t.day)).map(t => t.amount)) / (2 * u)) : null; }, x => `${fmt(x * 100)}`)]],
+    ['Money', [part('Spending', 'Half marks means the same as your usual week. Less scores higher.', ds => { const u = usual(ds); return u ? clamp(1 - spentIn(txn.filter(t => ds.includes(t.day))) / (2 * u)) : null; }, x => `${fmt(x * 100)}`)]],
     ['People', [
       part('Reached out', 'Calls, texts and visits against 7 a week', ds => reached.size ? clamp(sumOf(reached, ds) / 7) : null, x => `${fmt(x * 100)}%`),
       part('Closeness', 'Your own 1 to 5 scores', ds => scaled(meanOf(close, ds), x => (x - 1) / 4), x => `${fmt(x * 4 + 1, 1)} of 5`),

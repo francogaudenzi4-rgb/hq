@@ -22,4 +22,4 @@ a.fin-job{color:var(--ink);text-decoration:none;min-height:44px}
 .cover b{font-size:14px;line-height:1.15;overflow-wrap:anywhere;overflow:hidden}.cover span{font-size:11px;opacity:.85}
 .shelf{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.shelf .cover{width:88px;height:128px}
 .fun-add{display:flex;gap:8px;margin-bottom:4px}.fun-add input{flex:1;min-width:0}.fun-add .icon-btn{background:var(--surface-2)}
-.stars{display:flex;flex:none;color:var(--gold)}.rate{display:grid;grid-template-columns:repeat(5,1fr)}.rate button{display:grid;place-items:center;min-height:52px;color:var(--gold)}
+.stars{display:flex;flex:none;color:var(--gold)}

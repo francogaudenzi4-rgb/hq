@@ -101,7 +101,8 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), ms = Date.parse;
 export function merge(local, server) {
   const b = local.base?.data || {}, data = { ...server.data };
   for (const k of new Set([...Object.keys(b), ...Object.keys(local.data)])) if (!eq(b[k], local.data[k])) { if (k in local.data) data[k] = local.data[k]; else delete data[k]; }
-  const deleted = local.deleted !== !!local.base?.deleted ? local.deleted : server.deleted;
+  // Without a base it was made here, so it stays, even if another device made the same one and removed it.
+  const deleted = local.base ? (local.deleted !== !!local.base.deleted ? local.deleted : server.deleted) : local.deleted && server.deleted;
   return { ...local, data, deleted, updated_at: new Date(Math.max(ms(local.updated_at), ms(server.updated_at) + 1)).toISOString(), base: { data: server.data, deleted: server.deleted, at: server.updated_at } };
 }
 function incoming(r) {

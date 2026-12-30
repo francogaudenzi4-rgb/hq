@@ -1,7 +1,7 @@
 import { html, useState, useEffect, Icon, Card, Empty, Field, Page, Sheet, Rings, Bars, Heat, toast, buzz, go, setEditing, useEditing } from '../ui.js';
 import { useStore, list, add, patch, get } from '../store.js';
-import { dayKey, addDays, lastDays, weekday, daysBetween, isDue, isEnd, habitStats, pauseHabit, resumeHabit, changeDays, checkId, fmtTime } from '../logic.js';
-import { habits, isDone, startInfo, mean } from '../data.js';
+import { dayKey, addDays, lastDays, weekday, daysBetween, isDue, isEnd, pauseHabit, resumeHabit, changeDays, checkId, fmtTime } from '../logic.js';
+import { habits, isDone, startInfo, mean, progress, counting, streakOf } from '../data.js';
 import { guessHabit, safeLink } from '../people-logic.js';
 
 const ICONS = ['star', 'scales', 'bed', 'pill', 'sparkle', 'tooth', 'shower', 'drop', 'bowl-food', 'fork-knife', 'coffee', 'person-simple-run', 'barbell', 'person-simple-walk', 'bicycle', 'tennis-ball', 'basketball', 'golf', 'book-open', 'cross', 'notebook', 'graduation-cap', 'brain', 'guitar', 'palette', 'camera', 'phone', 'chat-circle', 'users', 'hand-heart', 'heart', 'shield-check', 'eye', 'broom', 'washing-machine', 't-shirt', 'watch', 'moon', 'moon-stars', 'sun', 'piggy-bank', 'target', 'timer', 'fire'];
@@ -10,11 +10,8 @@ const EVERY = [0, 1, 2, 3, 4, 5, 6];
 const GROUPS = [[false, 'Do any time', 'sun'], [true, 'End of the day', 'moon-stars']];
 const pct = (a, b) => b ? Math.round(a / b * 100) : null;
 
-/** Days before the start day are a trial run and stay out of the numbers. */
-const counted = h => { const s = startInfo(); return s.before || (h.start && h.start > s.start) ? h : { ...h, start: s.start }; };
-const statsOf = (h, today) => habitStats(counted(h), d => isDone(d, h.id), today);
 /** 1 done, 0 missed, null when not due (or today and still open). */
-const mark = (h, d, today) => { const c = counted(h); if (c.start && d < c.start) return null; if (isDone(d, h.id)) return 1; return d !== today && isDue(c, d) ? 0 : null; };
+const mark = (h, d, today) => { const c = counting(h, today); if (c.start && d < c.start) return null; if (isDone(d, h.id)) return 1; return d !== today && isDue(c, d) ? 0 : null; };
 
 function HabitSheet({ h, onClose }) {
   const [f, set] = useState({ name: '', icon: 'star', slot: 'any', link: '', ...h, times: h.times || [], days: h.days?.length ? h.days : EVERY });
@@ -46,7 +43,7 @@ function HabitSheet({ h, onClose }) {
 const pause = h => { buzz(); patch(h.id, pauseHabit(h, dayKey())); toast(`${h.name} paused. History is kept.`, () => patch(h.id, { archived: false, archivedOn: null })); };
 
 function Tile({ h, today, editing, rows, i, onEdit }) {
-  const s = statsOf(h, today), k = pct(s.kept, s.total), done = isDone(today, h.id);
+  const s = streakOf(h, today), k = pct(s.kept, s.total), done = isDone(today, h.id);
   const swap = b => { buzz(); patch(h.id, { order: b.order }); patch(b.id, { order: h.order }); };
   const body = html`<header class="hab-h"><span class="dot"><${Icon} n=${h.icon} fill/></span><b>${h.name}</b>${done && html`<${Icon} n="check-circle" fill size=${18} cls="kept"/>`}</header>
     <div class="hab-n"><span class="big">${s.streak}<small> streak</small></span><small>${k == null ? 'New' : `${k}% kept`}</small></div>
@@ -57,7 +54,7 @@ function Tile({ h, today, editing, rows, i, onEdit }) {
 }
 
 function Detail({ h }) {
-  const [edit, setEdit] = useState(false), today = dayKey(), s = statsOf(h, today), k = pct(s.kept, s.total), from = counted(h).start || today;
+  const [edit, setEdit] = useState(false), today = dayKey(), s = streakOf(h, today), k = pct(s.kept, s.total), from = counting(h, today).start || today;
   const span = Math.max(28, Math.min(182, daysBetween(from, today) + 1)), days = lastDays(today, span);
   const byWeekday = EVERY.map(w => { const m = []; for (let d = from; d <= today; d = addDays(d, 1)) if (weekday(d) === w) { const v = mark(h, d, today); if (v != null) m.push(v); } return { label: WEEK[w].slice(0, 2), full: WEEK[w], value: m.length ? Math.round(mean(m) * 100) : null, n: m.length }; });
   const best = byWeekday.filter(b => b.n >= 2).sort((a, b) => b.value - a.value)[0];
@@ -88,7 +85,7 @@ export default function Habits({ arg }) {
   if (one) return html`<${Detail} key=${one.id} h=${one}/>`;
   const rateOn = d => { const m = active.map(h => mark(h, d, today)).filter(v => v != null); return m.length ? mean(m) : null; };
   const month = lastDays(today, 30).map(rateOn), rate = mean(month), before = mean(lastDays(addDays(today, -30), 30).map(rateOn));
-  const doneNow = active.filter(h => isDue(h, today) && isDone(today, h.id)).length, dueNow = active.filter(h => isDue(h, today)).length;
+  const p = progress(today), doneNow = p.done.length, dueNow = p.due.length;
   const weekdays = EVERY.map(w => { const v = mean(lastDays(today, 84).filter(d => weekday(d) === w).map(rateOn)); return { label: WEEK[w].slice(0, 2), full: WEEK[w], value: v == null ? null : Math.round(v * 100) }; });
   const create = () => { setEditing(true); setEdit({}); };
   return html`<${Page} title="Habits" sub=${startInfo().before ? 'Trial run, stats start on your start day' : null} back="more" editable action="Add a habit" onAction=${() => setEdit({})}>

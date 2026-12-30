@@ -1,0 +1,115 @@
+// HQ: shows your recent Drive files, the mail that matters, deliveries and YouTube likes in your own HQ app.
+// It only looks. It cannot open a file, read the text of an email, or send, change, share or delete anything.
+// Paste your HQ address between the quotes, press Save, choose "start" at the top, then press Run.
+const HQ = 'PASTE_YOUR_HQ_ADDRESS_HERE';
+
+/** Run this once. It sends the first update, then sets one timer that repeats it every hour. */
+function start() {
+  send();
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'hourly').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('hourly').timeBased().everyHours(1).create();
+  console.log('Done. HQ now updates every hour. You can close this tab.');
+}
+function hourly() { send(); }
+
+function send() {
+  if (!/^https:\/\/\S+$/.test(HQ)) throw new Error('Paste your HQ address between the quotes on the line that starts with const HQ, then press Save.');
+  if (typeof Drive === 'undefined' || typeof Gmail === 'undefined') throw new Error('The settings file is missing. Paste the settings text from the HQ guide into appsscript.json, press Save, then run start again.');
+  const me = Gmail.Users.getProfile('me').emailAddress, read = [];
+  const google = { drive: files(), mail: mail(me, read) };
+  // These two are extras: when one fails, the rest is still sent.
+  try { google.youtube = youtube(); } catch (e) { console.warn('YouTube was left out this time: ' + e.message); }
+  try { google.deliveries = deliveries(me, read); } catch (e) { console.warn('Deliveries were left out this time: ' + e.message); }
+  const reply = UrlFetchApp.fetch(HQ, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ google }), muteHttpExceptions: true });
+  const code = reply.getResponseCode();
+  if (code === 401) throw new Error('HQ did not accept the address. Copy the newest one from HQ and paste it in again.');
+  if (code !== 200) throw new Error('HQ answered with error ' + code + '. It tries again by itself every hour once start has worked.');
+}
+
+/** Names, links and dates of the 40 files changed last. Never their contents. */
+function files() {
+  const found = Drive.Files.list({ pageSize: 40, orderBy: 'modifiedTime desc', q: "trashed = false and mimeType != 'application/vnd.google-apps.folder'", fields: 'files(id,name,mimeType,webViewLink,modifiedTime,starred)' });
+  return (found.files || []).map(f => ({
+    title: f.name, type: f.mimeType, modified: f.modifiedTime, starred: f.starred === true,
+    link: /^https:\/\/(drive|docs)\.google\.com\//.test(f.webViewLink || '') ? f.webViewLink : 'https://drive.google.com/open?id=' + f.id,
+  }));
+}
+
+// Emails with codes, password resets or sign-in alerts are left out.
+const SECRET_MAIL = /\b\d{4,8}\b.*\bcode\b|\bcode\b.*\b\d{4,8}\b|\b(verif\w*|security|access|log-?in|sign-?in|confirmation|authentication|recovery|backup) codes?\b|\b(otp|2fa|mfa|pass(word|code|key)s?)\b|\bone[- ]time (pin|code)\b|\btwo[- ](factor|step)\b|\bmagic link\b|\bsecurity (alert|notice|notification)|\b(new|unusual|suspicious|unrecognized|failed|blocked)\b.*\b(sign|log)[- ]?(in|on)s?\b|\b(unusual|suspicious) activity\b|\bnew device\b|\b(verify|confirm) your (e-?mail|account|identity|device|phone|log-?in)\b|\baccount recovery\b|\b(sign|log)[- ]?in (attempt|alert|link|request|detected)/i;
+const SKIP = ['CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'SPAM', 'TRASH'];
+
+const head = (m, name) => ((m.payload.headers || []).find(h => h.name.toLowerCase() === name) || {}).value || '';
+const mailLink = (me, thread) => 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(me) + '#all/' + thread;
+
+/** Sender, subject and date of up to 25 recent threads. The permission used here cannot read the message text. */
+function mail(me, read) {
+  const list = (labelIds, maxResults) => (Gmail.Users.Threads.list('me', { labelIds, maxResults }).threads || []).map(t => t.id);
+  const unread = list(['INBOX', 'CATEGORY_PERSONAL', 'UNREAD'], 500).length;
+  const ids = [...new Set([...list(['INBOX', 'CATEGORY_PERSONAL'], 25), ...list(['IMPORTANT'], 25), ...list(['STARRED'], 25)])];
+  const oldest = Date.now() - 14 * 864e5, threads = [];
+  for (const id of ids) {
+    const all = Gmail.Users.Threads.get('me', id, { format: 'metadata', metadataHeaders: ['From', 'Subject'], fields: 'messages(labelIds,internalDate,payload/headers)' }).messages || [];
+    const labels = m => m.labelIds || [], got = all.filter(m => !labels(m).some(l => ['SENT', 'DRAFT', 'SPAM', 'TRASH'].includes(l))), last = got[got.length - 1];
+    got.forEach(m => read.push(Object.assign({ threadId: id }, m)));
+    if (!last || Number(last.internalDate) < oldest || got.some(m => labels(m).some(l => SKIP.includes(l)))) continue;
+    const from = head(last, 'from'), subject = head(last, 'subject');
+    if (SECRET_MAIL.test(subject)) continue;
+    threads.push({
+      from: from.replace(/\s*<[^>]*>\s*$/, '').replace(/^"|"$/g, '') || from.replace(/[<>]/g, ''),
+      subject, date: new Date(Number(last.internalDate)).toISOString(), unread: got.some(m => labels(m).includes('UNREAD')),
+      link: mailLink(me, id),
+    });
+  }
+  return { unread, threads: threads.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 25) };
+}
+
+// Subjects that say where a parcel is. Anything that reads like an advert, a return or a problem is left out.
+const NOT_PARCEL = /%|\b(free|off|sale|deals?|save|coupon|promo|offers?|shop now|get (?!ready)|want|earn|rate|review|feedback|how (was|did)|refund|returns?|returned|not|unable|couldn['’]t|can['’]t|delayed|attempted|missed)\b/i;
+const PARCEL = [
+  ['out', /\bout for delivery\b|\barriving today\b/i],
+  ['delivered', /^delivered\b|\b(order|package|shipment|parcel|delivery|items?)\b.*\bdelivered\b/i],
+  ['shipped', /^shipped\b|^your\b.*\b(has|have) shipped\b|\b(order|package|shipment|parcel|items?)\b.*\b(shipped|dispatched|in transit|on (its|the|their) way|scheduled for delivery)\b/i],
+];
+
+/** Store, status and day of parcels from the last 21 days. What was bought is not sent. */
+function deliveries(me, read) {
+  const oldest = Date.now() - 21 * 864e5, all = read.slice(), orders = {};
+  // shortcut: the newest 100 Updates and 50 Promotions emails, which keeps Google's per-minute limit far away. Raise them if parcels go missing.
+  for (const [label, maxResults] of [['CATEGORY_UPDATES', 100], ['CATEGORY_PROMOTIONS', 50]]) {
+    for (const x of Gmail.Users.Messages.list('me', { labelIds: [label], maxResults }).messages || []) {
+      const m = Gmail.Users.Messages.get('me', x.id, { format: 'metadata', metadataHeaders: ['From', 'Subject'], fields: 'threadId,internalDate,payload/headers' });
+      if (Number(m.internalDate) < oldest) break;
+      all.push(m);
+    }
+  }
+  for (const m of all.filter(m => Number(m.internalDate) >= oldest).sort((a, b) => a.internalDate - b.internalDate)) {
+    const subject = head(m, 'subject'), store = storeOf(head(m, 'from')), plain = subject.replace(/["“][^"”]*(["”]|$)/g, ' ').trim();
+    const hit = store && !NOT_PARCEL.test(plain) && PARCEL.find(p => p[1].test(plain));
+    if (!hit) continue;
+    // Same order: the order number, else the item name in quotes, else the store. Later mail replaces earlier mail.
+    const order = subject.match(/(?:#|\border\s+(?:number\s+|no\.?\s*)?)\s*([A-Z]{0,4}-?\d[\w-]{3,})/i) || subject.match(/\b(\d{3}-\d{7}-\d{7})\b/) || subject.match(/["“]([^"”]+)/) || [];
+    orders[(store + '|' + (order[1] || '')).toLowerCase()] = { store, status: hit[0], day: Utilities.formatDate(new Date(Number(m.internalDate)), Session.getScriptTimeZone(), 'yyyy-MM-dd'), link: mailLink(me, m.threadId) };
+  }
+  return Object.values(orders);
+}
+/** "Sample Shoes Orders <no-reply@...>" is Sample Shoes. Without a name, the web address is used. */
+function storeOf(from) {
+  const name = from.replace(/\s*<[^>]*>\s*$/, ''), site = ((from.match(/@([\w.-]+)/) || [])[1] || '').split('.').slice(-2)[0];
+  return !name.includes('@') && name.replace(/\b(orders?|shipping|shipments?|tracking|deliver(y|ies)|notifications?|customer (service|care)|no-?reply|support|updates?)\b|["<>]/gi, ' ').replace(/\s+/g, ' ').trim() || site;
+}
+
+/** Videos you liked and channels you follow. Google does not let anyone read watch history. */
+function youtube() {
+  const mine = (YouTube.Channels.list('contentDetails', { mine: true }).items || [])[0];
+  if (!mine) return { liked: [], subs: [], subCount: 0 }; // this account has no YouTube
+  const items = (YouTube.PlaylistItems.list('snippet', { playlistId: mine.contentDetails.relatedPlaylists.likes || 'LL', maxResults: 30 }).items || []).map(i => i.snippet).filter(s => s.videoOwnerChannelTitle); // deleted and private videos have no channel
+  const long = {}, subs = [];
+  if (items.length) (YouTube.Videos.list('contentDetails', { id: items.map(s => s.resourceId.videoId).join(','), maxResults: 50 }).items || []).forEach(v => { const p = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(v.contentDetails.duration || ''); if (p) long[v.id] = (p[1] || 0) * 86400 + (p[2] || 0) * 3600 + (p[3] || 0) * 60 + Number(p[4] || 0); });
+  let page = {};
+  for (let i = 0; i < 2 && (!i || page.nextPageToken); i++) {
+    page = YouTube.Subscriptions.list('snippet', Object.assign({ mine: true, maxResults: 50 }, page.nextPageToken ? { pageToken: page.nextPageToken } : {}));
+    (page.items || []).forEach(s => subs.push(s.snippet.title));
+  }
+  return { liked: items.map(s => ({ title: s.title, channel: s.videoOwnerChannelTitle, link: 'https://www.youtube.com/watch?v=' + s.resourceId.videoId, liked: s.publishedAt, seconds: long[s.resourceId.videoId] })), subs, subCount: page.pageInfo ? page.pageInfo.totalResults : subs.length };
+}

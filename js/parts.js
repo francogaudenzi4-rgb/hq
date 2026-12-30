@@ -1,15 +1,15 @@
 // Pieces shared by several screens.
 import { html, useState, useRef, Icon, buzz, burst, toast, num, go } from './ui.js';
 import { list, has, put, remove, feed, settings, get } from './store.js';
-import { dayKey, addDays, checkId, eventDays, eventTime, cleanTitle, habitStats, daysBetween } from './logic.js';
-import { isDone, startInfo } from './data.js'; import { openLog, logWater } from './log.js';
-export const eventsOn = day => (feed('calendar')?.data?.events || []).filter(e => eventDays(e).includes(day)).map(e => ({ ...e, t: eventTime(e), name: cleanTitle(e.title) })).sort((a, b) => (a.t ? a.t.h * 60 + a.t.m : -1) - (b.t ? b.t.h * 60 + b.t.m : -1));
+import { dayKey, addDays, checkId, eventDays, eventTime, cleanTitle, daysBetween } from './logic.js';
+import { isDone, startInfo, streakOf } from './data.js'; import { openLog, logWater } from './log.js';
+export const eventsOn = day => (feed('calendar')?.data?.events || []).filter(e => eventDays(e).includes(day)).map(e => ({ ...e, t: !e.allDay && eventDays(e)[0] !== day ? null : eventTime(e), name: cleanTitle(e.title) })).sort((a, b) => (a.t ? a.t.h * 60 + a.t.m : -1) - (b.t ? b.t.h * 60 + b.t.m : -1));
 export function toggleHabit(h, day, el) { const id = checkId(day, h.id); buzz(); if (has(id)) return remove(id); put('check', id, { day, habit: h.id, at: new Date().toISOString() }); burst(el, `var(--${habitColor(h)})`); }
 const COLORS = [[/weigh|scale/i, 'orange'], [/bed|sleep|watch|night|retainer/i, 'violet'], [/creatine|exercise|gym|run|walk/i, 'lime'], [/pill|vitamin|hair/i, 'green'], [/skin|selfie|shower/i, 'cyan'], [/couple|friend|snap|call|text/i, 'pink'], [/eat|food|meal/i, 'orange'], [/room|clean/i, 'blue']];
 export const habitColor = h => h.color || COLORS.find(([re]) => re.test(h.name))?.[1] || 'gold';
 /** Tap ticks it (weighing opens the scale instead). Hold for details. */
 export function HabitTile({ h, day, onMore }) {
-  const done = isDone(day, h.id), pre = startInfo(day).before, s = pre ? null : habitStats(h, d => isDone(d, h.id), day), t = useRef(), held = useRef(false), el = useRef();
+  const done = isDone(day, h.id), pre = startInfo(day).before, s = pre ? null : streakOf(h, day), t = useRef(), held = useRef(false), el = useRef();
   const down = () => { held.current = false; t.current = setTimeout(() => { held.current = true; buzz(); onMore(h); }, 450); }, up = () => clearTimeout(t.current);
   const tap = () => { if (held.current) { held.current = false; return; } if (h.auto === 'weight' && !done) return openLog('weight'); toggleHabit(h, dayKey(), el.current); };
   return html`<button ref=${el} class=${`habit c-${habitColor(h)}${done ? ' done' : ''}`} aria-pressed=${done} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => { e.preventDefault(); up(); if (!held.current) { held.current = true; onMore(h); } }} onClick=${tap}>

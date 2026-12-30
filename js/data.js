@@ -1,14 +1,14 @@
 // Shared numbers for tiles, reports and pages, so every screen agrees.
 import { list, has, get, feed, settings } from './store.js';
 import { dayKey, addDays, lastDays, dayProgress, checkId, sum, avg, sleepScore, dayScore, daysBetween, habitStats, isEnd } from './logic.js';
-import { bedOffset } from './insights.js';
+import { bedOffset } from './insights.js'; import { dailySpend, netWorth as worthOf } from './finance.js';
 export const isDone = (day, id) => has(checkId(day, id));
 /** Map of day -> value. Several entries on one day are added up. */
 export const byDay = (kind, val, keep = () => true) => { const m = new Map(); for (const d of list(kind)) { const v = keep(d) ? val(d) : null; if (d.day && v != null) m.set(d.day, (m.get(d.day) || 0) + v); } return m; };
 export const lastN = (map, n, today = dayKey()) => lastDays(today, n).map(d => map.get(d) ?? null);
 export const mean = a => { const v = a.filter(x => x != null); return v.length ? avg(v) : null; };
 export const water = () => byDay('water', w => w.oz), sleepHours = () => byDay('sleep', s => s.hours), minutes = () => byDay('workout', w => w.minutes), steps = () => byDay('steps', s => s.steps), calories = () => byDay('nutrition', n => n.calories);
-export const spend = () => byDay('txn', t => t.amount, t => t.amount > 0 && !['Transfer', 'Pay'].includes(t.category));
+export const spend = () => dailySpend(list('txn'));
 export const weights = () => list('weight').sort((a, b) => a.day < b.day ? -1 : 1);
 export const habits = () => list('habit').sort((a, b) => a.order - b.order);
 export const startInfo = (day = dayKey()) => { const s = settings().startDay || day, left = daysBetween(day, s); return { start: s, before: left > 0, left, n: Math.max(1, 1 - left) }; };
@@ -21,10 +21,16 @@ export function dayFacts(day) {
   facts.score = dayScore({ habits: p.due.length ? p.done.length / p.due.length : null, water: set.waterGoal ? oz / set.waterGoal : null, sleep: facts.sleepScore == null ? null : facts.sleepScore / 100, move: mv ? mv / 30 : 0, rating: pm?.rating != null ? pm.rating / 100 : null });
   return facts;
 }
-export const streakOf = (h, day = dayKey()) => habitStats(h, d => isDone(d, h.id), day);
-/** Days in a row with every habit done; today only adds, never breaks it. */
-export function perfectRun(today = dayKey()) { const hs = habits(); let n = 0, d = today; const full = x => { const p = dayProgress(hs, isDone, x); return p.due.length && p.done.length === p.due.length; }; if (!full(d)) d = addDays(d, -1); while (n < 400 && full(d)) { n++; d = addDays(d, -1); } return n; }
-export const netWorth = () => sum(list('account').filter(a => !a.hidden).map(a => a.group === 'debt' ? -Math.abs(a.amount || 0) : a.amount || 0));
+/** A habit with its numbers starting on the start day, so ticks and misses from the trial run drop out once it arrives. */
+export const counting = (h, day = dayKey()) => { const from = settings().startDay; return !from || day < from || h.start > from ? h : { ...h, start: from }; };
+export const streakOf = (h, day = dayKey()) => habitStats(counting(h, day), d => isDone(d, h.id), day);
+/** Days in a row with every habit done. Today only adds, and a day with nothing due is skipped: neither breaks it. */
+export function perfectRun(today = dayKey()) {
+  const hs = habits().map(h => counting(h, today)), first = hs.map(h => h.start || today).sort()[0]; let n = 0;
+  for (let d = today; d >= first; d = addDays(d, -1)) { const p = dayProgress(hs, isDone, d); if (!p.due.length) continue; if (p.done.length === p.due.length) n++; else if (d !== today) break; }
+  return n;
+}
+export const netWorth = () => worthOf(list('account').filter(a => !a.hidden));
 export { isEnd };
 /** Red (bad) through yellow to green (great) for a 1 to 100 day rating. */
 export const dayColor = r => r == null ? 'var(--surface-2)' : `oklch(${(.6 + r / 100 * .2).toFixed(3)} ${(.2 - Math.abs(r - 50) / 100 * .02).toFixed(3)} ${(22 + r / 100 * 128).toFixed(1)})`;

@@ -94,6 +94,7 @@ const HOSTS = {
 export function cleanConnection(key, raw) {
   let v = raw.trim();
   if (key === 'sleeper_username') { v = v.replace(/^@/, ''); return /^\w{1,40}$/.test(v) ? { value: v } : { error: 'Use letters, numbers and underscores only.' }; }
+  if (key === 'letterboxd_username') { v = v.replace(/^(https?:\/\/)?(www\.)?letterboxd\.com\//i, '').replace(/^@/, '').split(/[/?#]/)[0]; return /^\w{2,15}$/.test(v) ? { value: v.toLowerCase() } : { error: 'Use the username from your profile link.' }; }
   const [ok, want] = HOSTS[key];
   try { const u = new URL(v.replace(/^webcal:/i, 'https:')); if (u.protocol === 'https:' && !u.username && !u.password && ok(u.hostname)) return { value: u.href }; } catch { /* not an address */ }
   return { error: `Paste the https address from ${want}.` };

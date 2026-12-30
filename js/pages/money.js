@@ -2,7 +2,7 @@ import { html, useState, useEffect, Icon, Card, Sheet, Field, Seg, Page, Empty, 
 import { useStore, list, get, add, put, patch, remove, feed, settings, saveSettings } from '../store.js';
 import { dayKey, addDays, daysBetween, lastDays, toDate, weekday, eventDays, eventTime, fmtTime, cleanTitle, sum } from '../logic.js';
 import { startInfo } from '../data.js';
-import { GROUPS, netWorth, netWorthSeries, firstDays, byGroup, monthSpend, sameDayLastMonth, safeLink, counted, isSpend, merchantOf, merchants, recurring, byMonth, allocation, cumulativeMonth, daysInMonth, projection } from '../finance.js';
+import { GROUPS, netWorth, netWorthSeries, firstDays, byGroup, monthSpend, dailySpend, friendsTotal, sameDayLastMonth, safeLink, counted, isSpend, merchantOf, merchants, recurring, byMonth, allocation, cumulativeMonth, daysInMonth, projection } from '../finance.js';
 import { openLog, CATS } from '../log.js';
 import { IconPick } from './goals.js';
 
@@ -12,11 +12,11 @@ const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
 const PALETTE = ['var(--blue)', 'var(--green)', 'var(--violet)', 'var(--orange)', 'var(--pink)', 'var(--cyan)', 'var(--gold)', 'var(--lime)', 'var(--red)', 'var(--ink-3)'];
 const monthName = (key, style = 'short') => toDate(key.length === 7 ? key + '-01' : key).toLocaleDateString('en-US', { month: style });
 const isLinked = a => !!a.source && a.source !== 'manual';
-/** Top `n` rows for a donut, the rest folded into "Other". */
-const slices = (rows, n = 6) => (rows.length > n ? [...rows.slice(0, n - 1), { label: 'Other', value: Math.round(sum(rows.slice(n - 1).map(r => r.value)) * 100) / 100 }] : rows).map((r, i) => ({ ...r, color: r.color || PALETTE[i % PALETTE.length] }));
+/** Top `n` rows for a donut, the rest folded into "The rest". */
+const slices = (rows, n = 6) => (rows.length > n ? [...rows.slice(0, n - 1), { label: 'The rest', value: Math.round(sum(rows.slice(n - 1).map(r => r.value)) * 100) / 100 }] : rows).map((r, i) => ({ ...r, color: r.color || PALETTE[i % PALETTE.length] }));
 const Legend = ({ parts }) => { const all = sum(parts.map(p => p.value)) || 1; return html`<div class="fin-legend">${parts.map(p => html`<p key=${p.label}><i style=${`background:${p.color}`}></i><span>${p.label}</span><b>${money(p.value)}</b><small>${Math.round(p.value / all * 100)}%</small></p>`)}</div>`; };
 const Stats = ({ items }) => html`<div class="fin-stats">${items.map(([k, v, cls]) => html`<div key=${k}><small>${k}</small><b class=${cls || ''}>${v}</b></div>`)}</div>`;
-const accountHistory = (balances, a, days) => netWorthSeries(balances, [a], days).map(p => p.value == null ? null : Math.abs(p.value));
+const accountHistory = (balances, a, days) => netWorthSeries(balances, [a], days).map(p => p.value == null ? null : a.group === 'debt' ? 0 - p.value : p.value);
 /** `synced` maps a link id to the last time it was checked. */
 const status = (a, synced) => {
   const iso = synced?.[a.linkId], n = a.updatedDay ? daysBetween(a.updatedDay, dayKey()) : null;
@@ -29,14 +29,14 @@ function Worth({ accounts, balances, today }) {
   const [range, setRange] = useState('30'), first = firstDays(balances, accounts)[0] || today;
   const n = range === 'all' ? Math.max(2, daysBetween(first, today) + 1) : +range, days = lastDays(today, n).filter(d => d >= first);
   const series = netWorthSeries(balances, accounts, days), end = netWorth(accounts), known = series.filter(p => p.value != null);
-  const change = k => { const was = netWorthSeries(balances, accounts, [addDays(today, -k)])[0].value; return was == null ? null : Math.round((end - was) * 100) / 100; };
+  const change = k => { const [was, now] = netWorthSeries(balances, accounts, [addDays(today, -k), today]).map(p => p.value); return was == null ? null : Math.round((now - was) * 100) / 100; };
   const bar = days.length > 12 ? days.filter((_, i) => (days.length - 1 - i) % Math.ceil(days.length / 12) === 0) : days;
   const kinds = Object.entries(GROUPS).filter(([k]) => k !== 'debt' && accounts.some(a => a.group === k));
-  const stacks = kinds.map(([k]) => netWorthSeries(balances, accounts.filter(a => a.group === k), bar));
+  const stacks = kinds.map(([k]) => netWorthSeries(balances, accounts.filter(a => a.group === k), bar, first));
   const bars = bar.map((d, i) => { const parts = kinds.map(([, g], j) => ({ value: Math.max(0, stacks[j][i].value || 0), color: g.color })).filter(p => p.value > 0); return { label: toDate(d).getDate(), full: shortDate(d), value: sum(parts.map(p => p.value)) || null, parts: parts.length ? parts : undefined }; });
   return html`<${Card} cls="wide" c="green"><h2>Net worth</h2><div class="big fin-worth"><${Count} value=${end} format=${v => money(v, !Number.isInteger(end))}/></div>
     <${Stats} items=${[['Today', 1], ['Week', 7], ['Month', 30]].map(([t, k]) => { const c = change(k); return [t, c == null ? '--' : signed(c), tone(c)]; })}/>
-    <${LineChart} key=${range} label="Net worth" rest=${known.length > 1 ? `${signed(end - known[0].value)} since ${shortDate(known[0].day)}` : 'History builds as balances update'} height=${150} format=${exact} points=${series.map(p => ({ x: shortDate(p.day), y: p.value }))}/>
+    <${LineChart} key=${range} label="Net worth" rest=${known.length > 1 ? `${signed(known.at(-1).value - known[0].value)} since ${shortDate(known[0].day)}` : 'History builds as balances update'} height=${150} format=${exact} points=${series.map(p => ({ x: shortDate(p.day), y: p.value }))}/>
     <div class="gap"><${Seg} label="Range" options=${RANGES} value=${range} onChange=${v => { buzz(); setRange(v); }}/></div>
     ${bar.length > 1 && kinds.length > 0 && html`<h3 class="fin-h">What it is made of, before debt</h3><${Bars} key=${'b' + range} label="Assets by group" height=${80} format=${money} bars=${bars}/><div class="legend gap">${kinds.map(([k, g]) => html`<span key=${k}><i style=${`background:${g.color}`}></i>${g.label}</span>`)}</div>`}</${Card}>`;
 }
@@ -53,7 +53,7 @@ const banks = () => import('../banks.js').catch(() => null);
 /** Every bank and brokerage link, or null until the server answers (or in the sample version). */
 function useLinks() {
   const [links, setLinks] = useState(null);
-  useEffect(() => { let live = true; banks().then(b => b?.bankStatus()).then(s => { if (live && s) setLinks(['plaid', 'snaptrade', 'kalshi'].flatMap(p => s[p]?.links || [])); }).catch(() => {}); return () => { live = false; }; }, []);
+  useEffect(() => { let live = true; banks().then(b => b?.bankStatus()).then(s => { if (live && s) setLinks(['plaid', 'snaptrade', 'kalshi', 'polymarket'].flatMap(p => s[p]?.links || [])); }).catch(() => {}); return () => { live = false; }; }, []);
   return links;
 }
 function Connect({ accounts, links }) {
@@ -154,12 +154,12 @@ function Spending({ txns, today, onTxn, onLimit }) {
   if (!txns.length) return html`<${Card} title="Spending" icon="receipt" c="green" cls="wide"><${Empty} icon="receipt" text="Log the next thing you buy. Charts build from there." action="Add spending" onAction=${() => openLog('spend')}/></${Card}>`;
   const first = txns.map(t => t.day).sort()[0], from = first > month + '-01' ? first : month + '-01', tracked = lastDays(today, Math.max(1, daysBetween(from, today) + 1));
   const rows = txns.filter(t => isSpend(t) && t.day.startsWith(month) && t.day <= today);
-  const perDay = new Map(); for (const t of txns.filter(isSpend)) perDay.set(t.day, (perDay.get(t.day) || 0) + t.amount);
+  const perDay = dailySpend(txns);
   const avg = m.spent / tracked.length, left = daysInMonth(month) - +today.slice(8), big = rows.reduce((a, t) => !a || t.amount > a.amount ? t : a, null);
   const guess = +today.slice(8) > 7 ? projection(m.spent, tracked.length, left) : null, quiet = tracked.filter(d => d < today && !perDay.get(d)).length;
   const now = cumulativeMonth(txns, month, today), before = prev.count ? cumulativeMonth(txns, prevDay.slice(0, 7)) : null, diff = m.spent - prev.spent;
-  const parts = slices(m.cats.map(c => ({ label: c.category, value: c.total })), 7), top = merchants(rows).slice(0, 5);
-  const byDow = [0, 1, 2, 3, 4, 5, 6].map(d => sum(rows.filter(t => weekday(t.day) === d).map(t => t.amount)));
+  const parts = slices(m.cats.map(c => ({ label: c.category, value: c.total })), 7), top = merchants(txns.filter(t => t.day.startsWith(month) && t.day <= today)).slice(0, 5);
+  const byDow = [0, 1, 2, 3, 4, 5, 6].map(d => sum([...perDay].filter(([k]) => k.startsWith(month) && k <= today && weekday(k) === d).map(x => x[1])));
   // 12 whole weeks, so each row of the grid is one weekday.
   const heatDays = lastDays(today, 77 + weekday(today) + 1), max = Math.max(1, ...heatDays.map(d => perDay.get(d) || 0));
   return html`<${Card} title=${`${monthName(today, 'long')} spending`} icon="receipt" c="green" cls="wide" action=${editing ? (limit ? 'Change limit' : 'Set limit') : null} onAction=${onLimit}>
@@ -181,6 +181,14 @@ function Recurring({ txns, today }) {
   return html`<${Card} title="Looks like a subscription" icon="arrows-clockwise" c="green" half>${r.length ? html`<div class="big">${money(sum(r.map(x => x.amount)), true)}<small> a month</small></div>${r.map(x => html`<div class="row" key=${x.name + x.amount}><div><b>${x.name}</b><small>Next near ${shortDate(x.next)}${x.was !== x.amount ? `, was ${money(x.was, true)}` : ''}</small></div><span class="end">${money(x.amount, true)}</span></div>`)}`
     : html`<p class="quiet">None yet. A charge shows here after three monthly repeats.</p>`}</${Card}>`;
 }
+function Friends({ txns, today }) {
+  const f = friendsTotal(txns.filter(t => t.day.startsWith(today.slice(0, 7)) && t.day <= today));
+  if (!f.count) return null;
+  const net = f.back - f.paid;
+  return html`<${Card} title="Friends" icon="users" c="green" half><div class=${'big ' + tone(net)}>${signed(net)}</div><p class="quiet">${monthName(today, 'long')}, sent and got back</p>
+    <div class="fin-bar"><p><span>You sent</span><b>${money(f.paid)}</b></p><${Meter} value=${f.paid} max=${Math.max(f.paid, f.back)} color="var(--orange)" label="You sent"/></div>
+    <div class="fin-bar"><p><span>You got</span><b>${money(f.back)}</b></p><${Meter} value=${f.back} max=${Math.max(f.paid, f.back)} label="You got"/></div></${Card}>`;
+}
 function InOut({ txns, today }) {
   const months = byMonth(txns, today, 6).filter(m => m.count), cur = months.at(-1);
   if (!cur) return null;
@@ -195,9 +203,10 @@ function Transactions({ onTxn }) {
   if (!all.length) return null;
   const cats = [...new Set(all.map(t => t.category || 'Other'))].sort(), find = q.trim().toLowerCase();
   const hits = all.filter(t => (!cat || (t.category || 'Other') === cat) && (!find || `${merchantOf(t)} ${t.note || ''} ${t.category} ${Math.abs(t.amount).toFixed(2)}`.toLowerCase().includes(find)));
+  const back = sum(hits.filter(t => t.amount < 0 && !['Transfer', 'Pay'].includes(t.category)).map(t => -t.amount));
   return html`<${Card} title="Transactions" icon="list-checks" c="green" cls="wide">
     <div class="fin-find"><input type="search" aria-label="Search transactions" placeholder="Search" value=${q} onInput=${e => { setQ(e.target.value); setN(8); }}/><select aria-label="Category" value=${cat} onChange=${e => { setCat(e.target.value); setN(8); }}><option value="">All categories</option>${cats.map(c => html`<option value=${c}>${c}</option>`)}</select></div>
-    ${(find || cat) && html`<p class="quiet gap">${hits.length} found, ${money(sum(hits.filter(isSpend).map(t => t.amount)), true)} spent</p>`}
+    ${(find || cat) && html`<p class="quiet gap">${hits.length} found, ${money(sum(hits.filter(isSpend).map(t => t.amount)), true)} spent${back ? `, ${money(back, true)} back` : ''}</p>`}
     ${hits.slice(0, n).map(t => html`<${Txn} key=${t.id} t=${t} onTxn=${onTxn}/>`)}
     ${!hits.length && html`<p class="quiet gap">Nothing matches.</p>`}
     ${hits.length > n && html`<button class="link gap" onClick=${() => { buzz(); setN(n + 20); }}>Show more</button>`}</${Card}>`;
@@ -255,7 +264,7 @@ export default function Money() {
     <${Where} accounts=${accounts}/>
     <${Invest} accounts=${accounts} balances=${balances} today=${today}/>
     <${Spending} txns=${txns} today=${today} onTxn=${openTxn} onLimit=${() => setSheet({ type: 'limit' })}/>
-    ${txns.length > 0 && html`<${Recurring} txns=${txns} today=${today}/><${InOut} txns=${txns} today=${today}/>`}
+    ${txns.length > 0 && html`<${Recurring} txns=${txns} today=${today}/><${InOut} txns=${txns} today=${today}/><${Friends} txns=${txns} today=${today}/>`}
     <${Transactions} onTxn=${openTxn}/>
     <${Upcoming} today=${today}/>
     <${Work} today=${today} onJob=${j => setSheet({ type: 'job', j })}/>
