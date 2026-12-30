@@ -1,101 +1,220 @@
-import { html, useState, Icon, Card, Sheet, Field, Seg, Page, Empty, Meter, LineChart, Bars, Donut, toast, buzz, money, shortDate, ago, go } from '../ui.js';
-import { useStore, list, add, put, patch, remove, feed, settings, saveSettings } from '../store.js';
-import { dayKey, addDays, daysBetween, lastDays, toDate, eventDays, cleanTitle, sum } from '../logic.js';
-import { GROUPS, netWorth, netWorthSeries, firstDays, byGroup, monthSpend, sameDayLastMonth, safeLink } from '../finance.js';
+import { html, useState, useEffect, Icon, Card, Sheet, Field, Seg, Page, Empty, Meter, LineChart, Spark, Bars, Donut, Heat, Count, toast, buzz, money, shortDate, ago, go, useEditing, setEditing } from '../ui.js';
+import { useStore, list, get, add, put, patch, remove, feed, settings, saveSettings } from '../store.js';
+import { dayKey, addDays, daysBetween, lastDays, toDate, weekday, eventDays, eventTime, fmtTime, cleanTitle, sum } from '../logic.js';
+import { startInfo } from '../data.js';
+import { GROUPS, netWorth, netWorthSeries, firstDays, byGroup, monthSpend, sameDayLastMonth, safeLink, counted, isSpend, merchantOf, merchants, recurring, byMonth, allocation, cumulativeMonth, daysInMonth, projection } from '../finance.js';
 import { openLog, CATS } from '../log.js';
 import { IconPick } from './goals.js';
 
 const exact = n => money(n, !Number.isInteger(n));
-const signed = n => (n > 0 ? '+' : '') + exact(Math.round(n * 100) / 100);
-const RANGES = [['7', 'Week'], ['30', 'Month'], ['90', '3 months'], ['365', 'Year'], ['all', 'All']];
+const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + exact(Math.abs(Math.round(n * 100) / 100));
+const tone = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+const PALETTE = ['var(--blue)', 'var(--green)', 'var(--violet)', 'var(--orange)', 'var(--pink)', 'var(--cyan)', 'var(--gold)', 'var(--lime)', 'var(--red)', 'var(--ink-3)'];
+const monthName = (key, style = 'short') => toDate(key.length === 7 ? key + '-01' : key).toLocaleDateString('en-US', { month: style });
+const isLinked = a => !!a.source && a.source !== 'manual';
+/** Top `n` rows for a donut, the rest folded into "Other". */
+const slices = (rows, n = 6) => (rows.length > n ? [...rows.slice(0, n - 1), { label: 'Other', value: Math.round(sum(rows.slice(n - 1).map(r => r.value)) * 100) / 100 }] : rows).map((r, i) => ({ ...r, color: r.color || PALETTE[i % PALETTE.length] }));
+const Legend = ({ parts }) => { const all = sum(parts.map(p => p.value)) || 1; return html`<div class="fin-legend">${parts.map(p => html`<p key=${p.label}><i style=${`background:${p.color}`}></i><span>${p.label}</span><b>${money(p.value)}</b><small>${Math.round(p.value / all * 100)}%</small></p>`)}</div>`; };
+const Stats = ({ items }) => html`<div class="fin-stats">${items.map(([k, v, cls]) => html`<div key=${k}><small>${k}</small><b class=${cls || ''}>${v}</b></div>`)}</div>`;
+const accountHistory = (balances, a, days) => netWorthSeries(balances, [a], days).map(p => p.value == null ? null : Math.abs(p.value));
+/** `synced` maps a link id to the last time it was checked. */
+const status = (a, synced) => {
+  const iso = synced?.[a.linkId], n = a.updatedDay ? daysBetween(a.updatedDay, dayKey()) : null;
+  const when = isLinked(a) && iso ? ago(iso) : n == null ? null : n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`;
+  return `${isLinked(a) ? 'Live' : 'Typed in'}${when ? `, ${when}` : ''}`;
+};
 
-function Worth({ accounts, today }) {
-  const [range, setRange] = useState('30'), balances = list('balance'), firsts = firstDays(balances, accounts), first = firsts[0] || today;
-  const n = range === 'all' ? Math.max(1, daysBetween(first, today) + 1) : +range, days = lastDays(today, n);
-  const series = netWorthSeries(balances, accounts, range === 'all' ? days : days.filter(d => d >= first));
-  const known = series.filter(p => p.value != null), start = known[0]?.value, end = netWorth(accounts);
-  const diff = known.length > 1 ? end - start : null;
-  return html`<${Card} cls="wide"><h2>Net worth</h2><div class="big fin-worth">${exact(end)}</div>
-    ${diff != null && html`<p class=${diff > 0 ? 'up' : diff < 0 ? 'down' : 'quiet'}>${signed(diff)}${start ? ` (${diff > 0 ? '+' : ''}${Math.round(diff / Math.abs(start) * 1000) / 10}%)` : ''} since ${shortDate(known[0].day)}</p>`}
-    <div class="gap"><${LineChart} key=${range} label="Net worth" rest="Touch the line to see a day" height=${170} format=${exact} points=${series.map(p => ({ x: shortDate(p.day), y: p.value }))}/></div>
-    <div class="gap"><${Seg} label="Range" options=${RANGES} value=${range} onChange=${setRange}/></div>
-    ${range !== 'all' && first > days[0] && html`<p class="quiet gap">History starts ${shortDate(first)}. The line fills in as you update balances.</p>`}
-    ${known.length > 1 && firsts.some(d => d > known[0].day) && html`<p class="quiet gap">The change includes accounts added during this time.</p>`}</${Card}>`;
+const RANGES = [['7', '1W'], ['30', '1M'], ['90', '3M'], ['365', '1Y'], ['all', 'All']];
+function Worth({ accounts, balances, today }) {
+  const [range, setRange] = useState('30'), first = firstDays(balances, accounts)[0] || today;
+  const n = range === 'all' ? Math.max(2, daysBetween(first, today) + 1) : +range, days = lastDays(today, n).filter(d => d >= first);
+  const series = netWorthSeries(balances, accounts, days), end = netWorth(accounts), known = series.filter(p => p.value != null);
+  const change = k => { const was = netWorthSeries(balances, accounts, [addDays(today, -k)])[0].value; return was == null ? null : Math.round((end - was) * 100) / 100; };
+  const bar = days.length > 12 ? days.filter((_, i) => (days.length - 1 - i) % Math.ceil(days.length / 12) === 0) : days;
+  const kinds = Object.entries(GROUPS).filter(([k]) => k !== 'debt' && accounts.some(a => a.group === k));
+  const stacks = kinds.map(([k]) => netWorthSeries(balances, accounts.filter(a => a.group === k), bar));
+  const bars = bar.map((d, i) => { const parts = kinds.map(([, g], j) => ({ value: Math.max(0, stacks[j][i].value || 0), color: g.color })).filter(p => p.value > 0); return { label: toDate(d).getDate(), full: shortDate(d), value: sum(parts.map(p => p.value)) || null, parts: parts.length ? parts : undefined }; });
+  return html`<${Card} cls="wide" c="green"><h2>Net worth</h2><div class="big fin-worth"><${Count} value=${end} format=${v => money(v, !Number.isInteger(end))}/></div>
+    <${Stats} items=${[['Today', 1], ['Week', 7], ['Month', 30]].map(([t, k]) => { const c = change(k); return [t, c == null ? '--' : signed(c), tone(c)]; })}/>
+    <${LineChart} key=${range} label="Net worth" rest=${known.length > 1 ? `${signed(end - known[0].value)} since ${shortDate(known[0].day)}` : 'History builds as balances update'} height=${150} format=${exact} points=${series.map(p => ({ x: shortDate(p.day), y: p.value }))}/>
+    <div class="gap"><${Seg} label="Range" options=${RANGES} value=${range} onChange=${v => { buzz(); setRange(v); }}/></div>
+    ${bar.length > 1 && kinds.length > 0 && html`<h3 class="fin-h">What it is made of, before debt</h3><${Bars} key=${'b' + range} label="Assets by group" height=${80} format=${money} bars=${bars}/><div class="legend gap">${kinds.map(([k, g]) => html`<span key=${k}><i style=${`background:${g.color}`}></i>${g.label}</span>`)}</div>`}</${Card}>`;
 }
 function Where({ accounts }) {
   const g = byGroup(accounts), parts = Object.entries(GROUPS).filter(([k]) => k !== 'debt' && g[k] > 0).map(([k, x]) => ({ label: x.label, value: g[k], color: x.color }));
-  const assets = sum(parts.map(p => p.value));
-  if (!parts.length && !g.debt) return null;
-  return html`<${Card} title="Where it is" icon="chart-donut">
-    ${parts.length > 0 && html`<${Donut} parts=${parts} center=${money(assets)} sub="you have" label=${parts.map(p => `${p.label} ${exact(p.value)}`).join(', ')}/>
-      <div class="gap">${parts.map(p => html`<div class="row"><i class="swatch" style=${`background:${p.color}`}></i><div><b>${p.label}</b></div><span class="end">${exact(p.value)}<small> ${Math.round(p.value / assets * 100)}%</small></span></div>`)}</div>`}
-    ${g.debt !== 0 && html`<div class="row fin-debt"><i class="swatch" style=${`background:${GROUPS.debt.color}`}></i><div><b>Debt, taken off net worth</b></div><span class="end">${exact(g.debt)}</span></div>`}</${Card}>`;
+  const assets = Math.round(sum(parts.map(p => p.value)) * 100) / 100;
+  if (!parts.length) return null;
+  return html`<${Card} title="Where it is" icon="chart-donut" c="green"><div class="fin-donut"><${Donut} size=${124} parts=${parts} center=${money(assets)} sub="you have" format=${money} label="Money by group"/><${Legend} parts=${parts}/></div>
+    <${Stats} items=${[['You have', money(assets)], ['You owe', money(g.debt), g.debt > 0 ? 'down' : ''], ['Cash less debt', money(g.cash - g.debt), tone(g.cash - g.debt)]]}/></${Card}>`;
 }
 
+// ---- bank and brokerage links ----
+const banks = () => import('../banks.js').catch(() => null);
+/** Every bank and brokerage link, or null until the server answers (or in the sample version). */
+function useLinks() {
+  const [links, setLinks] = useState(null);
+  useEffect(() => { let live = true; banks().then(b => b?.bankStatus()).then(s => { if (live && s) setLinks(['plaid', 'snaptrade', 'kalshi'].flatMap(p => s[p]?.links || [])); }).catch(() => {}); return () => { live = false; }; }, []);
+  return links;
+}
+function Connect({ accounts, links }) {
+  const bad = (links || []).filter(l => l.error);
+  if (bad.length) return html`<${Card} cls="wide" c="red">${bad.map(l => html`<div class="row" key=${l.id}><span class="dot"><${Icon} n="warning" fill/></span><div><b>${l.name} stopped updating</b><small>${l.error}</small></div><button class="chip" onClick=${() => { buzz(); go('settings/banks'); }}>Fix</button></div>`)}</${Card}>`;
+  if (links?.length || accounts.some(isLinked)) return null;
+  return html`<a class="card wide c-green press" href="#/settings/banks" onClick=${buzz}><div class="row"><span class="dot"><${Icon} n="link"/></span><div><b>Connect your bank and brokerage</b><small>Balances and purchases fill in on their own.</small></div><${Icon} n="caret-right" size=${14}/></div></a>`;
+}
+
+// ---- accounts ----
 function saveBalance(id, amount) {
   const day = dayKey();
   patch(id, { amount, updatedDay: day }, 'account');
   put('balance', `balance:${day}:${id}`, { day, account: id, amount });
 }
-function AccountSheet({ a, onClose }) {
-  const [f, set] = useState({ name: a?.name || '', group: a?.group || 'cash', amount: a?.amount ?? '' }), [touched, setTouched] = useState(false);
+function AddAccount({ onClose }) {
+  const [f, set] = useState({ name: '', institution: '', mask: '', group: 'cash', amount: '' }), up = k => e => set({ ...f, [k]: e.target.value });
   const save = e => {
-    e.preventDefault(); const name = f.name.trim(), amount = +f.amount; if (!name) return;
-    if (a) { patch(a.id, { name, group: f.group }); if (touched) saveBalance(a.id, amount); }
-    else { const order = Math.max(0, ...list('account').map(x => x.order || 0)) + 1; saveBalance(add('account', { name, group: f.group, source: 'manual', order }), amount); }
-    buzz(); toast('Account saved'); onClose();
+    e.preventDefault(); const name = f.name.trim(); if (!name) return;
+    const order = Math.max(0, ...list('account').map(x => x.order || 0)) + 1;
+    saveBalance(add('account', { name, group: f.group, institution: f.institution.trim(), mask: f.mask.trim(), source: 'manual', order }), +f.amount); buzz(); toast('Account added'); onClose();
   };
-  return html`<${Sheet} title=${a ? a.name : 'Add account'} onClose=${onClose}><form class="form" onSubmit=${save}>
-    <${Field} label=${f.group === 'debt' ? 'Amount you owe' : 'Balance'}><input type="number" inputmode="decimal" step="0.01" min=${f.group === 'debt' ? 0 : null} required value=${f.amount} onInput=${e => { setTouched(true); set({ ...f, amount: e.target.value }); }}/></${Field}>
-    ${a && !touched && html`<button type="button" class="btn soft" onClick=${() => { saveBalance(a.id, a.amount); toast('Balance confirmed'); onClose(); }}>Balance is still right</button>`}
-    <${Field} label="Name"><input required value=${f.name} onInput=${e => set({ ...f, name: e.target.value })}/></${Field}>
-    <${Field} label="Group"><select value=${f.group} onChange=${e => set({ ...f, group: e.target.value })}>${Object.entries(GROUPS).map(([k, x]) => html`<option value=${k}>${x.label}</option>`)}</select></${Field}>
-    <button class="btn">Save</button></form>
-    ${a && html`<button class="btn bad" onClick=${() => { toast('Account deleted', remove(a.id)); onClose(); }}>Delete account</button>`}</${Sheet}>`;
+  return html`<${Sheet} title="Add account" onClose=${onClose}><form class="form" onSubmit=${save}>
+    <${Field} label="Name"><input required value=${f.name} onInput=${up('name')}/></${Field}>
+    <div class="split"><${Field} label="Bank (optional)"><input value=${f.institution} onInput=${up('institution')}/></${Field}><${Field} label="Last 4 (optional)"><input inputmode="numeric" maxlength="4" value=${f.mask} onInput=${up('mask')}/></${Field}></div>
+    <div class="split"><${Field} label="Group"><select value=${f.group} onChange=${up('group')}>${Object.entries(GROUPS).map(([k, x]) => html`<option value=${k}>${x.label}</option>`)}</select></${Field}>
+    <${Field} label=${f.group === 'debt' ? 'Amount you owe' : 'Balance'}><input type="number" inputmode="decimal" step="0.01" required value=${f.amount} onInput=${up('amount')}/></${Field}></div><button class="btn">Save</button></form></${Sheet}>`;
 }
-function Accounts({ accounts, today, onOpen }) {
-  const g = byGroup(accounts);
-  const fresh = a => { const how = a.source && a.source !== 'manual' ? 'Linked' : 'Manual'; if (!a.updatedDay) return how; const n = daysBetween(a.updatedDay, today); return `${how}, ${n <= 0 ? 'updated today' : n > 7 ? `${n} days old, check it` : `updated ${shortDate(a.updatedDay)}`}`; };
-  return html`<${Card} title="Accounts" icon="bank" action=${accounts.length ? 'Add' : null} onAction=${() => onOpen(null)}>
-    ${!accounts.length ? html`<${Empty} icon="bank" text="Add your first account and its balance. Net worth starts from there." action="Add account" onAction=${() => onOpen(null)}/>` : Object.entries(GROUPS).map(([k, x]) => { const rows = accounts.filter(a => a.group === k); return rows.length > 0 && html`<div class="fin-group" key=${k}><h3><span>${x.label}</span><span>${exact(g[k])}</span></h3>
-      ${rows.map(a => html`<button class="row" key=${a.id} onClick=${() => onOpen(a)}><span class="dot"><${Icon} n=${x.icon} fill/></span><div><b>${a.name}</b><small>${fresh(a)}</small></div><span class="end">${exact(a.amount)}</span></button>`)}</div>`; })}</${Card}>`;
+function AccountSheet({ id, balances, synced, today, onClose, onTxn }) {
+  const editing = useEditing(), a = get(id), [v, setV] = useState(a?.amount ?? ''), [name, setName] = useState(a?.name || ''), [group, setGroup] = useState(a?.group || 'cash');
+  if (!a) return null;
+  const first = firstDays(balances, [a])[0] || today, days = lastDays(today, Math.max(2, Math.min(365, daysBetween(first, today) + 1)));
+  const hist = accountHistory(balances, a, days), known = hist.filter(x => x != null);
+  const txns = list('txn').filter(t => t.account === id).sort((x, y) => x.day < y.day ? 1 : -1).slice(0, 15);
+  const holds = [...(a.holdings || [])].sort((x, y) => y.value - x.value), held = sum(holds.map(h => +h.value || 0));
+  const saveName = e => { e.preventDefault(); if (!name.trim()) return; const changed = [name.trim() !== a.name && 'name', group !== a.group && 'group'].filter(Boolean); if (changed.length) patch(id, { name: name.trim(), group, edited: [...new Set([...(a.edited || []), ...changed])] }); buzz(); toast('Account saved'); onClose(); };
+  return html`<${Sheet} title=${a.name} onClose=${onClose}>
+    <div><div class="big">${exact(a.amount)}${a.group === 'debt' ? html`<small> owed</small>` : ''}</div><p class="quiet">${[a.institution, a.mask && `ends ${a.mask}`, status(a, synced)].filter(Boolean).join(', ')}</p></div>
+    <${LineChart} label=${`${a.name} balance`} height=${120} format=${exact} points=${days.map((d, i) => ({ x: shortDate(d), y: hist[i] }))}/>
+    ${known.length > 1 && html`<${Stats} items=${[['Change', signed(known.at(-1) - known[0]), tone((known.at(-1) - known[0]) * (a.group === 'debt' ? -1 : 1))], ['High', money(Math.max(...known))], ['Low', money(Math.min(...known))]]}/>`}
+    ${holds.length > 0 && html`<table class="fin-table"><thead><tr><th>Holding</th><th>Value</th><th>Share</th></tr></thead><tbody>${holds.map(h => html`<tr key=${h.symbol || h.name}><td><b>${h.symbol || h.name}</b><small>${[h.symbol && h.name, h.qty != null && `${h.qty} units`].filter(Boolean).join(', ')}</small></td><td>${money(h.value, true)}</td><td>${held ? Math.round(h.value / held * 100) : 0}%</td></tr>`)}</tbody></table>`}
+    ${txns.length > 0 && html`<div>${txns.map(t => html`<${Txn} key=${t.id} t=${t} onTxn=${onTxn}/>`)}</div>`}
+    ${!isLinked(a) && html`<form class="form" onSubmit=${e => { e.preventDefault(); if (v === '') return; saveBalance(id, +v); buzz(); toast('Balance updated'); onClose(); }}><${Field} label=${a.group === 'debt' ? 'Amount you owe now' : 'Balance now'}><input type="number" inputmode="decimal" step="0.01" required value=${v} onInput=${e => setV(e.target.value)}/></${Field}><button class="btn">Update balance</button></form>`}
+    ${editing && html`<form class="form" onSubmit=${saveName}><div class="split"><${Field} label="Name"><input required value=${name} onInput=${e => setName(e.target.value)}/></${Field}><${Field} label="Group"><select value=${group} onChange=${e => setGroup(e.target.value)}>${Object.entries(GROUPS).map(([k, x]) => html`<option value=${k}>${x.label}</option>`)}</select></${Field}></div><button class="btn soft">Save name and group</button></form>
+      <button class="btn bad" onClick=${() => { toast('Account deleted', remove(id)); onClose(); }}>Delete account</button>`}</${Sheet}>`;
+}
+function Accounts({ accounts, balances, synced, today, onOpen, onAdd }) {
+  const [empty, setEmpty] = useState(false), editing = useEditing(), isEmpty = a => !a.amount && !isLinked(a);
+  const shown = accounts.filter(a => empty || editing || !isEmpty(a)), hidden = accounts.filter(isEmpty).length, days = lastDays(today, 30), g = byGroup(accounts);
+  return html`<${Card} title="Accounts" icon="bank" c="green" cls="wide">
+    ${!accounts.length && html`<${Empty} icon="bank" text="Connect a bank, or add an account and its balance." action="Add account" onAction=${onAdd}/>`}
+    ${Object.entries(GROUPS).map(([k, x]) => { const rows = shown.filter(a => a.group === k); return rows.length > 0 && html`<div class="fin-group" key=${k}><h3><span>${x.label}</span><span>${exact(g[k])}</span></h3>
+      ${rows.map(a => html`<button class="row fin-acct" key=${a.id} onClick=${() => { buzz(); onOpen(a.id); }}><span class="dot"><${Icon} n=${x.icon} fill/></span><div><b>${a.name}</b><small>${[a.institution, a.mask && `•• ${a.mask}`].filter(Boolean).join(' ')}</small><small>${status(a, synced)}</small></div><span class="fin-spark"><${Spark} height=${28} color=${x.color} values=${accountHistory(balances, a, days)}/></span><span class="end">${exact(a.amount)}</span></button>`)}</div>`; })}
+    ${hidden > 0 && !editing && html`<button class="link gap" onClick=${() => { buzz(); setEmpty(!empty); }}>${empty ? 'Hide' : 'Show'} empty accounts (${hidden})</button>`}</${Card}>`;
+}
+function Invest({ accounts, balances, today }) {
+  const inv = accounts.filter(a => a.group === 'invest' || a.group === 'crypto');
+  if (!inv.length) return null;
+  const al = allocation(inv), value = netWorth(inv), days = lastDays(today, 30), series = netWorthSeries(balances, inv, days), was = series.find(p => p.value != null);
+  const named = al.rows.filter(r => r.symbol !== 'Not itemized'), parts = slices(al.rows.map(r => ({ label: r.symbol, value: r.value })));
+  return html`<${Card} title="Investments" icon="trend-up" c="green" cls="wide">
+    <${Stats} items=${[['Total', exact(value)], [was ? `Since ${shortDate(was.day)}` : 'Change', was && was.day < today ? signed(value - was.value) : '--', was ? tone(value - was.value) : ''], ['Largest', named[0] ? `${named[0].symbol} ${Math.round(named[0].share * 100)}%` : '--']]}/>
+    <${LineChart} label="Investment value" height=${90} format=${exact} points=${series.map(p => ({ x: shortDate(p.day), y: p.value }))}/>
+    ${named.length > 0 ? html`<div class="fin-donut gap"><${Donut} size=${120} parts=${parts} center=${String(named.length)} sub=${named.length === 1 ? 'position' : 'positions'} format=${money} label="Allocation by symbol"/><${Legend} parts=${parts}/></div>
+      <h3 class="fin-h">Top holdings</h3>${named.slice(0, 6).map(r => html`<div class="fin-bar" key=${r.symbol}><p><span><b>${r.symbol}</b> ${r.name}</span><span>${money(r.value, true)}</span></p><${Meter} value=${r.value} max=${named[0].value} label=${r.symbol}/></div>`)}`
+      : html`<p class="quiet gap">Holdings show once a brokerage is connected.</p>`}</${Card}>`;
 }
 
-function TxnSheet({ t, onClose }) {
-  const [f, set] = useState({ kind: t.amount < 0 ? 'in' : 'out', amount: Math.abs(t.amount), category: t.category || 'Other', note: t.note || '', day: t.day });
-  const up = k => e => set({ ...f, [k]: e.target.value });
-  const cats = [...new Set([...CATS.map(c => c[0]), 'Pay', f.category])];
-  return html`<${Sheet} title="Edit entry" onClose=${onClose}><form class="form" onSubmit=${e => { e.preventDefault(); if (!(+f.amount > 0)) return; patch(t.id, { amount: (f.kind === 'in' ? -1 : 1) * +f.amount, category: f.category, note: f.note.trim(), day: f.day }); buzz(); onClose(); }}>
-    <${Seg} label="Direction" options=${[['out', 'Spent'], ['in', 'Money in']]} value=${f.kind} onChange=${kind => set({ ...f, kind })}/>
-    <div class="split"><${Field} label="Amount"><input type="number" inputmode="decimal" min="0.01" step="0.01" required value=${f.amount} onInput=${up('amount')}/></${Field}><${Field} label="Date"><input type="date" required value=${f.day} onInput=${up('day')}/></${Field}></div>
-    <${Field} label="Category"><select value=${f.category} onChange=${up('category')}>${cats.map(c => html`<option value=${c}>${c}</option>`)}</select></${Field}>
-    <${Field} label="Note"><input value=${f.note} onInput=${up('note')}/></${Field}><button class="btn">Save</button></form>
-    <button class="btn bad" onClick=${() => { toast('Entry deleted', remove(t.id)); onClose(); }}>Delete</button></${Sheet}>`;
+// ---- spending ----
+const Txn = ({ t, onTxn }) => html`<button class="row" onClick=${() => { buzz(); onTxn(t.id); }}><div><b>${merchantOf(t)}</b><small>${shortDate(t.day)}, ${t.category || 'Other'}</small></div><span class=${`end${t.amount < 0 ? ' up' : ''}`}>${t.amount < 0 ? '+' : ''}${money(Math.abs(t.amount), true)}</span></button>`;
+function setCategory(t, category) {
+  const old = { category: t.category || 'Other', edited: t.edited || [] };
+  patch(t.id, { category, edited: [...new Set([...old.edited, 'category'])] }); buzz(); toast(`Moved to ${category}`, () => patch(t.id, old));
+}
+function TxnSheet({ id, onClose }) {
+  const editing = useEditing(), t = get(id), [f, set] = useState({ amount: Math.abs(t?.amount || 0), note: t?.note || '', day: t?.day });
+  if (!t) return null;
+  const up = k => e => set({ ...f, [k]: e.target.value }), cats = [...new Set([...CATS.map(c => c[0]), 'Pay', 'Transfer', t.category || 'Other'])];
+  const save = e => {
+    e.preventDefault(); if (!(+f.amount > 0)) return;
+    const next = { amount: (t.amount < 0 ? -1 : 1) * +f.amount, note: f.note.trim(), day: f.day }, changed = Object.keys(next).filter(k => next[k] !== (t[k] ?? ''));
+    if (changed.length) patch(id, { ...next, edited: [...new Set([...(t.edited || []), ...changed])] }); buzz(); onClose();
+  };
+  return html`<${Sheet} title=${merchantOf(t)} onClose=${onClose}>
+    <div><div class="big">${t.amount < 0 ? '+' : ''}${money(Math.abs(t.amount), true)}</div><p class="quiet">${shortDate(t.day)}${t.source && t.source !== 'manual' ? `, from ${t.source === 'wallet' ? 'Wallet' : 'your bank'}` : ''}</p></div>
+    <div class="chips" role="group" aria-label="Category">${cats.map(c => html`<button class="chip" aria-pressed=${c === (t.category || 'Other')} onClick=${() => { if (c !== t.category) setCategory(t, c); onClose(); }}>${c}</button>`)}</div>
+    ${editing && html`<form class="form" onSubmit=${save}><div class="split"><${Field} label="Amount"><input type="number" inputmode="decimal" min="0.01" step="0.01" required value=${f.amount} onInput=${up('amount')}/></${Field}><${Field} label="Date"><input type="date" required value=${f.day} onInput=${up('day')}/></${Field}></div><${Field} label="Name"><input value=${f.note} onInput=${up('note')}/></${Field}><button class="btn soft">Save</button></form>
+      <button class="btn bad" onClick=${() => { toast('Entry deleted', remove(id)); onClose(); }}>Delete</button>`}</${Sheet}>`;
 }
 function LimitSheet({ onClose }) {
   const limit = settings().spendLimit, [v, set] = useState(limit || '');
-  return html`<${Sheet} title="Spending settings" onClose=${onClose}><form class="form" onSubmit=${e => { e.preventDefault(); if (!(+v > 0)) return; saveSettings({ spendLimit: +v }); buzz(); onClose(); }}>
-    <${Field} label=${limit ? 'Monthly limit' : 'Add a monthly limit'} hint="Off unless you set one."><input type="number" inputmode="decimal" min="1" step="any" required value=${v} onInput=${e => set(e.target.value)}/></${Field}><button class="btn">Save limit</button></form>
+  return html`<${Sheet} title="Monthly limit" onClose=${onClose}><form class="form" onSubmit=${e => { e.preventDefault(); if (!(+v > 0)) return; saveSettings({ spendLimit: +v }); buzz(); onClose(); }}>
+    <${Field} label="Limit" hint="Off unless you set one."><input type="number" inputmode="decimal" min="1" step="any" required value=${v} onInput=${e => set(e.target.value)}/></${Field}><button class="btn">Save limit</button></form>
     ${limit && html`<button class="btn soft" onClick=${() => { saveSettings({ spendLimit: null }); onClose(); }}>Turn limit off</button>`}</${Sheet}>`;
 }
-function Spending({ today, onTxn, onLimit }) {
-  const txns = list('txn'), m = monthSpend(txns, today), prevDay = sameDayLastMonth(today), prev = monthSpend(txns, prevDay), limit = settings().spendLimit;
-  const diff = Math.round((m.spent - prev.spent) * 100) / 100, prevName = toDate(prevDay).toLocaleDateString('en-US', { month: 'long' });
-  const recent = txns.sort((a, b) => a.day < b.day ? 1 : -1), out = recent.filter(t => t.amount > 0).slice(0, 8), inc = recent.filter(t => t.amount < 0).slice(0, 3);
-  const bars = lastDays(today, 7).map(d => ({ label: toDate(d).toLocaleDateString('en-US', { weekday: 'short' }), value: sum(txns.filter(t => t.day === d && t.amount > 0).map(t => t.amount)), hi: d === today }));
-  const Txn = t => html`<button class="row" key=${t.id} onClick=${() => onTxn(t)}><div><b>${t.note || t.category}</b><small>${shortDate(t.day)}${t.note ? `, ${t.category}` : ''}</small></div><span class=${`end${t.amount < 0 ? ' up' : ''}`}>${t.amount < 0 ? '+' : ''}${money(Math.abs(t.amount), true)}</span></button>`;
-  if (!txns.length) return html`<${Card} title="Spending" icon="receipt"><${Empty} icon="receipt" text="Log the next thing you buy. Totals and categories build from there." action="Add spending" onAction=${() => openLog('spend')}/></${Card}>`;
-  return html`<${Card} title="Spent this month" icon="receipt" action="Settings" onAction=${onLimit}>
-    <div class="big">${exact(m.spent)}</div>
-    ${prev.count > 0 && html`<p class="quiet gap">${diff === 0 ? 'Same as' : `${exact(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than`} this point in ${prevName}</p>`}
-    ${limit && html`<div class="gap"><${Meter} value=${m.spent} max=${limit} label="Monthly limit" color=${m.spent > limit ? 'var(--bad)' : undefined}/><p class="quiet gap">${m.spent > limit ? `${exact(Math.round((m.spent - limit) * 100) / 100)} over your ${exact(limit)} limit` : `${exact(Math.round((limit - m.spent) * 100) / 100)} left of ${exact(limit)}`}</p></div>`}
-    <button class="btn soft wide gap" onClick=${() => openLog('spend')}>Add spending</button>
-    <h3 class="fin-h">Last 7 days</h3><${Bars} label="Spending by day" bars=${bars} format=${v => v ? money(v) : ''}/>
-    ${m.cats.length > 0 && html`<h3 class="fin-h">Categories</h3>${m.cats.map(c => html`<div class="fin-cat" key=${c.category}><p><span>${c.category}</span><b>${exact(c.total)}</b></p><${Meter} value=${c.total} max=${m.cats[0].total} label=${c.category}/></div>`)}`}
-    ${out.length > 0 && html`<h3 class="fin-h">Recent</h3>${out.map(Txn)}`}
-    ${inc.length > 0 && html`<h3 class="fin-h">Money in${m.income ? `, ${exact(m.income)} this month` : ''}</h3>${inc.map(Txn)}`}</${Card}>`;
+function Spending({ txns, today, onTxn, onLimit }) {
+  const editing = useEditing(), month = today.slice(0, 7), m = monthSpend(txns, today), prevDay = sameDayLastMonth(today), prev = monthSpend(txns, prevDay), limit = settings().spendLimit;
+  if (!txns.length) return html`<${Card} title="Spending" icon="receipt" c="green" cls="wide"><${Empty} icon="receipt" text="Log the next thing you buy. Charts build from there." action="Add spending" onAction=${() => openLog('spend')}/></${Card}>`;
+  const first = txns.map(t => t.day).sort()[0], from = first > month + '-01' ? first : month + '-01', tracked = lastDays(today, Math.max(1, daysBetween(from, today) + 1));
+  const rows = txns.filter(t => isSpend(t) && t.day.startsWith(month) && t.day <= today);
+  const perDay = new Map(); for (const t of txns.filter(isSpend)) perDay.set(t.day, (perDay.get(t.day) || 0) + t.amount);
+  const avg = m.spent / tracked.length, left = daysInMonth(month) - +today.slice(8), big = rows.reduce((a, t) => !a || t.amount > a.amount ? t : a, null);
+  const guess = +today.slice(8) > 7 ? projection(m.spent, tracked.length, left) : null, quiet = tracked.filter(d => d < today && !perDay.get(d)).length;
+  const now = cumulativeMonth(txns, month, today), before = prev.count ? cumulativeMonth(txns, prevDay.slice(0, 7)) : null, diff = m.spent - prev.spent;
+  const parts = slices(m.cats.map(c => ({ label: c.category, value: c.total })), 7), top = merchants(rows).slice(0, 5);
+  const byDow = [0, 1, 2, 3, 4, 5, 6].map(d => sum(rows.filter(t => weekday(t.day) === d).map(t => t.amount)));
+  // 12 whole weeks, so each row of the grid is one weekday.
+  const heatDays = lastDays(today, 77 + weekday(today) + 1), max = Math.max(1, ...heatDays.map(d => perDay.get(d) || 0));
+  return html`<${Card} title=${`${monthName(today, 'long')} spending`} icon="receipt" c="green" cls="wide" action=${editing ? (limit ? 'Change limit' : 'Set limit') : null} onAction=${onLimit}>
+      <div class="big"><${Count} value=${m.spent} format=${v => money(v, !Number.isInteger(m.spent))}/></div>
+      ${prev.count > 0 && html`<p class=${'quiet ' + tone(-diff)}>${Math.abs(diff) < .005 ? 'Same as' : `${exact(Math.round(Math.abs(diff) * 100) / 100)} ${diff > 0 ? 'more' : 'less'} than`} this point in ${monthName(prevDay, 'long')}</p>`}
+      <${LineChart} label="Spending so far this month against last month" height=${110} format=${exact} rest=${before ? `Dashed line is ${monthName(prevDay, 'long')}` : 'Running total'} points=${now.map((y, i) => ({ x: `${monthName(today)} ${i + 1}`, y }))} compare=${before && now.map((_, i) => before[i] ?? null)}/>
+      ${limit && html`<div class="gap"><${Meter} value=${m.spent} max=${limit} label="Monthly limit" color=${m.spent > limit ? 'var(--bad)' : undefined}/><p class="quiet">${m.spent > limit ? `${money(m.spent - limit)} over` : `${money(limit - m.spent)} left of`} ${money(limit)}</p></div>`}
+      <${Stats} items=${[['A day', money(avg, true)], ['Month, estimate', guess == null ? 'After day 7' : money(guess)], ['No-spend days', String(quiet)]]}/>
+      ${big && html`<button class="row" onClick=${() => onTxn(big.id)}><div><small>Biggest purchase</small><b>${merchantOf(big)}, ${shortDate(big.day)}</b></div><span class="end">${money(big.amount, true)}</span></button>`}
+      <button class="btn soft wide gap" onClick=${() => { buzz(); openLog('spend'); }}>Add spending</button></${Card}>
+    ${parts.length > 0 && html`<${Card} title="By category" icon="chart-donut" c="green" cls="wide"><div class="fin-donut"><${Donut} size=${124} parts=${parts} center=${money(m.spent)} sub="spent" format=${money} label="Spending by category"/><${Legend} parts=${parts}/></div>
+      <div class="gap"><${Bars} label="Spending by category" height=${80} format=${exact} bars=${parts.map(p => ({ label: p.label.slice(0, 5), full: p.label, value: p.value, color: p.color }))}/></div></${Card}>`}
+    ${top.length > 0 && html`<${Card} title="Top places" icon="shopping-bag" c="green" half>${top.map(x => html`<div class="fin-bar" key=${x.name}><p><span>${x.name}</span><b>${money(x.total)}</b></p><${Meter} value=${x.total} max=${top[0].total} label=${x.name}/></div>`)}</${Card}>`}
+    ${rows.length > 0 && html`<${Card} title="By weekday" icon="calendar-blank" c="green" half><${Bars} label="Spending by weekday" height=${110} format=${money} bars=${byDow.map((v, i) => ({ label: 'SMTWTFS'[i], full: ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][i], value: v || null, hi: v > 0 && v === Math.max(...byDow) }))}/></${Card}>`}
+    <${Card} title="Every day, 12 weeks" icon="squares-four" c="green" cls="wide"><${Heat} label="Brighter means more spent. Tap a day." cells=${heatDays.map(d => { const v = perDay.get(d) || 0; return { key: d, level: d < first ? null : v ? .2 + .8 * v / max : 0, text: d < first ? 'No data' : v ? money(v, true) : 'Nothing spent' }; })}/></${Card}>`;
+}
+function Recurring({ txns, today }) {
+  const r = recurring(txns, today);
+  return html`<${Card} title="Looks like a subscription" icon="arrows-clockwise" c="green" half>${r.length ? html`<div class="big">${money(sum(r.map(x => x.amount)), true)}<small> a month</small></div>${r.map(x => html`<div class="row" key=${x.name + x.amount}><div><b>${x.name}</b><small>Next near ${shortDate(x.next)}${x.was !== x.amount ? `, was ${money(x.was, true)}` : ''}</small></div><span class="end">${money(x.amount, true)}</span></div>`)}`
+    : html`<p class="quiet">None yet. A charge shows here after three monthly repeats.</p>`}</${Card}>`;
+}
+function InOut({ txns, today }) {
+  const months = byMonth(txns, today, 6).filter(m => m.count), cur = months.at(-1);
+  if (!cur) return null;
+  const net = cur.income - cur.spent;
+  return html`<${Card} title="In and out" icon="chart-bar" c="green" half>
+    <div class=${'big ' + tone(net)}>${signed(net)}</div><p class="quiet">${monthName(cur.month, 'long')}: ${money(cur.income)} in, ${money(cur.spent)} out</p>
+    <${Bars} label="Money in and spending by month" height=${90} format=${money} bars=${months.flatMap(m => [{ label: monthName(m.month), full: `${monthName(m.month)} money in`, value: m.income || null, color: 'var(--green)' }, { label: '', full: `${monthName(m.month)} spent`, value: m.spent || null, color: 'var(--orange)' }])}/>
+    <div class="legend gap"><span><i style="background:var(--green)"></i>In</span><span><i style="background:var(--orange)"></i>Out</span></div></${Card}>`;
+}
+function Transactions({ onTxn }) {
+  const [q, setQ] = useState(''), [cat, setCat] = useState(''), [n, setN] = useState(8), all = list('txn').sort((a, b) => a.day < b.day ? 1 : -1);
+  if (!all.length) return null;
+  const cats = [...new Set(all.map(t => t.category || 'Other'))].sort(), find = q.trim().toLowerCase();
+  const hits = all.filter(t => (!cat || (t.category || 'Other') === cat) && (!find || `${merchantOf(t)} ${t.note || ''} ${t.category} ${Math.abs(t.amount).toFixed(2)}`.toLowerCase().includes(find)));
+  return html`<${Card} title="Transactions" icon="list-checks" c="green" cls="wide">
+    <div class="fin-find"><input type="search" aria-label="Search transactions" placeholder="Search" value=${q} onInput=${e => { setQ(e.target.value); setN(8); }}/><select aria-label="Category" value=${cat} onChange=${e => { setCat(e.target.value); setN(8); }}><option value="">All categories</option>${cats.map(c => html`<option value=${c}>${c}</option>`)}</select></div>
+    ${(find || cat) && html`<p class="quiet gap">${hits.length} found, ${money(sum(hits.filter(isSpend).map(t => t.amount)), true)} spent</p>`}
+    ${hits.slice(0, n).map(t => html`<${Txn} key=${t.id} t=${t} onTxn=${onTxn}/>`)}
+    ${!hits.length && html`<p class="quiet gap">Nothing matches.</p>`}
+    ${hits.length > n && html`<button class="link gap" onClick=${() => { buzz(); setN(n + 20); }}>Show more</button>`}</${Card}>`;
 }
 
+// ---- upcoming and work ----
+const calendarItems = (today, keep) => (feed('calendar')?.data?.events || []).filter(keep).map(e => ({ id: e.id + e.start, day: eventDays(e).find(d => d >= today), name: cleanTitle(e.title), title: e.title, time: eventTime(e) })).filter(e => e.day).sort((a, b) => a.day < b.day ? -1 : 1);
+const inDays = (today, day) => { const n = daysBetween(today, day); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n} days`; };
+function Upcoming({ today }) {
+  const f = feed('calendar');
+  if (!f?.data) return html`<${Card} title="Coming up" icon="calendar-blank" c="green" half><p class="quiet">Calendar not connected yet.</p><button class="btn soft gap" onClick=${() => go('settings')}>Settings</button></${Card}>`;
+  const all = calendarItems(today, e => /payday|\bdue\b|deadline/i.test(e.title)), pay = all.find(e => /payday/i.test(e.title)), rest = all.filter(e => e !== pay).slice(0, 4);
+  return html`<${Card} title="Coming up" icon="calendar-blank" c="green" half>
+    ${pay ? html`<div class="big">${inDays(today, pay.day)}</div><p class="quiet">${pay.name}, ${shortDate(pay.day)}</p>` : html`<p class="quiet">Add a calendar event with "payday" in the title.</p>`}
+    ${rest.map(e => html`<div class="row" key=${e.id}><div><b>${e.name}</b><small>${shortDate(e.day)}</small></div><span class="end">${inDays(today, e.day)}</span></div>`)}
+    <p class="quiet gap">Calendar checked ${ago(f.fetched_at)}</p></${Card}>`;
+}
 const JOB_ICONS = ['briefcase', 'car', 'shopping-cart', 'shopping-bag', 'golf', 'fork-knife', 'laptop', 'wrench', 'currency-dollar'];
 function JobSheet({ j, onClose }) {
   const [f, set] = useState({ name: j?.name || '', icon: j?.icon || 'briefcase', link: j?.link || '', note: j?.note || '' }), [err, setErr] = useState('');
@@ -111,33 +230,38 @@ function JobSheet({ j, onClose }) {
     ${err && html`<p class="down" role="alert">${err}</p>`}<button class="btn">Save</button></form>
     ${j && html`<button class="btn bad" onClick=${() => { toast('Deleted', remove(j.id)); onClose(); }}>Delete</button>`}</${Sheet}>`;
 }
-function Payday({ today }) {
-  const f = feed('calendar');
-  if (!f?.data) return html`<p class="quiet gap">Next payday: calendar not connected yet. <button class="link" onClick=${() => go('settings')}>Settings</button></p>`;
-  const next = (f.data.events || []).filter(e => /payday/i.test(e.title)).map(e => ({ day: eventDays(e).find(d => d >= today), name: cleanTitle(e.title) })).filter(e => e.day).sort((a, b) => a.day < b.day ? -1 : 1)[0];
-  const n = next && daysBetween(today, next.day), stale = f.error || Date.now() - new Date(f.fetched_at) > 864e5;
-  return html`<div class="row"><span class="dot"><${Icon} n="calendar-blank" fill/></span><div><b>${next ? (n === 0 ? 'Payday today' : n === 1 ? 'Payday tomorrow' : `Payday in ${n} days`) : 'No payday on the calendar'}</b><small>${next ? `${shortDate(next.day)}, ${next.name}` : 'Add an event with "payday" in the title.'}${stale ? ` Calendar checked ${ago(f.fetched_at)}.` : ''}</small></div></div>`;
-}
 function Work({ today, onJob }) {
-  const jobs = list('job').sort((a, b) => a.order - b.order);
-  return html`<${Card} title="Want to earn?" icon="briefcase" action=${jobs.length ? 'Add' : null} onAction=${() => onJob(null)}>
-    ${!jobs.length && html`<${Empty} icon="briefcase" text="Add the ways you make money, so they are one tap away." action="Add work" onAction=${() => onJob(null)}/>`}
+  const editing = useEditing(), jobs = list('job').sort((a, b) => a.order - b.order), names = jobs.map(j => j.name.toLowerCase());
+  const shifts = calendarItems(today, e => /\bshift\b|\bwork\b/i.test(e.title) || names.some(n => e.title.toLowerCase().includes(n))).slice(0, 3);
+  if (!jobs.length && !shifts.length && !editing) return null;
+  return html`<${Card} title="Work" icon="briefcase" c="green" half action=${editing ? 'Add' : null} onAction=${() => onJob(null)}>
+    ${shifts.map(s => html`<div class="row" key=${s.id}><div><b>${s.name}</b><small>${shortDate(s.day)}, ${fmtTime(s.time)}</small></div><span class="end">${inDays(today, s.day)}</span></div>`)}
     ${jobs.map(j => { const link = safeLink(j.link || ''), body = html`<span class="dot"><${Icon} n=${j.icon || 'briefcase'} fill/></span><div><b>${j.name}</b>${j.note && html`<small>${j.note}</small>`}</div>`;
-      return html`<div class="row fin-job" key=${j.id}>${link ? html`<a class="row" href=${link} target=${/^https?:/i.test(link) ? '_blank' : null} rel="noopener noreferrer">${body}<${Icon} n="arrow-square-out" size=${20}/></a>` : html`<button class="row" onClick=${() => onJob(j)}>${body}</button>`}<button class="icon-btn" aria-label=${`Edit ${j.name}`} onClick=${() => onJob(j)}><${Icon} n="pencil-simple" size=${20}/></button></div>`; })}
-    <${Payday} today=${today}/></${Card}>`;
+      return editing ? html`<button class="row" key=${j.id} onClick=${() => onJob(j)}>${body}<${Icon} n="pencil-simple" size=${18}/></button>`
+        : link ? html`<a class="row fin-job" key=${j.id} href=${link} target=${/^https?:/i.test(link) ? '_blank' : null} rel="noopener noreferrer" onClick=${buzz}>${body}<${Icon} n="arrow-square-out" size=${18}/></a>` : html`<div class="row" key=${j.id}>${body}</div>`; })}
+    ${!jobs.length && !shifts.length && html`<p class="quiet">Add the ways you make money.</p>`}</${Card}>`;
 }
 
 export default function Money() {
-  useStore(); const [sheet, setSheet] = useState(null), close = () => setSheet(null), today = dayKey();
-  const accounts = list('account').sort((a, b) => (a.order || 0) - (b.order || 0));
-  return html`<${Page} title="Money">
-    ${accounts.length > 0 && html`<${Worth} accounts=${accounts} today=${today}/>`}
-    <${Accounts} accounts=${accounts} today=${today} onOpen=${a => setSheet({ type: 'account', a })}/>
+  useStore(); const [sheet, setSheet] = useState(null), close = () => setSheet(null), today = dayKey(), s = startInfo(today);
+  const accounts = list('account').filter(a => !a.hidden).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const links = useLinks(), synced = Object.fromEntries((links || []).map(l => [l.id, l.updatedAt]));
+  const balances = list('balance'), txns = counted(list('txn'), s.start, s.before);
+  const openTxn = id => setSheet({ type: 'txn', id }), addAccount = () => { setEditing(true); setSheet({ type: 'add' }); };
+  return html`<${Page} title="Money" sub=${s.before ? `Trial run until ${shortDate(s.start)}` : null} editable action="Add account" onAction=${addAccount}>
+    <${Connect} accounts=${accounts} links=${links}/>
+    ${accounts.length > 0 && html`<${Worth} accounts=${accounts} balances=${balances} today=${today}/>`}
+    <${Accounts} accounts=${accounts} balances=${balances} synced=${synced} today=${today} onOpen=${id => setSheet({ type: 'account', id })} onAdd=${addAccount}/>
     <${Where} accounts=${accounts}/>
-    <${Spending} today=${today} onTxn=${t => setSheet({ type: 'txn', t })} onLimit=${() => setSheet({ type: 'limit' })}/>
+    <${Invest} accounts=${accounts} balances=${balances} today=${today}/>
+    <${Spending} txns=${txns} today=${today} onTxn=${openTxn} onLimit=${() => setSheet({ type: 'limit' })}/>
+    ${txns.length > 0 && html`<${Recurring} txns=${txns} today=${today}/><${InOut} txns=${txns} today=${today}/>`}
+    <${Transactions} onTxn=${openTxn}/>
+    <${Upcoming} today=${today}/>
     <${Work} today=${today} onJob=${j => setSheet({ type: 'job', j })}/>
-    ${sheet?.type === 'account' && html`<${AccountSheet} a=${sheet.a} onClose=${close}/>`}
-    ${sheet?.type === 'txn' && html`<${TxnSheet} t=${sheet.t} onClose=${close}/>`}
+    ${sheet?.type === 'account' && html`<${AccountSheet} id=${sheet.id} balances=${balances} synced=${synced} today=${today} onClose=${close} onTxn=${openTxn}/>`}
+    ${sheet?.type === 'add' && html`<${AddAccount} onClose=${close}/>`}
+    ${sheet?.type === 'txn' && html`<${TxnSheet} id=${sheet.id} onClose=${close}/>`}
     ${sheet?.type === 'limit' && html`<${LimitSheet} onClose=${close}/>`}
     ${sheet?.type === 'job' && html`<${JobSheet} j=${sheet.j} onClose=${close}/>`}</${Page}>`;
 }

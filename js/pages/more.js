@@ -1,33 +1,42 @@
-import { html, useState, Icon, Card, Page } from '../ui.js';
+import { html, useState, Icon, Card, Page, Spark, money } from '../ui.js';
 import { useStore, list, feed } from '../store.js';
-import { dayKey, addDays } from '../logic.js';
+import { dayKey, addDays, lastDays } from '../logic.js';
 import { lastContacts, reachOut } from '../people-logic.js';
+import { byDay, lastN, progress, dayFacts, sleepHours, netWorth } from '../data.js';
 import { eventsOn } from './today.js';
+import { connections } from './settings.js';
 
+/** [page, icon, title, color, number, what it means, spark values] */
 function tiles(day) {
   const due = (feed('canvas')?.data?.events || []).filter(e => { const d = dayKey(new Date(e.due)); return d >= day && d < addDays(day, 7); }).length;
   const last = lastContacts(list('contact')), reach = list('person').filter(p => reachOut(p, last.get(p.id)?.day, day).due).length;
-  const next = feed('nfl')?.data?.next, goals = list('goal').filter(g => !g.doneDay).length, book = list('book').find(b => !b.doneDay);
-  const events = eventsOn(day).length, habits = list('habit').filter(h => !h.archived).length, notes = list('moment').filter(m => m.day === day).length;
+  const next = feed('nfl')?.data?.next, goals = list('goal'), open = goals.filter(g => !g.doneDay).length, books = list('book'), book = books.find(b => !b.doneDay), seen = list('movie').filter(m => m.seen).length;
+  const p = progress(day), days = lastDays(day, 14), sleep = lastN(sleepHours(), 14, day), slept = [...sleep].reverse().find(v => v != null);
+  const balances = byDay('balance', b => { const a = list('account').find(x => x.id === b.account); return !a || a.hidden ? null : a.group === 'debt' ? -Math.abs(b.amount) : b.amount; });
+  const scores = days.map(d => dayFacts(d).score), accounts = list('account').length, cs = connections();
   return [
-    ['calendar', 'calendar-blank', 'Calendar', events && `${events} today`],
-    ['school', 'graduation-cap', 'School', due && `${due} due this week`],
-    ['chargers', 'lightning', 'Chargers', next && `${next.home ? 'vs' : 'at'} ${next.oppAbbr}`],
-    ['people', 'users', 'People', reach && `${reach} to reach out`],
-    ['goals', 'target', 'Goals', goals && `${goals} open`],
-    ['fun', 'confetti', 'Fun', book && `Page ${book.page || 0}`],
-    ['journal', 'notebook', 'Journal', notes && `${notes} today`],
-    ['stats', 'chart-line', 'Stats'],
-    ['habits', 'list-checks', 'Habits', habits && `${habits} active`],
-    ['settings', 'gear', 'Settings'],
+    ['today', 'house', 'Today', 'gold', `${p.done.length}/${p.due.length}`, 'habits done', days.map(d => { const x = progress(d); return x.due.length ? x.pct : null; })],
+    ['health', 'heartbeat', 'Health', 'red', slept == null ? '--' : slept.toFixed(1), 'hours slept', sleep],
+    ['money', 'wallet', 'Money', 'green', accounts ? money(netWorth()) : '--', 'net worth', lastN(balances, 14, day)],
+    ['calendar', 'calendar-blank', 'Calendar', 'blue', feed('calendar')?.data ? eventsOn(day).length : '--', 'events today', feed('calendar')?.data ? lastDays(addDays(day, 13), 14).map(d => eventsOn(d).length) : null],
+    ['school', 'graduation-cap', 'School', 'blue', feed('canvas')?.data ? due : '--', 'due this week'],
+    ['chargers', 'football', 'Chargers', 'gold', next ? `${next.home ? 'vs' : 'at'} ${next.oppAbbr}` : feed('nfl')?.data?.team?.record || '--', next ? 'next game' : 'record'],
+    ['people', 'users', 'People', 'pink', reach, 'to reach out to', days.map(d => list('contact').filter(c => c.day === d).length)],
+    ['goals', 'target', 'Goals', 'gold', open, `open, ${goals.length - open} reached`],
+    ['fun', 'guitar', 'Fun', 'orange', book ? book.page || 0 : seen, book ? 'page of your book' : 'movies seen'],
+    ['journal', 'notebook', 'Days', 'violet', list('moment').filter(m => m.day === day).length, 'notes today', days.map(d => list('moment').filter(m => m.day === d).length)],
+    ['stats', 'chart-line', 'Stats', 'cyan', scores[13] ?? '--', 'day score', scores],
+    ['habits', 'list-checks', 'Habits', 'gold', list('habit').filter(h => !h.archived).length, 'active', days.map(d => progress(d).done.length)],
+    ['settings', 'gear', 'Settings', 'cyan', `${cs.filter(c => c.ok).length}/${cs.length}`, 'connected'],
   ];
 }
 /** [kind, icon, label, searched text, link] */
 const SEARCH = [
   ['todo', 'list-checks', 'To-do', t => t.title, () => 'today'],
+  ['habit', 'check-circle', 'Habit', h => h.name, h => 'habits/' + h.id],
   ['person', 'user', 'Person', p => [p.name, p.group, p.notes].join(' '), p => 'people/' + p.id],
   ['goal', 'target', 'Goal', g => [g.title, ...(g.steps || []).map(s => s.t)].join(' '), () => 'goals'],
-  ['moment', 'notebook', 'Journal', m => m.text, () => 'journal'],
+  ['moment', 'notebook', 'Days', m => m.text, () => 'journal'],
   ['movie', 'film-slate', 'Movie', m => m.title, () => 'fun'],
   ['book', 'book-open', 'Book', b => `${b.title} ${b.author || ''}`, () => 'fun'],
   ['fun', 'confetti', 'Fun idea', f => f.title, () => 'fun'],
@@ -37,8 +46,8 @@ const find = q => SEARCH.flatMap(([kind, icon, label, text, to]) => list(kind).f
 export default function More() {
   useStore(); const [q, setQ] = useState(''); const term = q.trim().toLowerCase(), hits = term ? find(term) : [];
   return html`<${Page} title="More">
-    <input class="wide" type="search" aria-label="Search" placeholder="Search to-dos, people, books" value=${q} onInput=${e => setQ(e.target.value)}/>
+    <input class="wide" type="search" aria-label="Search" placeholder="Search habits, to-dos, people, books" value=${q} onInput=${e => setQ(e.target.value)}/>
     ${term ? html`<${Card} cls="wide">${hits.slice(0, 40).map(h => html`<a class="row" key=${h.id} href=${h.href}><${Icon} n=${h.icon} fill/><div><b>${h.title}</b><small>${h.label}</small></div></a>`)}${!hits.length && html`<p class="quiet">Nothing matches "${q.trim()}".</p>`}${hits.length > 40 && html`<p class="quiet">Type more to narrow ${hits.length} results.</p>`}</${Card}>`
-      : html`<div class="tiles wide">${tiles(dayKey()).map(([to, icon, title, line]) => html`<a class="tile" href=${'#/' + to}><${Icon} n=${icon} fill size=${28}/>${title}${line ? html`<small>${line}</small>` : ''}</a>`)}</div>`}
+      : tiles(dayKey()).map(([to, icon, title, c, value, what, spark]) => html`<${Card} key=${to} half cls="third" c=${c} title=${title} icon=${icon} to=${to}><div class="big">${value}</div><p class="quiet">${what}</p>${spark && html`<${Spark} values=${spark} height=${26}/>`}</${Card}>`)}
   </${Page}>`;
 }

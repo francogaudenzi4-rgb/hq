@@ -12,7 +12,7 @@ export const status = { ready: false, blocked: null, online: navigator.onLine, p
 
 const listeners = new Set();
 let queued = false;
-export function notify() { if (queued) return; queued = true; queueMicrotask(() => { queued = false; listeners.forEach(f => f()); }); }
+export function notify() { if (queued) return; queued = true; queueMicrotask(() => { queued = false; globalThis.dispatchEvent?.(new Event('hq-change')); listeners.forEach(f => f()); }); }
 export function useStore() { const [, set] = useState(0); useEffect(() => { const f = () => set(n => n + 1); listeners.add(f); return () => listeners.delete(f); }, []); }
 
 // ---- device storage ----
@@ -50,7 +50,32 @@ export const currentUser = () => user;
 
 // ---- writing ----
 export const uid = () => crypto.randomUUID();
-function write(rows) { rows.forEach(index); countPending(); saveLocal(rows); notify(); sync(); }
+// Every action can be undone later, in any order, until the app is closed.
+const past = []; let batch = null;
+const KIND = { check: 'Habit', water: 'Water', waterbtn: 'Water button', weight: 'Weight', sleep: 'Sleep', workout: 'Exercise', nutrition: 'Food', moment: 'Journal entry', checkin: 'Report answer', todo: 'To-do', laundry: 'Laundry', fun: 'Idea', funlog: 'Did for fun', schooldone: 'School work', movie: 'Movie', book: 'Book', readlog: 'Pages read', person: 'Person', contact: 'Contact', relation: 'Relationship answer', stranger: 'New person', goal: 'Goal', account: 'Account', txn: 'Spending', job: 'Work', course: 'Course', photo: 'Photo', habit: 'Habit settings', settings: 'Settings' };
+const words = r => { const d = r.data; return r.kind === 'check' ? docs.get(d.habit)?.data.name : r.kind === 'water' ? `${d.oz} oz` : r.kind === 'weight' ? `${d.lb} lb` : r.kind === 'workout' ? `${d.type}, ${d.minutes} min` : r.kind === 'txn' ? `$${Math.abs(d.amount)} ${d.note || d.category || ''}` : d.title || d.name || d.text || ''; };
+function remember(rows, before) {
+  if (!batch) { batch = []; queueMicrotask(() => { const b = batch; batch = null; const main = b.find(x => !['balance', 'check'].includes(x.after.kind)) || b.find(x => x.after.kind === 'check') || b[0]; if (main.after.kind === 'settings' && b.length === 1 && Object.keys(main.after.data).every(k => eq(main.after.data[k], main.before?.data[k]) || k === 'guide')) return;
+    const verb = main.after.deleted ? (main.after.kind === 'check' ? 'unticked' : 'removed') : !main.before || main.before.deleted ? (main.after.kind === 'check' ? 'done' : 'added') : 'changed'; const ASK = { rating: 'Day rating', feel: 'Sleep answer', energy: 'Energy', mood: 'Mood', stress: 'Stress', plan: 'Plan for the day', excited: 'Excited for', planDone: 'Did the plan happen', better: 'Tomorrow better', hours: 'Hours slept', doneAt: 'Report finished' }; const w = main.after.kind === 'checkin' ? ASK[Object.keys(main.after.data).find(k => ASK[k] && !eq(main.after.data[k], main.before?.data[k]))] : words(main.after);
+    past.unshift({ id: uid(), at: Date.now(), title: w || KIND[main.after.kind] || main.after.kind, detail: `${KIND[main.after.kind] || main.after.kind} ${verb}`, rows: b }); if (past.length > 100) past.pop(); notify(); }); }
+  rows.forEach((r, i) => batch.push({ after: r, before: before[i] }));
+}
+export const actions = () => past;
+/** Puts back only what that action changed, so later edits to the same thing stay. */
+export function undoAction(id) {
+  const i = past.findIndex(p => p.id === id); if (i < 0) return; const [a] = past.splice(i, 1), out = [];
+  for (const { after, before } of [...a.rows].reverse()) { const now = docs.get(after.id); if (!now) continue; const data = { ...now.data }, old = before?.data || {};
+    if (before) for (const k of new Set([...Object.keys(old), ...Object.keys(after.data)])) if (!eq(old[k], after.data[k])) { if (k in old) data[k] = old[k]; else delete data[k]; }
+    // Reports and settings are filled in bit by bit: undoing the first answer must not take the later ones with it.
+    const grows = !before && ['checkin', 'settings'].includes(after.kind) && !eq(now.data, after.data);
+    if (grows) for (const k of Object.keys(after.data)) if (!['day', 'part'].includes(k) && eq(data[k], after.data[k])) delete data[k];
+    out.push(row(after.kind, after.id, data, grows ? false : !before ? true : !!before.deleted !== !!after.deleted ? !!before.deleted : !!now.deleted)); }
+  write(out, true);
+}
+/** For data the app fetches itself on this device. */
+export const setFeed = (key, data, error = null) => { feeds.set(key, { key, data: data ?? feeds.get(key)?.data ?? null, error, fetched_at: data ? new Date().toISOString() : feeds.get(key)?.fetched_at || new Date().toISOString() }); notify(); };
+const LOCAL_FEEDS = ['nfl', 'odds'];
+function write(rows, quiet) { if (!quiet) remember(rows, rows.map(r => docs.get(r.id) || null)); rows.forEach(index); countPending(); saveLocal(rows); notify(); sync(); }
 const row = (kind, id, data, deleted = false) => {
   const was = docs.get(id), prev = was?.updated_at; let t = Date.now();
   if (prev && Date.parse(prev) >= t) t = Date.parse(prev) + 1; // an edit always lands after the version it replaces
@@ -119,7 +144,7 @@ export async function sync() {
       do { again = false; await pull(); if (await push()) await pull(); } while (again);
       if (!loaded) { const { error } = await sb.rpc('claim_starter'); if (error) throw error; await pull(); loaded = true; await setMeta('loaded', true); }
       const [f, c] = await Promise.all([sb.from('feeds').select('key,data,error,fetched_at'), sb.from('connections').select('key,value')]);
-      if (f.data) feeds = new Map(f.data.map(r => [r.key, r]));
+      if (f.data) for (const r of f.data) if (!LOCAL_FEEDS.includes(r.key)) feeds.set(r.key, r);
       if (c.data) conns = new Map(c.data.map(r => [r.key, r.value]));
       setMeta('feeds', [...feeds.values()]);
       status.lastSync = new Date(); status.error = null;

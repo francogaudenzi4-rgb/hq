@@ -1,10 +1,19 @@
 /* money, goals and fun */
 .gap{margin-top:10px}.tick{color:var(--gold)}
-.fin-worth{margin:8px 0 4px;font-size:52px}
-.swatch{width:14px;height:14px;border-radius:5px;flex:none}.fin-debt{border-top:1px solid var(--line);margin-top:8px}
-.fin-group+.fin-group{margin-top:14px}.fin-group h3{display:flex;justify-content:space-between;gap:10px;color:var(--ink-2)}
-.fin-h{margin:18px 0 8px}.fin-cat+.fin-cat{margin-top:12px}.fin-cat p{display:flex;justify-content:space-between;gap:10px;margin-bottom:5px}
-.fin-job{gap:6px}.fin-job>.row{flex:1;min-width:0;min-height:66px;color:var(--ink);text-decoration:none}
+.fin-worth{margin:6px 0 0;font-size:46px}
+.fin-group+.fin-group{margin-top:10px}.fin-group h3{display:flex;justify-content:space-between;gap:10px;color:var(--ink-2)}
+.fin-h{margin:12px 0 6px}.fin-bar{margin-top:8px}.fin-bar p{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:12.5px}.fin-bar p>:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fin-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.fin-stats small{display:block}.fin-stats b{display:block;font:700 15px/1.3 var(--num);overflow-wrap:anywhere}
+.fin-donut{display:flex;align-items:center;gap:12px}.fin-donut>.donut{flex:none;margin:0}
+.fin-legend{flex:1;min-width:0;font-size:12px}.fin-legend p{display:flex;align-items:center;gap:6px;padding:2px 0}.fin-legend i{width:8px;height:8px;border-radius:3px;flex:none}.fin-legend span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fin-legend small{width:30px;text-align:right}
+.fin-acct{min-height:52px}.fin-spark{width:64px;flex:none}
+.fin-table{width:100%;border-collapse:collapse;font-size:13px}.fin-table th{font-size:12px;font-weight:600;color:var(--ink-2);text-align:right;padding:4px 0}.fin-table td{text-align:right;padding:5px 0;border-top:1px solid var(--line);font-family:var(--num)}.fin-table th:first-child,.fin-table td:first-child{text-align:left}.fin-table td small{display:block}
+.fin-find{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:8px}
+a.fin-job{color:var(--ink);text-decoration:none;min-height:44px}
+.goal-top{display:flex;align-items:center;gap:12px;margin-bottom:6px}.goal-top>.donut{flex:none;margin:0}.goal-top>div:last-child{min-width:0}
+.goal-done{color:var(--ink-2)}
+.goal-miles{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}.goal-miles span{padding:4px 0;border-radius:8px;background:var(--surface-2);text-align:center;font:600 12px var(--num);color:var(--ink-2)}.goal-miles span.hit{background:var(--gold);color:var(--gold-ink)}
+.goal-wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.goal-wall button{display:grid;justify-items:center;align-content:center;gap:3px;min-height:76px;padding:8px;border-radius:14px;background:var(--surface-2);text-align:center;color:var(--ink);cursor:default}.goal-wall button:enabled{cursor:pointer}.goal-wall .ic{color:var(--gold)}.goal-wall b{font-size:12.5px;line-height:1.15;overflow-wrap:anywhere}
 .chip.icon-pick{width:44px;padding:0;justify-content:center}
 .fun-pick{display:grid;gap:14px;text-align:center}.fun-pick>div{display:grid;justify-items:center;gap:6px}.fun-pick b{font-size:26px;line-height:1.15;overflow-wrap:anywhere}.fun-pick .ic{color:var(--powder)}.fun-pick .btn .ic{color:inherit}
 .fun-tiles .tile{padding:8px;text-align:center;overflow-wrap:anywhere;min-width:0}.fun-tiles .tile.fun-new{background:none;box-shadow:inset 0 0 0 1px var(--line)}

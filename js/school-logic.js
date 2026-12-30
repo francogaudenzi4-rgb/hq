@@ -52,5 +52,50 @@ export function lanes(blocks) {
   flush(); return out;
 }
 
+/** Grade average needed over the next credits to end at the target GPA. need is null without credits to take. */
+export function neededGpa(courses, target, next) {
+  const { gpa: now, credits } = gpa(courses); if (!(next > 0)) return { need: null, possible: false, best: now };
+  const have = (now || 0) * credits, need = (target * (credits + next) - have) / next;
+  return { need: Math.max(0, need), possible: need <= 4 + 1e-9, met: need <= 0, best: (have + 4 * next) / (credits + next) };
+}
+
+// First match wins, so "work out" is sport before "work" is work, and "golf shift" is work before golf is sport.
+const TYPES = [
+  ['sport', /\bwork ?out\b/i],
+  ['health', /\b(doctor|dentist|dermatologist|orthodontist|therapist|therapy|physical|checkup|check-up|clinic|appointment with dr|dr\.|prescription|pharmacy|vaccine|flu shot)\b/i],
+  ['money', /\b(pay ?day|paycheck|pay |rent|bill|bills|tax|taxes|tuition|bank|invoice|due payment|payment)\b/i],
+  ['work', /\b(work|shift|job|interview|intern(ship)?|meeting|delivery|deliveries|orientation|training)\b/i],
+  ['sport', /\b(gym|lift|run|running|tennis|golf|basketball|soccer|football|volleyball|pickleball|yoga|swim|hike|ski|skiing|practice|match|intramural|chargers)\b/i],
+  ['school', /\b(exams?|midterms?|finals?|quiz(zes)?|homework|projects?|presentations?|class(es)?|lecture|discussion|semester|labs?|study|office hours|registration|professor|assignment|essay)\b/i],
+  ['people', /\b(dinner|lunch|brunch|breakfast|coffee|party|birthday|bday|wedding|date|call|facetime|hang(out)?|friends?|mom|dad|family|anniversary|visit|movie|concert)\b/i],
+];
+export const eventType = title => TYPES.find(([, re]) => re.test(title || ''))?.[0] || 'other';
+
+/** Free hours between two clock hours, given {from,to} blocks that may overlap. */
+export function freeTime(blocks, from, to) {
+  let at = from, free = 0, longest = 0;
+  const gap = end => { const g = Math.min(end, to) - at; if (g > 0) { free += g; longest = Math.max(longest, g); } };
+  for (const b of [...blocks].sort((a, b) => a.from - b.from)) { gap(b.from); at = Math.max(at, b.to); }
+  gap(to); return { free, longest };
+}
+
+const BEGIN = /\b(class(es)? (begin|start)s?|first day of (class(es)?|school|the semester|semester)|semester (begins|starts))\b/i;
+const END = /\b(last day of (class(es)?|finals?|school|the semester|semester)|finals? (week )?ends?|final exams end|semester ends)\b/i;
+/** The semester around today, read from calendar events. null unless a start and an end are both there. */
+export function semester(events, today) {
+  const marks = re => (events || []).filter(e => re.test(e.title || '')).map(e => eventDays(e).at(-1)).sort();
+  const starts = marks(BEGIN); let ends = marks(END); if (!ends.length) ends = marks(/\bfinals?\b/i);
+  const pairs = starts.map(start => ({ start, end: ends.filter(d => d > start && daysBetween(start, d) <= 200).at(-1) })).filter(p => p.end);
+  const p = pairs.find(p => p.end >= today) || pairs.at(-1); if (!p) return null;
+  const total = daysBetween(p.start, p.end), passed = Math.max(0, Math.min(total, daysBetween(p.start, today)));
+  return { ...p, total, passed, left: total - passed, pct: Math.round(passed / total * 100), startsIn: Math.max(0, daysBetween(today, p.start)) };
+}
+
+/** Home, road and division records from finished games ({home, oppAbbr, us, them}). */
+export function splits(games, division) {
+  const count = keep => games.filter(keep).reduce((r, g) => { r[g.us > g.them ? 'w' : g.us < g.them ? 'l' : 't']++; return r; }, { w: 0, l: 0, t: 0 });
+  return [['Home', count(g => g.home)], ['Road', count(g => !g.home)], ['Division', count(g => division.includes(g.oppAbbr))]];
+}
+
 /** Feed URLs are only rendered when they are https. */
 export const https = u => typeof u === 'string' && u.startsWith('https://') ? u : null;

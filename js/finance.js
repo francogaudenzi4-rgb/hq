@@ -1,5 +1,5 @@
 // Pure money, goal, reading and list helpers. No browser APIs, so node can test them.
-import { keyOf, addDays, daysBetween } from './logic.js';
+import { keyOf, addDays, daysBetween, lastDays } from './logic.js';
 
 export const GROUPS = {
   cash: { label: 'Cash', icon: 'bank', color: '#7fc4ff' },
@@ -32,12 +32,95 @@ export function netWorthSeries(balances, accounts, days) {
 export const byGroup = accounts => Object.fromEntries(Object.keys(GROUPS).map(g => [g, total(accounts.filter(a => a.group === g).map(a => a.amount))]));
 export const netWorth = accounts => total(accounts.map(a => (a.group === 'debt' ? -1 : 1) * (+a.amount || 0)));
 
+/** Before the start day everything is a trial and stays visible; after it, trial rows drop out of stats. */
+export const counted = (rows, start, before) => before || !start ? rows : rows.filter(r => r.day >= start || (r.source && r.source !== 'manual')); // real bank records count however old they are
+const NOT_SPEND = ['Transfer', 'Pay'];
+export const isSpend = t => t.amount > 0 && !NOT_SPEND.includes(t.category);
+export const isIncome = t => t.amount < 0 && t.category !== 'Transfer';
+export const merchantOf = t => (t.merchant || t.note || t.category || 'Other').trim();
+export const daysInMonth = month => new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
+
 /** The month of `day`, up to and including `day`. Negative amounts are income, never spending. */
 export function monthSpend(txns, day) {
   const rows = txns.filter(t => t.day.startsWith(day.slice(0, 7)) && t.day <= day);
-  const out = rows.filter(t => t.amount > 0);
+  const out = rows.filter(isSpend);
   const cats = [...new Set(out.map(t => t.category || 'Other'))].map(c => ({ category: c, total: total(out.filter(t => (t.category || 'Other') === c).map(t => t.amount)) })).sort((a, b) => b.total - a.total);
-  return { spent: total(out.map(t => t.amount)), income: -total(rows.filter(t => t.amount < 0).map(t => t.amount)) || 0, cats, count: rows.length };
+  return { spent: total(out.map(t => t.amount)), income: total(rows.filter(isIncome).map(t => -t.amount)), cats, count: rows.length };
+}
+/** Running spending for each day of 'YYYY-MM'. null after `upTo`. */
+export function cumulativeMonth(txns, month, upTo) {
+  let run = 0;
+  return Array.from({ length: daysInMonth(month) }, (_, i) => {
+    const day = `${month}-${String(i + 1).padStart(2, '0')}`;
+    for (const t of txns) if (t.day === day && isSpend(t)) run += cents(t.amount);
+    return upTo && day > upTo ? null : run / 100;
+  });
+}
+/** Estimated month total: what is spent, plus the daily average for the days left. */
+export const projection = (spent, daysCounted, daysLeft) => daysCounted > 0 ? Math.round((spent + spent / daysCounted * daysLeft) * 100) / 100 : null;
+export function merchants(txns) {
+  const m = new Map();
+  for (const t of txns.filter(isSpend)) { const name = merchantOf(t), k = name.toLowerCase(), x = m.get(k) || { name, c: 0, count: 0 }; x.c += cents(t.amount); x.count++; m.set(k, x); }
+  return [...m.values()].map(x => ({ name: x.name, total: x.c / 100, count: x.count })).sort((a, b) => b.total - a.total);
+}
+/** Same merchant, similar amount, about a month apart, three times or more. One skipped month is allowed. */
+export function recurring(txns, today) {
+  const by = new Map();
+  for (const t of txns.filter(isSpend)) { const k = merchantOf(t).toLowerCase(); by.set(k, [...(by.get(k) || []), t]); }
+  const similar = (a, b) => Math.abs(a - b) <= Math.max(1, b * .25), out = [];
+  for (const rows of by.values()) {
+    const chains = [];
+    for (const t of rows.sort((a, b) => a.day < b.day ? -1 : 1)) {
+      const c = chains.find(c => { const p = c[c.length - 1], gap = daysBetween(p.day, t.day); return similar(t.amount, p.amount) && (gap >= 26 && gap <= 35 || gap >= 55 && gap <= 66); });
+      c ? c.push(t) : chains.push([t]);
+    }
+    for (const c of chains) {
+      const last = c[c.length - 1];
+      // Many other charges of that size means a habit (coffee), not a subscription.
+      if (c.length < 3 || daysBetween(last.day, today) > 66 || rows.filter(t => similar(t.amount, last.amount) && t.day >= c[0].day).length > c.length + 1) continue;
+      out.push({ name: merchantOf(last), amount: last.amount, was: c[0].amount, last: last.day, next: addDays(last.day, 30), times: c.length });
+    }
+  }
+  return out.sort((a, b) => b.amount - a.amount);
+}
+/** The last `n` months ending with today's, oldest first. */
+export function byMonth(txns, today, n = 6) {
+  const [y, m] = today.split('-').map(Number);
+  return Array.from({ length: n }, (_, i) => {
+    const month = keyOf(new Date(y, m - n + i, 1, 12)).slice(0, 7), rows = txns.filter(t => t.day.startsWith(month) && t.day <= today);
+    return { month, spent: total(rows.filter(isSpend).map(t => t.amount)), income: total(rows.filter(isIncome).map(t => -t.amount)), count: rows.length };
+  });
+}
+/** Holdings added up by symbol. Money in an account that no holding explains is "Not itemized". */
+export function allocation(accounts) {
+  const m = new Map(); let rest = 0;
+  for (const a of accounts) {
+    let left = cents(a.amount);
+    for (const h of a.holdings || []) {
+      const k = h.symbol || h.name || 'Other', x = m.get(k) || { symbol: k, name: h.name || '', qty: 0, c: 0 };
+      x.qty += +h.qty || 0; x.c += cents(h.value); left -= cents(h.value); m.set(k, x);
+    }
+    if (left > 0) rest += left;
+  }
+  if (rest) m.set('Not itemized', { symbol: 'Not itemized', name: '', qty: 0, c: rest });
+  const sum = [...m.values()].reduce((a, x) => a + x.c, 0);
+  return { total: sum / 100, rows: [...m.values()].map(x => ({ symbol: x.symbol, name: x.name, qty: x.qty, value: x.c / 100, share: sum ? x.c / sum : 0 })).sort((a, b) => b.value - a.value) };
+}
+/**
+ * Pace needed against what happened. points: [{day, v}] oldest first, in the goal's own unit.
+ * Null without a point to start from.
+ */
+export function goalTrack({ points, target, by, today, start = points[0]?.day, from = points[0]?.v }) {
+  if (from == null || target == null || !start) return null;
+  if (points[0] && points[0].day < start) start = points[0].day;
+  const end = by && by > today ? by : today, n = daysBetween(start, end) + 1;
+  if (!(n >= 1)) return null;
+  const step = Math.max(1, Math.ceil(n / 60)), days = lastDays(end, n).filter((d, i) => i % step === 0 || d === today || d === end);
+  const at = d => points.findLast(p => p.day <= d)?.v ?? (d >= start ? from : null);
+  const need = d => !by ? null : from + (target - from) * Math.max(0, Math.min(1, daysBetween(start, d) / Math.max(1, daysBetween(start, by))));
+  const current = at(today) ?? from, left = by ? daysBetween(today, by) : null, dir = Math.sign(target - from) || 1;
+  return { days, actual: days.map(d => d > today ? null : at(d)), needed: days.map(need), current,
+    perWeek: left > 0 ? (target - current) / Math.max(1, left / 7) : null, ahead: by ? (current - need(today)) * dir : null };
 }
 export function sameDayLastMonth(day) {
   const [y, m, d] = day.split('-').map(Number);

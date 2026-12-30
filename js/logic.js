@@ -13,9 +13,8 @@ export const lastDays = (today, n) => Array.from({ length: n }, (_, i) => addDay
 export const phaseOf = h => h >= 5 && h < 9 ? 'dawn' : h >= 9 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night';
 export const greeting = h => h >= 4 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : h >= 17 && h < 22 ? 'Good evening' : 'Good night';
 
-// When each kind of habit can first be done. After midnight every slot is open until the day rolls over.
-export const SLOT_OPENS = { morning: 4, any: 4, evening: 17, night: 21 };
-export const isOpen = (slot, hour) => hour < ROLLOVER_HOUR || hour >= (SLOT_OPENS[slot] ?? 4);
+// Two groups: things you can do and tick right now, and things you judge once the day is ending.
+export const isEnd = h => ['end', 'evening', 'night'].includes(h.slot);
 
 export const checkId = (day, habitId) => `check:${day}:${habitId}`;
 // Pausing a habit or changing its weekdays never rewrites the past.
@@ -40,14 +39,14 @@ export function habitStats(habit, isDone, today) {
   return { streak: run, best, kept, total };
 }
 
-export function dayProgress(habits, isDone, day, hour = 23) {
-  const due = habits.filter(h => isDue(h, day));
+/** Before the start day the list still shows, so it can be tried out without counting. */
+export function dayProgress(habits, isDone, day, preview = false) {
+  const due = habits.filter(h => isDue(preview ? { ...h, start: null } : h, day));
   const done = due.filter(h => isDone(day, h.id));
   const left = due.filter(h => !isDone(day, h.id));
   return {
     due, done,
-    now: left.filter(h => isOpen(h.slot, hour)),
-    later: left.filter(h => !isOpen(h.slot, hour)),
+    now: left.filter(h => !isEnd(h)), end: left.filter(isEnd),
     pct: due.length ? Math.round(done.length / due.length * 100) : 0,
   };
 }
@@ -89,6 +88,11 @@ export function sleepScore({ hours, awakeMin = 0, bedOffsetMin = 0 }) {
   const bed = Math.max(0, 1 - Math.max(0, bedOffsetMin - 20) / 130) * 30;
   const wake = Math.max(0, 1 - Math.max(0, awakeMin - 10) / 80) * 20;
   return Math.round(dur + bed + wake);
+}
+/** 0 to 100 from whatever was tracked that day. Parts with no data are left out instead of counting as zero. */
+export function dayScore({ habits, water, sleep, move, rating }) {
+  const p = [[habits, 50], [water, 15], [sleep, 15], [move, 10], [rating, 10]].filter(([v]) => v != null); const w = sum(p.map(x => x[1]));
+  return w >= 50 ? Math.round(sum(p.map(([v, k]) => Math.max(0, Math.min(1, v)) * k)) / w * 100) : null;
 }
 /** Difference in an outcome on days with and without something. Needs 5 of each, or it says nothing. */
 export function compare(days, has, value, min = 5) {
