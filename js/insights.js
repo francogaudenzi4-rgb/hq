@@ -121,7 +121,7 @@ export function findings(raw, today) {
 
   const days = [...trackedDays(data, today)];
   const compared = (id, icon, c, min, text) => { if (c && Math.abs(c.withIt - c.without) >= min) add(id, icon, text(c), `Across ${c.n} days`, .4 + Math.min(.4, Math.abs(c.withIt - c.without) / min / 10)); };
-  const energy = meanBy(data.checkin, c => c.energy), feel = meanBy(data.checkin, c => c.feel);
+  const energy = meanBy(data.checkin, c => c.energy), feel = meanBy(data.checkin, c => c.mood ?? c.feel); // feel: records from before the sleep question was dropped
   compared('sleep-energy', 'lightning', compare(days, d => sleep.get(d) >= 7.5, d => sleep.has(d) ? energy.get(d) : null), .4,
     c => `Energy averages ${fmt(c.withIt, 1)} of 5 on days when you slept 7.5 hours or more, ${fmt(c.without, 1)} on shorter nights`);
   compared('workout-mood', 'smiley', compare(days, d => moved.has(d), d => feel.get(d)), .4,
@@ -178,12 +178,6 @@ export function findings(raw, today) {
 
   const read = sumBy(data.readlog, r => Math.max(0, (r.to || 0) - (r.from || 0))), nowRead = total(read, week), wasRead = total(read, prior);
   if (nowRead > 0 && wasRead > 0 && Math.abs(nowRead - wasRead) >= 10) add('read-week', 'book-open', `${fmt(Math.abs(nowRead - wasRead))} ${nowRead > wasRead ? 'more' : 'fewer'} pages than last week`, `${fmt(nowRead)} pages in 7 days`, .43);
-
-  const seen = sumBy(data.contact, () => 1), nowSeen = total(seen, week), wasSeen = total(seen, prior);
-  if (nowSeen > 0) add('people-week', 'users', `${fmt(nowSeen)} ${nowSeen === 1 ? 'check-in' : 'check-ins'} with people this week`, `Last week: ${fmt(wasSeen)}`, .37);
-  const month = new Set(lastDays(today, 30)), by = new Map(); for (const c of data.contact || []) if (month.has(c.day)) by.set(c.person, (by.get(c.person) || 0) + 1);
-  const most = [...by].sort((a, b) => b[1] - a[1])[0], who = most && (data.person || []).find(p => p.id === most[0]);
-  if (who && most[1] >= 3) add('people-top', 'heart', `${who.name} is who you reached most`, `${most[1]} times in 30 days`, .33);
 
   const scale = [...lb].filter(([d]) => d <= today && d >= addDays(today, -30)).sort((a, b) => a[0] < b[0] ? -1 : 1);
   if (scale.length >= 5) { const diff = scale[scale.length - 1][1] - scale[0][1]; if (Math.abs(diff) >= .5) add('weight-month', 'scales', `Weight is ${diff > 0 ? 'up' : 'down'} ${fmt(Math.abs(diff), 1)} lb in 30 days`, `Now ${fmt(scale[scale.length - 1][1], 1)} lb`, .44); }
@@ -255,7 +249,7 @@ export function lifeBalance(raw, today) {
   const data = counted(raw, today), v = daySeries(data, today), now = lastDays(today, 7), was = lastDays(addDays(today, -7), 7), set = data.settings || {};
   const pages = sumBy(data.readlog, r => Math.max(0, (r.to || 0) - (r.from || 0))), good = sumBy((data.moment || []).filter(m => m.good), () => 1);
   const movies = sumBy((data.movie || []).filter(m => m.seen && m.seenDay).map(m => ({ day: m.seenDay })), () => 1);
-  const reached = sumBy(data.contact, () => 1), close = meanBy(data.relation, r => r.score), met = sumBy(data.stranger, () => 1), txn = data.txn || [], buys = txn.filter(isSpend);
+  const close = meanBy(data.relation, r => r.score), out = meanBy(data.checkin, c => c.outgoing), txn = data.txn || [], buys = txn.filter(isSpend);
   const sumOf = (m, ds) => sum(ds.map(d => m.get(d) || 0)), meanOf = (m, ds) => some(ds.map(d => m.get(d) ?? null));
   const part = (label, how, f, show) => { const a = f(now), b = f(was); return a == null && b == null ? null : { label, how, a, b, text: a == null ? 'Nothing this week' : show(a) }; };
   const scaled = (x, k) => x == null ? null : clamp(k(x));
@@ -274,9 +268,8 @@ export function lifeBalance(raw, today) {
       part('Calm', 'Low stress scores high', ds => scaled(meanOf(v.stress, ds), x => (5 - x) / 4), x => `${fmt(x * 100)}%`)]],
     ['Money', [part('Spending', 'Half marks means the same as your usual week. Less scores higher.', ds => { const u = usual(ds); return u ? clamp(1 - spentIn(txn.filter(t => ds.includes(t.day))) / (2 * u)) : null; }, x => `${fmt(x * 100)}`)]],
     ['People', [
-      part('Reached out', 'Calls, texts and visits against 7 a week', ds => reached.size ? clamp(sumOf(reached, ds) / 7) : null, x => `${fmt(x * 100)}%`),
       part('Closeness', 'Your own 1 to 5 scores', ds => scaled(meanOf(close, ds), x => (x - 1) / 4), x => `${fmt(x * 4 + 1, 1)} of 5`),
-      part('New people', 'Against 2 a week', ds => met.size ? clamp(sumOf(met, ds) / 2) : null, x => `${fmt(x * 2)} this week`)]],
+      part('Outgoing', 'Your own 1 to 5 scores', ds => scaled(meanOf(out, ds), x => (x - 1) / 4), x => `${fmt(x * 4 + 1, 1)} of 5`)]],
     ['School', [part('Grades', 'Average of your course percentages', () => scaled(some((data.course || []).map(c => c.percent ?? null)), x => x / 100), x => `${fmt(x * 100)}%`)]],
     ['Fun', [
       part('Good moments', 'Good things written down, against 7 a week', ds => good.size ? clamp(sumOf(good, ds) / 7) : null, x => `${fmt(x * 100)}%`),

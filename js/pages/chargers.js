@@ -1,5 +1,5 @@
 import { html, useState, useEffect, Icon, Card, Empty, Seg, Page, Bars, LineChart, Spark, Gauge, Count, go, buzz, num, ago } from '../ui.js';
-import { useStore, feed } from '../store.js';
+import { useStore, feed, sb, demo, sync, settings, saveSettings } from '../store.js';
 import { loadNfl } from '../nfl.js';
 import { https, splits } from '../school-logic.js';
 import { updated } from './calendar.js';
@@ -126,12 +126,21 @@ function Scores({ games, week }) {
   const team = (t, pre) => html`<span class=${t?.abbr === US ? 'me' : ''}><${Logo} src=${t?.logo} size=${18}/><b>${t?.abbr}</b><small>${t?.record}</small><strong>${pre ? '' : t?.score}</strong></span>`;
   return html`<${Card} title=${week ? `Around the league, week ${week}` : 'Around the league'} icon="football" cls="wide"><div class="nfl-board">${games.map(g => html`<div key=${g.id} class=${g.state === 'in' ? 'live' : ''}>${team(g.away, g.state === 'pre')}${team(g.home, g.state === 'pre')}<small>${g.state === 'pre' && g.date ? `${day(g.date)}, ${clock(g.date)}` : g.detail}</small></div>`)}</div></${Card}>`;
 }
+function LeaguePick({ x }) {
+  const [busy, setBusy] = useState(false), [note, setNote] = useState('');
+  if (!(x.leagues?.length > 1)) return null;
+  const pick = async id => { buzz(); saveSettings({ sleeperLeague: id }); if (demo) return; setBusy(true); setNote('');
+    try { await sync(); const { error } = await sb.functions.invoke('refresh'); if (error) throw error; await sync(); } catch { setNote('Saved. The matchup changes at the next update.'); } finally { setBusy(false); } };
+  const chosen = settings().sleeperLeague || x.leagues.find(l => l.name === x.league)?.id;
+  return html`<label class="field"><span>Which team</span><select value=${chosen} disabled=${busy} onChange=${e => pick(e.target.value)}>${x.leagues.map(l => html`<option key=${l.id} value=${l.id} selected=${l.id === chosen}>${l.team ? `${l.team}, ${l.name}` : l.name}</option>`)}</select></label>
+    ${(busy || note) && html`<p class="quiet" role="status">${busy ? 'Loading that team' : note}</p>`}`;
+}
 function Fantasy() {
   const f = feed('fantasy'), x = f?.data;
   if (!x?.league) return html`<${Card} title="Fantasy" icon="users" c="pink"><p class="quiet">${x ? 'No Sleeper league found for this season.' : f?.error ? 'Sleeper could not be read. Check the username in Settings.' : 'Not connected yet. Add your Sleeper username to see your matchup.'}</p><button class="btn soft sch-gap" onClick=${() => { buzz(); go('settings'); }}>Open Settings</button></${Card}>`;
   const max = Math.max(1, x.us?.points || 0, x.them?.points || 0);
   const side = (t, c) => t && html`<div class="nfl-stat"><span>${t.name}</span><b>${t.points == null ? '--' : num(t.points, 1)}</b><div class="meter"><i style=${`width:${(t.points || 0) / max * 100}%;background:${c}`}></i></div></div>`;
-  return html`<${Card} title="Fantasy matchup" icon="users" c="pink"><p class="quiet">${[x.league, x.week && `${x.final ? 'final, ' : ''}week ${x.week}`, x.record, x.rank && `${nth(x.rank)} place`].filter(Boolean).join(', ')}</p>
+  return html`<${Card} title="Fantasy matchup" icon="users" c="pink"><${LeaguePick} x=${x}/><p class="quiet">${[x.league, x.week && `${x.final ? 'final, ' : ''}week ${x.week}`, x.record, x.rank && `${nth(x.rank)} place`].filter(Boolean).join(', ')}</p>
       ${x.us ? html`${side(x.us, 'var(--c)')}${side(x.them, 'var(--ink-3)')}${x.them && x.us.points != null && x.them.points != null && html`<p class=${x.us.points >= x.them.points ? 'up' : 'down'}>${x.us.points === x.them.points ? 'Tied' : `${x.us.points > x.them.points ? x.final ? 'Won' : 'Ahead' : x.final ? 'Lost' : 'Behind'} by ${num(Math.abs(x.us.points - x.them.points), 1)}`}</p>`}` : html`<p class="quiet">No matchup this week.</p>`}
       <p class="quiet">${updated(f)}</p></${Card}>
     ${x.players?.length > 0 && html`<${Card} title="Your starters" icon="user" c="pink"><${Bars} label="Points by starter" bars=${x.players.map(p => ({ label: p.pos, full: p.name, value: p.points == null ? null : Math.max(0, p.points) }))} format=${v => `${num(v, 1)} pts`}/>${x.players.map((p, i) => html`<div key=${i} class="row nfl-tight"><div><b>${p.name}</b></div><small>${p.pos}</small><span class="end">${p.points == null ? '--' : num(p.points, 1)}</span></div>`)}</${Card}>`}

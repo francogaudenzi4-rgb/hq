@@ -4,7 +4,7 @@ import { useStore, list, get, settings } from '../store.js';
 import { dayKey, addDays, lastDays, toDate } from '../logic.js';
 import { dayColor, dayWord, mean, byDay, sleepHours } from '../data.js';
 import { openLog } from '../log.js'; import { monthBack } from '../people-logic.js';
-import { ratingsOf, goodRun, rolling, weekdayAverages, bestWeekday, histogram, yearGrid, feedDays, yearBack, filled } from '../report-logic.js';
+import { ratingsOf, goodRun, rolling, weekdayAverages, bestWeekday, yearGrid, feedDays, yearBack, filled } from '../report-logic.js';
 import { DayReport, longDay } from './report.js';
 
 const WORDS = [95, 80, 65, 50, 35, 10], DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -24,22 +24,21 @@ function Year({ year, setYear, first, today, all, open }) {
     <div class="dy-legend"><span>Terrible</span><i style=${`background:${LEGEND}`}></i><span>Amazing</span></div></${Card}>`;
 }
 function Numbers({ rated, year, today, open }) {
-  const v = [...rated.values()], best = [...rated].reduce((a, b) => !a || b[1] >= a[1] ? b : a, null), wd = weekdayAverages(rated), top = bestWeekday(rated), run = goodRun(rated), sleep = new Map([...byDay('checkin', c => c.hours), ...sleepHours()]), hist = histogram(v), long = (d, o) => toDate(d).toLocaleDateString('en-US', o);
+  const v = [...rated.values()], best = [...rated].reduce((a, b) => !a || b[1] >= a[1] ? b : a, null), wd = weekdayAverages(rated), top = bestWeekday(rated), run = goodRun(rated), sleep = new Map([...byDay('checkin', c => c.hours), ...sleepHours()]), long = (d, o) => toDate(d).toLocaleDateString('en-US', o);
   const from = [...rated.keys()][0], to = [...rated.keys()].at(-1), days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push(d); const line = days.map(d => rated.get(d) ?? null), recent = mean(lastDays(today, 7).map(d => rated.get(d) ?? null));
   return html`<${Card} cls="wide" title=${`${v.length} rated ${v.length === 1 ? 'day' : 'days'} in ${year}`} icon="calendar-blank" c="gold"><div class="dy-counts">${WORDS.map(w => { const n = v.filter(r => dayWord(r) === dayWord(w)).length; return html`<div class=${n ? '' : 'zero'} style=${`background:${dayColor(w)}`}><b>${n}</b><span>${dayWord(w)}</span></div>`; })}</div></${Card}>
     <${Card} half title="Average day" icon="star" c="gold"><div class="big"><${Count} value=${mean(v)}/><small> ${dayWord(mean(v)).toLowerCase()}</small></div><p class="quiet">${recent == null ? 'Nothing rated this week' : `Last 7 days: ${num(recent)}`}</p></${Card}>
     <button class="card half press c-green" onClick=${() => { buzz(); open(best[0]); }}><header class="card-h"><${Icon} n="trophy" fill size=${15}/><h2>Best day</h2><${Icon} n="caret-right" size=${13} cls="more"/></header><div class="big">${best[1]}</div><p class="quiet">${long(best[0], { weekday: 'long', month: 'short', day: 'numeric' })}</p></button>
     <${Card} title="Every rating" icon="chart-line" c="gold"><${LineChart} label="Day ratings with their 7-day average" height=${130} points=${days.map((d, i) => ({ x: shortDate(d), y: line[i] }))} compare=${rolling(line)}/>${v.length > 1 && html`<p class="quiet">Dashed line: 7-day average</p>`}</${Card}>
-    <${Card} half title="Best weekday" icon="sun" c="orange"><div class="big" style="font-size:20px">${top ? DAYS[top.i] : '--'}</div><${Bars} height=${74} label="Average rating by weekday" rest=${top ? `${num(top.avg)} on average` : 'Clear after a week'} bars=${wd.map((w, i) => ({ label: DAYS[i][0], full: DAYS[i], value: w?.avg ?? null, hi: i === top?.i, color: w ? dayColor(w.avg) : null }))}/></${Card}>
-    <${Card} half title="Good days in a row" icon="fire" c="red"><div class="big"><${Count} value=${run.n}/><small> at most</small></div><p class="quiet">${run.n > 1 ? `${shortDate(run.from)} to ${shortDate(run.to)}` : 'A good day is 60 or more'}</p><p class="quiet" style="margin-top:8px">${v.filter(r => r >= 60).length} of ${v.length} days were good</p></${Card}>
-    <${Card} title="How your days spread out" icon="chart-bar" c="blue"><${Bars} label="Days by rating" format=${n => `${n} ${n === 1 ? 'day' : 'days'}`} rest="Bad days on the left, great days on the right" bars=${hist.map((n, i) => ({ label: String(i * 10 + 10), full: `rated ${i * 10 + 1} to ${i * 10 + 10}`, value: n, color: dayColor(i * 10 + 5) }))}/></${Card}>
+    <${Card} half title="Your top day of the week" icon="sun" c="orange"><div class="big" style="font-size:20px">${top ? DAYS[top.i] : '--'}</div><${Bars} height=${74} label="Average rating for each day of the week" rest=${top ? `You usually rate ${DAYS[top.i]} highest, ${num(top.avg)} on average` : 'Shows after a week of ratings'} bars=${wd.map((w, i) => ({ label: DAYS[i][0], full: DAYS[i], value: w?.avg ?? null, hi: i === top?.i, color: w ? dayColor(w.avg) : null }))}/></${Card}>
+    <${Card} half title="Good days in a row" icon="fire" c="red"><div class="big"><${Count} value=${run.n}/><small> at most</small></div><p class="quiet">${run.n > 1 ? `${shortDate(run.from)} to ${shortDate(run.to)}` : 'A good day is 60 or more'}</p></${Card}>
     <${Card} title="Sleep and your day" icon="moon-stars" c="violet"><${Scatter} label="Day rating against hours slept" xLabel="Hours slept" yLabel="Rating" fx=${x => `${num(x, 1)} h`} points=${[...rated].filter(([d]) => sleep.get(d) > 0).map(([d, r]) => ({ x: sleep.get(d), y: r, label: shortDate(d) }))}/></${Card}>`;
 }
 const Line = (icon, text, cls = '') => filled(text) && html`<p><${Icon} n=${icon} fill size=${14} cls=${cls}/><span>${text}</span></p>`;
 function DayRow({ x, tag, open }) {
   const r = x.pm?.rating;
   return html`<button class="card press dy-day" onClick=${() => { buzz(); open(x.day); }}><span class=${`dy-chip${r == null ? ' none' : ''}`} style=${`background:${dayColor(r)}`}>${r ?? '--'}</span><div><header><b>${tag || toDate(x.day).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</b>${r != null && html`<small>${dayWord(r)}</small>`}</header>
-    ${Line('target', x.am?.plan)}${Line('sparkle', x.am?.excited)}${x.moments.map(m => Line(m.good ? 'thumbs-up' : 'thumbs-down', m.text, m.good ? 'up' : 'down'))}${Line('arrow-up', x.pm?.better)}${Line('note-pencil', x.pm?.note)}</div><${Icon} n="caret-right" size=${14}/></button>`;
+    ${Line('notebook', x.pm?.journal)}${Line('notebook', x.am?.journal)}${Line('target', x.am?.plan)}${Line('sparkle', x.am?.excited)}${x.moments.map(m => Line(m.good ? 'thumbs-up' : 'thumbs-down', m.text, m.good ? 'up' : 'down'))}${Line('arrow-up', x.pm?.better)}${Line('note-pencil', x.pm?.note)}</div><${Icon} n="caret-right" size=${14}/></button>`;
 }
 
 export default function Days() {

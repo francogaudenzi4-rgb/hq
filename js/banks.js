@@ -6,9 +6,9 @@ async function call(action, body = {}) {
   const { data, error } = await sb.functions.invoke('money', { body: { ...body, action } });
   if (!error) return data;
   const said = await error.context?.json?.().catch(() => null);
-  throw new Error(said?.error || 'Could not reach the server. Try again.');
+  throw new Error(said?.error || `The HQ server could not finish this${error.context?.status ? ` (HTTP ${error.context.status})` : ', so check your connection'}. Try again.`);
 }
-const thenPull = async p => { const r = await p; await sync(); return r; };
+const thenPull = async p => { const r = await p; await sync().catch(() => {}); return r; };
 
 /** {plaid:{hasKeys,links,used,max,waiting,error}, snaptrade:{hasKeys,links,waiting,error}, kalshi:{hasKeys,links,error}, polymarket:{hasKeys,links,error}, suggestions}; link = {id,name,error,note,updatedAt,accounts}. */
 export const bankStatus = () => call('status');

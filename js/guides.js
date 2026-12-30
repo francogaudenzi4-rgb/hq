@@ -129,37 +129,6 @@ export const GUIDES = {
     ],
     stuck: 'If it says a note is empty or locked and it is neither, its second bubble is not set to Body.',
   },
-  applereminders: {
-    gives: 'Apple Reminders as to-dos',
-    shortcut: 'HQ Reminders',
-    steps: [
-      { t: 'Get your private address', d: ['One address works for every shortcut. Press "Copy address".', 'If HQ no longer shows it, you can add another. Shortcuts you already built keep working.'], address: true },
-      { t: 'Open Shortcuts and tap +', d: ['You see an empty shortcut.'] },
-      { t: 'Optional: let the iPhone try', d: ['Paste this sentence in the describe box. Check the result against the steps below.'], copy: ['Find all reminders that are not completed. Make a Text with "reminders:" followed by the Title of the reminders, then a new line "reminder dates:" followed by the Due Date of the reminders, then a last line "end of reminders". Then use Get Contents of URL with method POST and request body File, sending that Text. Then show the result.'] },
-      { t: 'Name it', d: ['Tap "New Shortcut", Rename, type HQ Reminders.'], copy: ['HQ Reminders'] },
-      { t: 'Add Find Reminders', d: ['Tap Add Action, search for Find Reminders and tap it.'], copy: ['Find Reminders'] },
-      { t: 'Only open ones', d: ['Tap Add Filter. Set it to: Is Not Completed. Leave Limit off.'] },
-      { t: 'Add a Text box', d: ['Search for Text and tap it. Paste these three lines into it.', 'The last line tells HQ the list is complete, so it can tick off what you finished on the phone.'], copy: ['reminders:\nreminder dates:\nend of reminders'] },
-      { t: 'Put the reminders in', d: ['Tap right after "reminders:". Tap "Select Variable", then the blue "Reminders" under your first box.', 'Tap the new bubble and pick Title (it may be called Name).'] },
-      { t: 'Put the dates in', d: ['Same after "reminder dates:", but pick Due Date.'] },
-      { t: 'Add Get Contents of URL', d: ['Search for it and tap it. Paste your address in URL.'], copy: ['Get Contents of URL'] },
-      { t: 'Change GET to POST', d: ['Tap "Show More" in that box. Tap Method and pick POST.'] },
-      { t: 'Change Request Body to File', d: ['Tap JSON and pick File. Tap the empty spot next to it, "Select Variable", then the blue "Text".'] },
-      { t: 'Add Show Result', d: ['Search for it and tap it.'], copy: ['Show Result'] },
-      { t: 'Tap the play button', d: ['Allow access to Reminders. When it asks to send data to your address, tap "Always Allow".', 'A good answer says "Got 8 reminders", with your own number.'] },
-      { t: 'Delete Show Result', d: ['Tap the x on that box, so nothing pops up later.'] },
-      { t: 'Pick when it runs', d: ['In the shortcut, tap the search box at the bottom. Tap Automation, then App.', 'No Automation there? Tap the small x in the search box first.', 'Choose Reminders, then Closed. A "When" box appears at the top.'] },
-      { t: 'Let it run without asking', d: ['Tap the blue arrow in the "When" box. Turn Automation on and Notify off.', 'Ticking something off in HQ does not tick it off on the phone.'] },
-    ],
-    stuck: 'If finished reminders stay open in HQ, the last line "end of reminders" is missing from the Text box.',
-  },
-  reminders: {
-    gives: 'A nudge at the right time',
-    steps: [
-      { t: 'On iPhone, use the home screen icon', d: ['In Safari tap Share, then "Add to Home Screen", and open HQ from the new icon.', 'Then turn the switch on and tap Allow.'] },
-    ],
-    stuck: 'You are in Safari, not the home screen icon. iPhone only allows notifications from the icon.',
-  },
   google: {
     gives: 'Drive files, mail that matters, deliveries, YouTube likes',
     steps: [

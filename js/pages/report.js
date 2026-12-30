@@ -1,17 +1,19 @@
 // Morning and night reports: one question per screen, saved as he goes, then the day on one page.
-import { html, useState, useEffect, useRef, useMemo, Icon, Card, Spark, Gauge, Rings, Count, go, buzz, burst, toast, num, money, shortDate } from '../ui.js';
+import { html, useState, useEffect, useRef, useMemo, Icon, Card, Slider, Spark, Gauge, Rings, Count, go, buzz, burst, toast, num, money, shortDate } from '../ui.js';
 import { useStore, list, get, has, add, put, patch, remove, feed, settings } from '../store.js';
 import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isEnd, fmtTime } from '../logic.js';
 import { dayFacts, dayColor, dayWord, isDone, progress, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, weights, streakOf } from '../data.js';
-import { FEEL, ENERGY, Moods, habitColor, toggleHabit, eventsOn, lineOfHour } from '../parts.js';
+import { FEEL, ENERGY, habitColor, toggleHabit, eventsOn, lineOfHour } from '../parts.js';
+import { WeatherCard } from '../weather.js'; import { https } from '../school-logic.js';
 import { openLog } from '../log.js'; import { findings } from '../insights.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
-import { parseArg, stepsFor, resumeStep, filled, peopleFor, counts, ratingsOf, rankIn, rankText } from '../report-logic.js';
+import { parseArg, stepsFor, resumeStep, filled, peopleFor, lastScores, examsFor, examReply, gradesDue, crumblFor, memories, counts, ratingsOf, rankIn, rankText } from '../report-logic.js';
 
 const SLEPT = [['smiley-sad', 'Terrible'], ['smiley-nervous', 'Badly'], ['smiley-meh', 'Okay'], ['smiley', 'Well'], ['smiley-wink', 'Great']];
 const STRESS = [['smiley-wink', 'Calm'], ['smiley', 'A little'], ['smiley-meh', 'Some'], ['smiley-nervous', 'Stressed'], ['smiley-sad', 'Overloaded']];
 const CLOSE = [['smiley-sad', 'Distant'], ['smiley-nervous', 'A bit off'], ['smiley-meh', 'Okay'], ['smiley', 'Close'], ['heart', 'Very close']];
 const DID = { yes: ['check-circle', 'Yes', 95], partly: ['circle', 'Partly', 55], no: ['x', 'Not today', 25] };
-const TINT = [8, 30, 52, 74, 96], word = (set, v) => set[v - 1]?.[1];
+const DRIVE = ['Not at all', 'A little', 'Somewhat', 'Ready', 'Fired up'], OUTGOING = ['Kept to myself', 'A bit quiet', 'In between', 'Outgoing', 'Very outgoing'];
+const words = set => set.map(x => x[1]), word = (set, v) => set[Math.round(v) - 1]?.[1];
 export const longDay = d => toDate(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 const nowIso = () => new Date().toISOString();
 const ratings = () => ratingsOf(list('checkin'), settings().startDay, dayKey());
@@ -30,18 +32,23 @@ function Write({ value, onSave, onType, place, label, rows = 4 }) {
   const [v, change, flush] = useDraft(value || '', onSave);
   return html`<textarea class="rp-write" rows=${rows} aria-label=${label} placeholder=${place} value=${v} onInput=${e => { change(e.target.value, 1500); onType?.(e.target.value); }} onBlur=${flush}></textarea>`;
 }
-const Choice = ({ set, value, onPick, label, flip }) => html`<div class="rp-pick" role="group" aria-label=${label}>${[4, 3, 2, 1, 0].map(k => flip ? 4 - k : k).map(k => html`<button key=${k} aria-pressed=${value === k + 1} style=${`--day:${dayColor(TINT[flip ? 4 - k : k])}`} onClick=${() => { buzz(); onPick(k + 1); }}><${Icon} n=${set[k][0]} fill size=${30}/><b>${set[k][1]}</b><span>${k + 1}</span></button>`)}</div>`;
 /** The last two weeks of the same answer, so a tap has something to compare with. */
 function Trail({ part, field, day }) {
   const v = lastDays(addDays(day, -1), 14).map(d => get(`checkin:${part}:${d}`)?.[field] ?? null), n = v.filter(x => x != null).length; if (n < 3) return null;
   return html`<div class="rp-trail"><span>Last 2 weeks<b>${num(mean(v), 1)} of 5</b></span><${Spark} values=${v} color="var(--day)"/></div>`;
 }
-const Mood = (part, field, set, label, flip) => ({ day, doc, pick }) => html`<${Choice} set=${set} label=${label} flip=${flip} value=${doc?.[field]} onPick=${v => pick({ [field]: v })}/><${Trail} part=${part} field=${field} day=${day}/>`;
-
-function SleepStep({ day, doc, save, pick }) {
-  const s = get('sleep:' + day), usual = mean(lastN(hoursMap(), 14, addDays(day, -1))), [h, change, flush] = useDraft(doc?.hours ?? null, v => save({ hours: v })), shown = h ?? Math.round((usual ?? 8) * 4) / 4;
-  return html`${s ? html`<p class="rp-fact"><${Icon} n="watch" fill size=${17}/>${num(s.hours, 1)} hours on your watch</p>` : html`<div class="rp-hours"><div><span>Hours asleep</span><b class=${h == null ? 'dim' : ''}>${h == null ? 'Slide' : num(h, 2)}</b></div><input type="range" min="2" max="13" step=".25" aria-label="Hours asleep" value=${shown} style=${`--p:${(shown - 2) / 11 * 100}%;--c:var(--violet)`} onInput=${e => change(+e.target.value)} onChange=${flush} onClick=${e => { if (h == null) { change(+e.target.value); flush(); } }}/></div>`}
-    <${Choice} set=${SLEPT} label="How you slept" value=${doc?.feel} onPick=${v => s || h != null ? pick({ feel: v }) : save({ feel: v })}/>`;
+const Scale = (part, field, names, label) => ({ day, doc, save }) => html`<${Slider} label=${label} words=${names} value=${doc?.[field]} onChange=${v => save({ [field]: v })}/><${Trail} part=${part} field=${field} day=${day}/>`;
+const BriefStep = ({ day }) => html`<${DayReport} day=${day} part="am" brief/>`;
+function ExamStep({ day, doc, save, ctx, type }) {
+  return ctx.exams.map(x => { const mine = doc?.exams?.find(e => e.title === x.title), keep = p => { const all = get('checkin:pm:' + day)?.exams || [], old = all.find(e => e.title === x.title); save({ exams: [...all.filter(e => e !== old), { ...x, ...old, ...p }] }); };
+    return html`<section class="card c-violet rp-exam" key=${x.title}><b>${x.title}</b><p class="quiet">How did it feel?</p><${Slider} label=${`How ${x.title} felt`} words=${words(FEEL)} value=${mine?.feel} onChange=${v => keep({ feel: v })}/><${Write} rows=${2} label=${`How ${x.title} went`} place="How did it go? (optional)" value=${mine?.note} onSave=${v => keep({ note: v })} onType=${type}/></section>`; });
+}
+function MetStep({ day, doc, save, type }) {
+  return html`<div class="rp-did rp-two" role="group" aria-label="Met or talked to someone new">${[['yes', 'check-circle', 'Yes'], ['no', 'circle', 'Not today']].map(([k, i, t]) => html`<button key=${k} aria-pressed=${doc?.newPeople === k} style=${`--day:var(--c)`} onClick=${() => { buzz(); save({ newPeople: k }); }}><${Icon} n=${i} fill size=${24}/>${t}</button>`)}</div>
+    ${doc?.newPeople === 'yes' && html`<${Write} rows=${2} label="How it went" place="How did it go, and how did you feel?" value=${doc?.newPeopleNote} onSave=${v => save({ newPeopleNote: v })} onType=${type}/>`}`;
+}
+function JournalStep({ day, part, doc, save, type }) {
+  return html`<${Write} rows=${4} label="Your own words" place=${part === 'am' ? 'Anything on your mind' : 'Something you want to remember'} value=${doc?.journal} onSave=${v => save({ journal: v })} onType=${type}/><${Memories} day=${day}/>`;
 }
 function WeightStep({ day, next, type }) {
   const own = get('weight:' + day), past = weights().filter(w => w.day < day), last = past.at(-1), goal = settings().weightGoal;
@@ -74,9 +81,9 @@ function FoodStep({ day, type }) {
   return html`<label class="rp-num"><input type="number" inputmode="numeric" min="0" max="20000" placeholder="--" aria-label="Calories today" value=${c} onInput=${e => to(e.target.value)}/><span>${goal ? `calories, goal ${num(goal)}` : 'calories'}</span></label>
     <p class="quiet rp-mid">A rough number is fine${usual ? `. You average ${num(usual)}` : ''}.</p><div class="chips rp-mid">${[1500, 1800, 2000, 2300, 2600, 3000].map(n => html`<button class="chip c-orange" aria-pressed=${+c === n} onClick=${() => { buzz(); to(n); }}>${num(n)}</button>`)}</div>`;
 }
-function PeopleStep({ day, ctx, next }) {
-  const pick = (p, score) => { put('relation', `relation:${day}:${p.id}`, { day, person: p.id, score }); if (ctx.people.every(x => x.id === p.id || has(`relation:${day}:${x.id}`))) next(); };
-  return ctx.people.map(p => { const v = get(`relation:${day}:${p.id}`)?.score, was = lastDays(addDays(day, -1), 30).map(d => get(`relation:${d}:${p.id}`)?.score ?? null); return html`<section class="card c-pink rp-person" key=${p.id}><header><span class="rp-face" aria-hidden="true">${initials(p.name)}</span><div><b>${p.name}</b><small>${mean(was) != null ? `Usually ${num(mean(was), 1)} of 5` : p.group || ''}</small></div></header><${Moods} set=${CLOSE} label=${`How close you feel to ${p.name}`} value=${v} onPick=${s => pick(p, s)}/></section>`; });
+function PeopleStep({ day, ctx }) {
+  const last = lastScores(list('relation'), day);
+  return ctx.people.map(p => { const v = get(`relation:${day}:${p.id}`)?.score, was = last.get(p.id); return html`<section class="card c-pink rp-person" key=${p.id}><header><span class="rp-face" aria-hidden="true">${initials(p.name)}</span><div><b>${p.name}</b><small>${was && was.day < day ? `${num(was.score, 1)} on ${shortDate(was.day)}` : p.group || ''}</small></div></header><${Slider} label=${`How things feel with ${p.name}`} words=${words(CLOSE)} value=${v} prefill=${was?.score} onChange=${s => put('relation', `relation:${day}:${p.id}`, { day, person: p.id, score: s })}/></section>`; });
 }
 function LookStep({ day, doc, save, pick, type }) {
   const am = get('checkin:am:' + day) || {}, ex = filled(am.excited), put1 = v => ex ? save({ planDone: v }) : pick({ planDone: v });
@@ -90,16 +97,17 @@ const MomentStep = good => ({ day, type }) => {
 };
 
 const STEPS = {
-  am: { sleep: ['How did you sleep?', SleepStep], energy: ['How much energy do you have?', Mood('am', 'energy', ENERGY, 'Energy')], mood: ['How do you feel?', Mood('am', 'mood', FEEL, 'Mood')], weight: ['Step on the scale', WeightStep], plan: ['What do you want to do today?', PlanStep], excited: ['What are you excited for?', TextStep('excited', 'What you are excited for', 'Big or small, today or later')] },
-  pm: { rating: ['How good was today?', RatingStep], energy: ['How is your energy now?', Mood('pm', 'energy', ENERGY, 'Energy')], stress: ['How stressed were you?', Mood('pm', 'stress', STRESS, 'Stress', true)], habits: ['How did these go today?', HabitStep('end')], more: ['Anything else you did?', HabitStep('open')], food: ['How much did you eat?', FoodStep], people: ['How close do you feel?', PeopleStep], look: ['Think back to this morning', LookStep], good: ['What went well?', MomentStep(true)], bad: ['What went wrong?', MomentStep(false)], better: ['What would make tomorrow better?', TextStep('better', 'What would make tomorrow better', 'You will see this in the morning')] },
+  am: { brief: ['Good morning', BriefStep], energy: ['How much energy does your body have?', Scale('am', 'energy', words(ENERGY), 'Energy')], mood: ['How happy do you feel this morning?', Scale('am', 'mood', words(FEEL), 'Mood')], drive: ['How ready are you to get things done?', Scale('am', 'motivation', DRIVE, 'Motivation')], weight: ['Step on the scale', WeightStep], people: ['How are things with your people?', PeopleStep], plan: ['What do you want to do today?', PlanStep], excited: ['What are you excited for?', TextStep('excited', 'What you are excited for', 'Big or small, today or later')], journal: ['Anything you want to write?', JournalStep] },
+  pm: { rating: ['How good was today?', RatingStep], exam: ['About your exam', ExamStep], look: ['Think back to this morning', LookStep], stress: ['How stressed did today feel?', Scale('pm', 'stress', words(STRESS), 'Stress')], outgoing: ['How outgoing did you feel?', Scale('pm', 'outgoing', OUTGOING, 'Outgoing')], met: ['Did you meet or talk to someone new?', MetStep], habits: ['How did these go today?', HabitStep('end')], more: ['Anything else you did?', HabitStep('open')], food: ['How much did you eat?', FoodStep], good: ['What was the best moment?', MomentStep(true)], bad: ['Anything that went wrong?', MomentStep(false)], better: ['What would make tomorrow better?', TextStep('better', 'What would make tomorrow better', 'You will see this in the morning')], journal: ['Anything you want to remember?', JournalStep] },
 };
+const FIELDS = { drive: 'motivation', met: 'newPeople', exam: 'exams' };
 const answered = (id, { part, day, doc, ctx }) => { const of = good => list('moment').some(m => m.day === day && !!m.good === good), any = hs => hs.some(h => isDone(day, h.id));
-  return id === 'weight' ? has('weight:' + day) : id === 'food' ? has('nutrition:' + day) : id === 'habits' ? any(ctx.end) : id === 'more' ? any(ctx.open) : id === 'people' ? ctx.people.some(p => has(`relation:${day}:${p.id}`)) : id === 'good' ? of(true) : id === 'bad' ? of(false) : id === 'look' ? filled(doc?.planDone) || filled(doc?.note) : filled(doc?.[id === 'sleep' ? 'feel' : id]); };
+  return id === 'brief' ? true : id === 'weight' ? has('weight:' + day) : id === 'food' ? has('nutrition:' + day) : id === 'habits' ? any(ctx.end) : id === 'more' ? any(ctx.open) : id === 'people' ? ctx.people.some(p => has(`relation:${day}:${p.id}`)) : id === 'good' ? of(true) : id === 'bad' ? of(false) : id === 'look' ? filled(doc?.planDone) || filled(doc?.note) : filled(doc?.[FIELDS[id] || id]); };
 
 function Flow({ part, day, edit }) {
   useStore(); const id = `checkin:${part}:${day}`, doc = get(id), key = `${part}/${day}/`, body = useRef(), beat = useRef(), from = useRef(null);
   // Fixed when it opens, so answering something never removes the screen he is on.
-  const [ctx] = useState(() => { const f = dayFacts(day), am = f.am || {}, c = { end: f.p.due.filter(isEnd), open: f.p.now, people: peopleFor(list('person'), day) }; return { ...c, steps: stepsFor(part, { weight: !!f.weight, food: !!f.food, end: c.end.length, open: c.open.length, people: c.people.length, plan: am.plan?.trim(), excited: am.excited?.trim() }) }; });
+  const [ctx] = useState(() => { const f = dayFacts(day), am = f.am || {}, c = { end: f.p.due.filter(isEnd), open: f.p.now, people: peopleFor(list('person')), exams: examsFor(day, feed('canvas')?.data?.events, feed('calendar')?.data?.events, list('checkin')) }; return { ...c, steps: stepsFor(part, { weight: !!f.weight, food: !!f.food, end: c.end.length, open: c.open.length, people: c.people.length, exam: c.exams.length, plan: am.plan?.trim(), excited: am.excited?.trim() }) }; });
   const [i, setI] = useState(() => { const s = localStorage.getItem('hq-report') || ''; return edit ? 0 : resumeStep(ctx.steps, doc, s.startsWith(key) ? s.slice(key.length) : null); });
   const [dir, setDir] = useState(1), [typed, setTyped] = useState(false), [live, setLive] = useState(null), [view, setView] = useState(null), n = ctx.steps.length, step = ctx.steps[i], end = i >= n;
   const save = p => patch(id, { day, part, ...p }, 'checkin');
@@ -144,8 +152,9 @@ function Score({ f, title }) {
 function Rated({ f }) { const r = f.pm?.rating; if (r == null) return null; const all = ratings();
   return html`<${Card} half title="Your rating" icon="star" cls="rp-rated"><div style=${`--c:${dayColor(r)}`}><${Gauge} value=${r} size=${148} label="Your rating"><b class="rp-huge"><${Count} value=${r}/></b></${Gauge}><p class="rp-word">${dayWord(r)}</p></div><${Vs} v=${r} avg=${mean(prior(f.day).map(d => all.get(d) ?? null))} long/></${Card}>`; }
 const STAGES = [['deep', '#6d5ce0', 'Deep'], ['core', '#a48bff', 'Core'], ['rem', '#d9ceff', 'REM']];
-function Night({ f }) { if (f.hours == null) return null; const s = f.sleep, staged = s && STAGES.some(([k]) => s[k]), map = hoursMap();
-  return html`<${Card} half title="Last night" icon="moon-stars" c="violet"><${Gauge} value=${f.sleepScore ?? 0} size=${134} label="Sleep score, our estimate"><b class="rp-huge"><${Count} value=${f.hours} format=${one}/></b></${Gauge}><p class="rp-word">hours${f.sleepScore != null ? html`<small>Score ${f.sleepScore}, our estimate</small>` : ''}</p>${staged && html`<div class="rp-stages" role="img" aria-label=${STAGES.map(([k, , t]) => `${t} ${one(s[k] || 0)} hours`).join(', ')}>${STAGES.map(([k, c]) => html`<i style=${`flex:${s[k] || 0};background:${c}`}></i>`)}</div>`}<${Vs} v=${f.hours} avg=${mean(prior(f.day).map(d => map.get(d) ?? null))} format=${one} long/></${Card}>`; }
+function Night({ f }) { if (f.hours == null) return f.day === dayKey() ? html`<${Card} half title="Last night" icon="moon-stars" c="violet"><p class="quiet">No sleep from your watch yet.</p></${Card}>` : null; const s = f.sleep, staged = s && STAGES.some(([k]) => s[k]), map = hoursMap();
+  return html`<${Card} half title="Last night" icon="moon-stars" c="violet"><${Gauge} value=${f.sleepScore ?? 0} size=${134} label="Sleep score, our estimate"><b class="rp-huge"><${Count} value=${f.hours} format=${one}/></b></${Gauge}><p class="rp-word">hours${f.sleepScore != null ? html`<small>Score ${f.sleepScore}, our estimate</small>` : ''}</p>${staged && html`<div class="rp-stages" role="img" aria-label=${STAGES.map(([k, , t]) => `${t} ${one(s[k] || 0)} hours`).join(', ')}>${STAGES.map(([k, c]) => html`<i style=${`flex:${s[k] || 0};background:${c}`}></i>`)}</div>`}${s?.bed && s.wake && html`<p class="quiet rp-mid">${clock(s.bed)} to ${clock(s.wake)}</p>`}${staged && html`<p class="quiet rp-mid">${STAGES.map(([k, , t]) => `${t} ${one(s[k] || 0)}`).join(', ')} hr${s.awakeMin ? `, awake ${num(s.awakeMin)} min` : ''}</p>`}<${Vs} v=${f.hours} avg=${mean(prior(f.day).map(d => map.get(d) ?? null))} format=${one} long/></${Card}>`; }
+const clock = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 function Ticks({ f }) { const [at, set] = useState(null), { due, done } = f.p, left = due.filter(h => !isDone(f.day, h.id)); if (!due.length) return null;
   const Row = (hs, cls) => hs.map(h => html`<button key=${h.id} class=${`c-${habitColor(h)} ${cls}`} aria-label=${`${h.name}, ${cls === 'got' ? 'done' : 'not done'}`} aria-pressed=${at === h.id} onClick=${() => { buzz(); set(at === h.id ? null : h.id); }}><${Icon} n=${h.icon} fill size=${18}/></button>`), cur = due.find(h => h.id === at);
   return html`<${Card} title=${cur ? cur.name : `${done.length} of ${due.length} habits done`} icon="check-circle" c="gold"><div class="rp-ticks">${Row(done, 'got')}</div>${left.length > 0 && html`<p class="quiet rp-gap">${f.day === dayKey() ? 'Not ticked' : 'Missed'}</p><div class="rp-ticks">${Row(left, 'left')}</div>`}</${Card}>`; }
@@ -161,21 +170,31 @@ const Quote = ({ day, part }) => html`<p class="rp-quote">${lineOfHour(toDate(da
 const Rank = ({ day }) => { const t = rankText(rankIn(ratings(), day), day.slice(0, 7) === dayKey().slice(0, 7) ? 'this month' : 'in ' + toDate(day).toLocaleDateString('en-US', { month: 'long' })); return t && html`<p class="rp-rank"><${Icon} n="trophy" fill size=${17}/>${t}</p>`; };
 const WANTED = { yes: 'You wanted to, and you did', partly: 'You wanted to, and partly did', no: 'You wanted to, not this time' };
 
-/** part: 'am' (last night, yesterday, today), 'pm' (today and tomorrow) or 'all' (a past day with every answer). */
-export function DayReport({ day, part }) {
+function Todos({ day }) { const open = list('todo').filter(t => !t.done && (!t.due || t.due <= day)).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
+  return html`<${Card} half title="To-dos" icon="list-checks" c="gold" to="todo">${open.length ? html`<div class="rp-ev">${open.slice(0, 4).map(t => html`<p key=${t.id}><b>${t.title}</b></p>`)}${open.length > 4 && html`<small>${open.length - 4} more</small>`}</div>` : html`<p class="quiet">Nothing waiting.</p>`}</${Card}>`; }
+/** Timed things to read, nothing to answer. */
+function Extras({ day }) { const cal = feed('calendar')?.data?.events, box = crumblFor(day, feed('crumbl')?.data);
+  return html`${gradesDue(day, cal, feed('canvas')?.data?.events) && html`<${Card} title="Grades" icon="graduation-cap" c="blue" to="school/grades"><p class="rp-insight">Got any new grades this week? Add them when you have a minute.</p></${Card}>`}
+    ${box && html`<${Card} title=${box.week ? `Crumbl, week of ${shortDate(box.week)}` : 'Crumbl this week'} icon="bowl-food" c="pink"><ul class="rp-cookies">${box.cookies.map(c => html`<li key=${c.name}>${https(c.image) && html`<img src=${c.image} alt="" width="44" height="44" loading="lazy"/>`}<div><b>${c.name}</b>${c.note && html`<small>${c.note}</small>`}</div></li>`)}</ul>${https(box.url) && html`<a class="link" href=${box.url} target="_blank" rel="noopener">See the lineup</a>`}</${Card}>`}`; }
+function Memories({ day }) { const old = memories(list('checkin'), list('moment'), day);
+  return old.length > 0 && html`${old.map(m => html`<${Card} key=${m.label} title=${`${m.label}, ${shortDate(m.day)}`} icon="notebook" c="violet"><ul class="rp-list">${m.texts.slice(0, 4).map((t, i) => html`<li key=${i}>${t}</li>`)}</ul></${Card}>`)}`; }
+const Replies = ({ exams }) => exams?.length > 0 && html`<${Card} title="Your exam" icon="exam" c="gold">${exams.map(e => html`<p key=${e.title} class="rp-insight">${examReply(e)}</p>${filled(e.note) && html`<p class="quiet">${e.note}</p>`}`)}</${Card}>`;
+
+/** part: 'am' (last night, today, yesterday), 'pm' (today and tomorrow) or 'all' (a past day with every answer). brief: the first morning screen. */
+export function DayReport({ day, part, brief }) {
   const f = dayFacts(day), am = f.am || {}, pm = f.pm || {};
-  if (part === 'am') { const y = dayFacts(addDays(day, -1)), had = y.p.done.length || y.oz || y.am || y.pm || y.moments.length;
-    return html`<div class="rp-rep"><${Night} f=${f}/>${had ? html`<${Score} f=${y} title="Yesterday"/>` : ''}<${Said} rows=${[['target', 'Today you want to', am.plan], ['sparkle', 'Excited for', am.excited], ['arrow-up', 'You said this would make today better', y.pm?.better]]}/><${Events} day=${day} title="Today"/><${Insight} day=${day}/><${Tiles} f=${f} part="am" only=${['Weight', 'Energy', 'Mood']}/>
-      ${had ? html`<h2 class="rp-h">Yesterday${y.pm?.rating != null && html`<span style=${`background:${dayColor(y.pm.rating)}`}>${y.pm.rating} ${dayWord(y.pm.rating)}</span>`}</h2><${Tiles} f=${y} skip=${['Sleep', 'Weight']}/><${Ticks} f=${y}/><${Moments} f=${y}/>` : ''}<${Quote} day=${day}/></div>`; }
-  const back = [['target', WANTED[pm.planDone] || 'You wanted to', am.plan], ['sparkle', 'Excited for', am.excited], ['note-pencil', 'How it went', pm.note], ['arrow-up', 'What would make tomorrow better', pm.better], ['mountains', 'Thinking ahead', pm.look]];
+  if (part === 'am') { const y = dayFacts(addDays(day, -1)), had = y.p.done.length || y.oz || y.am || y.pm || y.moments.length, now = day === dayKey();
+    return html`<div class="rp-rep"><${Night} f=${f}/>${now && html`<${WeatherCard}/>`}<${Events} day=${day} title="Today"/>${now && html`<${Todos} day=${day}/>`}<${Extras} day=${day}/><${Said} rows=${[['target', 'Today you want to', am.plan], ['sparkle', 'Excited for', am.excited], ['arrow-up', 'You said this would make today better', y.pm?.better], ['notebook', 'You wrote this morning', am.journal], ['note-pencil', 'You wrote last night', y.pm?.journal]]}/>${!brief && html`<${Insight} day=${day}/><${Tiles} f=${f} part="am" only=${['Weight', 'Energy', 'Mood']}/>`}
+      ${had ? html`<h2 class="rp-h">Yesterday${y.pm?.rating != null && html`<span style=${`background:${dayColor(y.pm.rating)}`}>${y.pm.rating} ${dayWord(y.pm.rating)}</span>`}</h2><${Score} f=${y} title="Day score"/>${!brief && html`<${Tiles} f=${y} skip=${['Sleep', 'Weight']}/><${Ticks} f=${y}/>`}<${Moments} f=${y}/>` : ''}<${Memories} day=${day}/>${!brief && html`<${Quote} day=${day}/>`}</div>`; }
+  const back = [['target', WANTED[pm.planDone] || 'You wanted to', am.plan], ['sparkle', 'Excited for', am.excited], ['note-pencil', 'How it went', pm.note], ['chat-circle', 'Someone new', pm.newPeopleNote], ['arrow-up', 'What would make tomorrow better', pm.better], ['mountains', 'Thinking ahead', pm.look], ['notebook', 'Morning writing', am.journal], ['notebook', 'Night writing', pm.journal]];
   const empty = part === 'all' && !f.p.done.length && !f.am && !f.pm && !f.moments.length && !tilesOf(f).length;
   if (empty) return html`<p class="quiet rp-none">Nothing was logged on this day.</p>`;
-  return html`<div class="rp-rep"><${Rated} f=${f}/><${Score} f=${f} title="Day score"/><${Rank} day=${day}/><${Tiles} f=${f}/><${Moments} f=${f}/><${Said} rows=${back}/><${Ticks} f=${f}/>
-    ${part === 'pm' ? html`<${Streaks} f=${f}/>${day === dayKey() && html`<${Events} day=${addDays(day, 1)} title="Tomorrow"/>`}<${Quote} day=${day} part="pm"/>` : html`<${Answers} f=${f}/>`}</div>`;
+  return html`<div class="rp-rep"><${Rated} f=${f}/><${Score} f=${f} title="Day score"/><${Rank} day=${day}/><${Replies} exams=${pm.exams}/><${Tiles} f=${f}/><${Moments} f=${f}/><${Said} rows=${back}/><${Ticks} f=${f}/>
+    ${part === 'pm' ? html`<${Extras} day=${day}/><${Streaks} f=${f}/>${day === dayKey() && html`<${Events} day=${addDays(day, 1)} title="Tomorrow"/>`}<${Memories} day=${day}/><${Quote} day=${day} part="pm"/>` : html`<${Answers} f=${f}/>`}</div>`;
 }
 function Answers({ f }) {
-  const a = f.am || {}, p = f.pm || {}, of = (set, v) => v ? `${word(set, v)}, ${v} of 5` : null, near = list('relation').filter(r => r.day === f.day).map(r => [get(r.person)?.name, word(CLOSE, r.score)]).filter(x => x[0]);
-  const rows = [['Slept', of(SLEPT, a.feel)], ['Morning energy', of(ENERGY, a.energy)], ['Morning mood', of(FEEL, a.mood)], ['Morning note', a.note], ['Night energy', of(ENERGY, p.energy)], ['Stress', of(STRESS, p.stress)], ...near].filter(r => filled(r[1]));
+  const a = f.am || {}, p = f.pm || {}, of = (names, v) => v ? `${names[Math.round(v) - 1]}, ${num(v, 1)} of 5` : null, near = list('relation').filter(r => r.day === f.day).map(r => [get(r.person)?.name, of(words(CLOSE), r.score)]).filter(x => x[0]);
+  const rows = [['Slept', a.feel && word(SLEPT, a.feel)], ['Morning energy', of(words(ENERGY), a.energy)], ['Morning mood', of(words(FEEL), a.mood)], ['Motivation', of(DRIVE, a.motivation)], ['Morning note', a.note], ['Night energy', of(words(ENERGY), p.energy)], ['Stress', of(words(STRESS), p.stress)], ['Outgoing', of(OUTGOING, p.outgoing)], ['Someone new', p.newPeople === 'yes' ? 'Yes' : p.newPeople === 'no' ? 'No' : null], ...near].filter(r => filled(r[1]));
   return rows.length > 0 && html`<${Card} title="Your answers" icon="notebook" c="violet"><div class="rp-ev">${rows.map(([t, v]) => html`<p key=${t}><b>${t}</b><span>${v}</span></p>`)}</div></${Card}>`;
 }
 export default function Report({ arg }) { const r = useMemo(() => parseArg(arg, dayKey()), [arg]); return html`<${Flow} key=${`${r.part}${r.day}${r.edit}`} ...${r}/>`; }

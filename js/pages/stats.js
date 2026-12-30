@@ -104,7 +104,7 @@ function Pace({ data, day, first, days }) {
   if (days < 14) return null;
   const st = startInfo(day), year = st.before ? st.start.slice(0, 4) : String(+day.slice(0, 4) + (day.slice(5) >= '12-01' ? 1 : 0)), per = n => n / (daysBetween(first, day) + 1) * 365;
   const w = (data.workout || []).filter(x => x.day <= day), sumOf = (kind, f) => sum((data[kind] || []).filter(d => d.day <= day).map(f));
-  const items = [[per(w.length), 'workouts'], [per(sum(w.filter(isRun).map(x => x.miles || 0))), 'miles run'], [per(sumOf('water', x => x.oz || 0)) / 128, 'gallons of water'], [per(sumOf('readlog', r => Math.max(0, r.to - r.from))), 'pages read'], [per((data.check || []).length), 'habits ticked'], [per((data.contact || []).length), 'check-ins with people']].filter(x => x[0] >= 1);
+  const items = [[per(w.length), 'workouts'], [per(sum(w.filter(isRun).map(x => x.miles || 0))), 'miles run'], [per(sumOf('water', x => x.oz || 0)) / 128, 'gallons of water'], [per(sumOf('readlog', r => Math.max(0, r.to - r.from))), 'pages read'], [per((data.check || []).length), 'habits ticked']].filter(x => x[0] >= 1);
   return items.length > 0 && html`<${Card} title=${`At this pace, in ${year}`} icon="trend-up" c="green" cls="wide"><div class="hx-wall">${items.map(([n, t]) => html`<${Stat} v=${num(n)} t=${t}/>`)}</div></${Card}>`;
 }
 

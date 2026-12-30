@@ -8,6 +8,13 @@ export function gpa(courses) {
   for (const c of courses) { const p = POINTS[c.grade], n = Number(c.credits); if (p == null || !(n > 0)) continue; points += p * n; credits += n; }
   return { gpa: credits ? points / credits : null, credits };
 }
+/** A GPA typed in from the school wins over the one worked out from courses. */
+export function shownGpa(courses, entered) {
+  const n = Number(entered); if (entered != null && entered !== '' && n >= 0 && n <= 4) return { gpa: n, from: 'you' };
+  const g = gpa(courses); return { gpa: g.gpa, from: g.gpa == null ? null : 'courses' };
+}
+/** Three days back and three ahead of today. A day picked further off becomes the middle instead. */
+export const stripDays = (sel, today) => { const mid = Math.abs(daysBetween(today, sel)) <= 3 ? today : sel; return Array.from({ length: 7 }, (_, i) => addDays(mid, i - 3)); };
 const SEASON = { winter: 0, spring: 1, summer: 2, fall: 3 };
 const termRank = t => { const m = String(t).match(/(winter|spring|summer|fall)\D*(\d{4})/i); return m ? Number(m[2]) * 10 + SEASON[m[1].toLowerCase()] : 0; };
 /** Newest term first. */

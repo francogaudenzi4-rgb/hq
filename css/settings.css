@@ -22,3 +22,4 @@ a.card .hab-h,.hab-h{display:flex;align-items:center;gap:7px}.hab-h b{flex:1;min
 .grow-link{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;color:var(--ink)}
 /* lock */
 .lock{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;margin:0;padding:24px;background:var(--ground);color:var(--ink)}.lock[open]{display:grid;place-items:center}.lock>div{display:grid;gap:14px;justify-items:center;text-align:center;width:min(320px,100%)}.lock .form{width:100%}
+.row.set .dot{background:var(--surface-3);color:var(--ink-2)}.big-state{font-size:18px;font-weight:700;margin-bottom:4px}.btn.next{text-decoration:none}

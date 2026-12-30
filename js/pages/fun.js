@@ -1,10 +1,12 @@
-import { html, useState, useRef, useEffect, Icon, Card, Sheet, Field, Page, Empty, Bars, Donut, Rings, Count, toast, buzz, burst, useEditing, num, shortDate } from '../ui.js';
-import { useStore, list, get, add, patch, remove } from '../store.js';
+import { html, useState, useRef, useEffect, Icon, Card, Sheet, Field, Page, Empty, Bars, Donut, Rings, Count, toast, buzz, burst, go, useEditing, num, shortDate } from '../ui.js';
+import { useStore, list, get, add, patch, remove, feed } from '../store.js';
 import { dayKey, addDays, lastDays, weekday } from '../logic.js';
 import { startInfo } from '../data.js';
 import { readingPace, parseTitles } from '../finance.js';
 import { dayStreak } from '../people-logic.js';
 import { IconPick } from './goals.js';
+import { funPage, movieList, sameFilm, watchedCsv, watchedMatches } from '../life.js';
+import { PersonPhotos } from '../photos.js';
 
 const ICONS = ['star', 'palette', 'golf', 'guitar', 'film-slate', 'game-controller', 'basketball', 'tennis-ball', 'bicycle', 'mountains', 'book-open', 'music-notes', 'camera', 'users', 'car'];
 const PARTS = ['#ff6fae', '#a48bff', '#32d3ff', '#b4f03c', '#ff9f43', '#7f8aa6'];
@@ -55,7 +57,7 @@ function Things({ ideas, logs, editing, onOpen }) {
   const today = dayKey();
   return html`<${Card} title=${`Everything you can do, ${ideas.length}`} icon="confetti" c="violet" cls="wide">
     ${ideas.length ? html`<div class="fn-grid">${ideas.map(f => { const mine = logs.filter(l => l.fun === f.id), last = mine.map(l => l.day).sort().pop(), done = last === today;
-      return html`<button class=${'fn-tile' + (done ? ' done' : '')} key=${f.id} style=${`--hue:${hue(f.title)}`} onClick=${() => { buzz(); onOpen(f); }}><${Icon} n=${editing ? 'pencil-simple' : done ? 'check-circle' : f.icon || 'star'} fill=${!editing} size=${22}/><b>${f.title}</b><small>${done ? 'Done today' : last ? `${mine.length}x, ${shortDate(last)}` : 'Not yet'}</small></button>`; })}</div>` : html`<p class="quiet">Write down things you like doing. They all show here.</p>`}
+      const page = !!funPage(f.title); return html`<button class=${'fn-tile' + (page ? ' page' : '') + (done ? ' done' : '')} key=${f.id} style=${`--hue:${hue(f.title)}`} onClick=${e => { buzz(); editing || (!page && done) ? onOpen(f) : page ? go('fun/' + f.id) : doIt(f, e.currentTarget); }}><${Icon} n=${editing ? 'pencil-simple' : done ? 'check-circle' : f.icon || 'star'} fill=${!editing} size=${22}/><b>${f.title}</b><small>${done ? 'Done today' : last ? `${mine.length}x, ${shortDate(last)}` : page ? 'Not yet' : 'Tap if done today'}</small>${page && html`<span class="fn-open">Open<${Icon} n="caret-right" size=${11}/></span>`}</button>`; })}</div>` : html`<p class="quiet">Write down things you like doing. They all show here.</p>`}
     <${AddLine} label="Add an idea" onAdd=${title => { buzz(); add('fun', { title, icon: 'star', order: list('fun').length }); }}/></${Card}>`;
 }
 function FunStats({ ideas, logs }) {
@@ -120,17 +122,22 @@ function Shelf({ books, reading, editing, onEdit, onAdd }) {
 }
 
 const Stars = ({ n }) => html`<span class="fn-stars" role="img" aria-label=${`${n} of 5 stars`}>${[1, 2, 3, 4, 5].map(i => html`<${Icon} n="star" fill=${i <= n} size=${12}/>`)}</span>`;
+const undoable = (m, change, text) => {
+  const before = m.ids.map(id => { const x = get(id); return [id, { seen: x.seen, seenDay: x.seenDay || null, stars: x.stars || null }]; });
+  m.ids.forEach(id => patch(id, change)); buzz(); toast(text, () => before.forEach(([id, was]) => patch(id, was)));
+};
+const markSeen = m => undoable(m, { seen: true, seenDay: m.seenDay || dayKey() }, `${m.title}, seen`);
 function MovieSheet({ m, editing, onClose }) {
   const [title, setTitle] = useState(m.title);
-  const before = { seen: !!m.seen, seenDay: m.seenDay || null, stars: m.stars || null };
-  const rate = stars => { patch(m.id, { seen: true, seenDay: m.seenDay || dayKey(), stars }); buzz(); toast(`${m.title}, ${stars} of 5`, () => patch(m.id, before)); onClose(); };
-  return html`<${Sheet} title=${m.title} onClose=${onClose}><p class="quiet">${m.seen ? `Seen${m.seenDay ? ` ${shortDate(m.seenDay)}` : ''}. Tap to change the rating.` : 'Seen it? Tap a rating.'}</p>
+  const rate = stars => { undoable(m, { seen: true, seenDay: m.seenDay || dayKey(), stars }, `${m.title}, ${stars} of 5`); onClose(); };
+  return html`<${Sheet} title=${m.title} onClose=${onClose}><p class="quiet">${m.seen ? `Seen${m.seenDay ? ` ${shortDate(m.seenDay)}` : ''}. Tap to change the rating.` : 'Seen it? Tap a rating, or just mark it seen.'}</p>
     <div class="fn-rate" role="group" aria-label="Stars">${[1, 2, 3, 4, 5].map(i => html`<button aria-label=${`${i} of 5 stars`} aria-pressed=${m.stars === i} onClick=${() => rate(i)}><${Icon} n="star" fill=${i <= (m.stars || 0)} size=${32}/></button>`)}</div>
-    ${m.seen && html`<button class="btn soft" onClick=${() => { buzz(); patch(m.id, { seen: false, seenDay: null, stars: null }); toast('Back on the watch list', () => patch(m.id, before)); onClose(); }}>Move back to watch list</button>`}
-    ${editing && html`<form class="form" onSubmit=${e => { e.preventDefault(); if (!title.trim()) return; patch(m.id, { title: title.trim() }); onClose(); }}><${Field} label="Title"><input required value=${title} onInput=${e => setTitle(e.target.value)}/></${Field}><button class="btn soft">Save title</button></form><button class="btn bad" onClick=${() => del(m.id, 'Movie', onClose)}>Delete</button>`}</${Sheet}>`;
+    ${!m.seen && html`<button class="btn" onClick=${() => { markSeen(m); onClose(); }}>Mark seen</button>`}
+    ${m.seen && html`<button class="btn soft" onClick=${() => { undoable(m, { seen: false, seenDay: null, stars: null }, 'Back on the watch list'); onClose(); }}>Move back to watch list</button>`}
+    ${editing && html`<form class="form" onSubmit=${e => { e.preventDefault(); if (!title.trim()) return; m.ids.forEach(id => patch(id, { title: title.trim(), lbTitle: null })); onClose(); }}><${Field} label="Title"><input required value=${title} onInput=${e => setTitle(e.target.value)}/></${Field}><button class="btn soft">Save title</button></form><button class="btn bad" onClick=${() => { const undo = m.ids.map(remove); toast('Movie deleted', () => undo.forEach(u => u())); onClose(); }}>Delete</button>`}</${Sheet}>`;
 }
 function addMovies(text) {
-  const titles = parseTitles(text, list('movie').map(m => m.title));
+  const have = list('movie'), titles = parseTitles(text).filter((title, i, all) => !have.some(m => sameFilm({ title }, m)) && all.findIndex(t => sameFilm({ title }, { title: t })) === i);
   const ids = titles.map(title => add('movie', { title }));
   if (ids.length) buzz();
   toast(ids.length ? `${ids.length} ${ids.length === 1 ? 'movie' : 'movies'} added` : 'Already on your list', ids.length ? () => ids.forEach(remove) : undefined);
@@ -139,8 +146,19 @@ function PasteSheet({ onClose }) {
   const [t, set] = useState('');
   return html`<${Sheet} title="Paste a list" onClose=${onClose}><form class="form" onSubmit=${e => { e.preventDefault(); addMovies(t); onClose(); }}><${Field} label="One movie per line" hint="Bullets, numbers and checkboxes are removed. Repeats are skipped."><textarea rows="9" value=${t} onInput=${e => set(e.target.value)}></textarea></${Field}><button class="btn" disabled=${!t.trim()}>Add movies</button></form></${Sheet}>`;
 }
+/** watched.csv from Letterboxd's data export, read here in the browser. */
+async function importWatched(e) {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  const rows = watchedCsv(await file.text().catch(() => ''));
+  if (!rows) return toast('That is not watched.csv. Unzip the export first.');
+  const hits = watchedMatches(movieList(list('movie')), rows);
+  if (!hits.length) return toast('No films on your watch list are in that file');
+  const before = [];
+  for (const { m, title } of hits) for (const id of m.ids) { const x = get(id); before.push([id, { seen: x.seen, lbTitle: x.lbTitle || null }]); patch(id, { seen: true, lbTitle: title }); }
+  buzz(); toast(`${hits.length} ${hits.length === 1 ? 'film' : 'films'} moved to Seen`, () => before.forEach(([id, was]) => patch(id, was)));
+}
 function Movies({ movies, onOpen, onPaste }) {
-  const [tab, setTab] = useState('watch'), [all, setAll] = useState(false), counts = counted();
+  const [tab, setTab] = useState('watch'), [all, setAll] = useState(false), counts = counted(), file = useRef();
   const unseen = movies.filter(m => !m.seen), seen = movies.filter(m => m.seen).sort((a, b) => (a.seenDay || '') < (b.seenDay || '') ? 1 : -1);
   const shown = tab === 'watch' ? unseen : seen, [y, mo] = dayKey().split('-').map(Number);
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(y, mo - 6 + i, 1), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return { label: d.toLocaleDateString('en-US', { month: 'short' }), value: seen.filter(m => m.seenDay?.startsWith(key) && counts({ day: m.seenDay })).length, hi: i === 5, color: 'var(--pink)' }; });
@@ -149,28 +167,44 @@ function Movies({ movies, onOpen, onPaste }) {
     <${AddLine} label="Add a movie" onAdd=${addMovies}/>
     <div class="fn-bar"><div class="chips" role="group" aria-label="Which movies"><button class="chip" aria-pressed=${tab === 'watch'} onClick=${() => { buzz(); setTab('watch'); setAll(false); }}>To watch ${unseen.length}</button><button class="chip" aria-pressed=${tab === 'seen'} onClick=${() => { buzz(); setTab('seen'); setAll(false); }}>Seen ${seen.length}</button></div>
       <button class="chip" disabled=${!unseen.length} onClick=${() => { buzz(); onOpen(unseen[Math.floor(Math.random() * unseen.length)]); }}><${Icon} n="shuffle" size=${16}/>Random</button></div>
-    ${shown.length ? html`<div class="fn-posters">${(all ? shown : shown.slice(0, 8)).map(m => html`<button class="fn-poster" key=${m.id} style=${`--hue:${hue(m.title)}`} onClick=${() => { buzz(); onOpen(m); }}><b>${m.title}</b>${m.seen && html`<${Stars} n=${m.stars || 0}/>`}</button>`)}</div>` : html`<p class="quiet">${tab === 'watch' ? 'Nothing waiting. Add one, or paste your whole list.' : 'Rate a movie and it moves here.'}</p>`}
+    ${feed('letterboxd')?.data?.films === 0 && html`<p class="quiet">Letterboxd is connected. Log a film with a date there and it shows up here.</p>`}
+    ${shown.length ? html`<div class="fn-posters">${(all ? shown : shown.slice(0, 8)).map(m => html`<div class="fn-wrap" key=${m.id}><button class="fn-poster" style=${`--hue:${hue(m.title)}`} onClick=${() => { buzz(); onOpen(m); }}><b>${m.title}</b>${m.seen && html`<${Stars} n=${m.stars || 0}/>`}</button>${!m.seen && html`<button class="fn-tick" aria-label=${`Mark ${m.title} seen`} onClick=${() => markSeen(m)}><${Icon} n="circle" size=${22}/></button>`}</div>`)}</div>` : html`<p class="quiet">${tab === 'watch' ? 'Nothing waiting. Add one, or paste your whole list.' : 'Films you have watched show here.'}</p>`}
     ${shown.length > 8 && html`<button class="btn soft wide" onClick=${() => setAll(!all)}>${all ? 'Show fewer' : `Show all ${shown.length}`}</button>`}
-    <${Bars} label="Movies watched per month" bars=${months} rest=${`${months[5].value} this month, ${months[4].value} last${avgStars ? `. Average ${num(avgStars, 1)} stars` : ''}`} height=${80}/></${Card}>`;
+    <${Bars} label="Movies watched per month" bars=${months} rest=${`${months[5].value} this month, ${months[4].value} last${avgStars ? `. Average ${num(avgStars, 1)} stars` : ''}`} height=${80}/>
+    <input ref=${file} type="file" accept=".csv,text/csv" hidden onChange=${importWatched}/><button class="btn soft wide" onClick=${() => file.current.click()}>Import older films (watched.csv)</button></${Card}>`;
+}
+/** A fun idea's own page: did it today, a checklist, photos. The movie one is the movie list. */
+function IdeaPage({ f, spec, logs, editing, children }) {
+  const mine = logs.filter(l => l.fun === f.id), days = mine.map(l => l.day).sort(), today = dayKey(), done = days.includes(today), items = f.items || [];
+  const save = next => patch(f.id, { items: next }), week = lastDays(today, 14);
+  return html`<${Page} title=${f.title} back="fun" editable=${!!spec.list || editing} sub=${mine.length ? `${times(mine.length)}. Last on ${shortDate(days.at(-1))}.` : 'Not done yet.'}>
+    <${Card} c="violet" cls="wide"><button class="btn" disabled=${done} onClick=${e => doIt(f, e.currentTarget)}>${done ? 'Done today' : 'Did it today'}</button><${Bars} label="Times in the last two weeks" height=${60} rest="Last 14 days" bars=${week.map(d => ({ label: String(+d.slice(8)), full: shortDate(d), value: days.filter(x => x === d).length, hi: d === today }))}/></${Card}>
+    ${spec.list && html`<${Card} title=${`${spec.list}, ${items.filter(x => x.done).length} of ${items.length} done`} icon="list-checks" c="violet" cls="wide">${items.map((x, i) => html`<div class="fn-item" key=${i}><button class=${'row todo' + (x.done ? ' was-done' : '')} aria-pressed=${!!x.done} onClick=${e => { buzz(); if (!x.done) burst(e.currentTarget); save(items.map((y, j) => j === i ? { ...y, done: !y.done } : y)); }}><${Icon} n=${x.done ? 'check-circle' : 'circle'} fill=${!!x.done} size=${22}/><div class="todo-text"><b>${x.t}</b></div></button>${editing && html`<button class="icon-btn" aria-label=${`Remove ${x.t}`} onClick=${() => { save(items.filter((_, j) => j !== i)); toast('Removed', () => save(items)); }}><${Icon} n="x"/></button>`}</div>`)}
+      <${AddLine} label=${spec.add} onAdd=${t => { buzz(); save([...items, { t }]); }}/></${Card}>`}
+    ${spec.photos && html`<div class="wide"><${PersonPhotos} person=${f.id}/></div>`}
+    ${children}</${Page}>`;
 }
 
-export default function Fun() {
+export default function Fun({ arg }) {
   useStore(); const editing = useEditing(), [sheet, setSheet] = useState(null), close = () => setSheet(null), counts = counted(), today = dayKey();
-  const ideas = list('fun').sort((a, b) => a.order - b.order), movies = list('movie'), books = list('book'), everyLog = list('funlog'), logs = everyLog.filter(counts), readlogs = list('readlog').filter(counts);
+  const ideas = list('fun').sort((a, b) => a.order - b.order), movies = movieList(list('movie')), books = list('book'), everyLog = list('funlog'), logs = everyLog.filter(counts), readlogs = list('readlog').filter(counts);
   const reading = books.filter(b => !b.doneDay), shelf = books.filter(b => b.doneDay).sort((a, b) => a.doneDay < b.doneDay ? -1 : 1);
   const pool = [...ideas.map(f => ({ id: f.id, title: f.title, icon: f.icon || 'star', sub: 'Your idea' })), ...movies.filter(m => !m.seen).map(m => ({ id: m.id, title: m.title, icon: 'film-slate', sub: 'Movie to watch', movie: true }))];
   const doneToday = new Set(everyLog.filter(l => l.day === today).map(l => l.fun));
-  const movie = sheet?.type === 'movie' && get(sheet.id), month = logs.filter(l => l.day.slice(0, 7) === today.slice(0, 7)).length;
+  const movie = sheet?.type === 'movie' && movies.find(m => m.ids.includes(sheet.id)), month = logs.filter(l => l.day.slice(0, 7) === today.slice(0, 7)).length;
+  const movieCard = () => html`<${Movies} movies=${movies} onOpen=${m => setSheet({ type: 'movie', id: m.id })} onPaste=${() => setSheet({ type: 'paste' })}/>`;
+  const movieSheets = () => html`${movie && html`<${MovieSheet} key=${movie.id} m=${movie} editing=${editing} onClose=${close}/>`}${sheet?.type === 'paste' && html`<${PasteSheet} onClose=${close}/>`}`;
+  const own = arg && ideas.find(f => f.id === arg), spec = own && funPage(own.title);
+  if (spec) return html`<${IdeaPage} key=${own.id} f=${own} spec=${spec} logs=${everyLog} editing=${editing}>${spec.movies && movieCard()}${movieSheets()}</${IdeaPage}>`;
   return html`<${Page} title="Fun" back="more" editable sub=${html`<${Count} value=${month} format=${v => num(Math.round(v))}/> fun things done this month`}>
     <${Picker} pool=${pool} doneToday=${doneToday} onMovie=${id => setSheet({ type: 'movie', id })}/>
     <${Things} ideas=${ideas} logs=${everyLog} editing=${editing} onOpen=${f => setSheet({ type: editing ? 'idea' : 'do', f })}/>
     <${FunStats} ideas=${ideas} logs=${logs}/>
     ${reading.map(b => html`<${Reading} key=${b.id} b=${b} logs=${readlogs} editing=${editing} onEdit=${x => setSheet({ type: 'book', b: x })}/>`)}
     <${Shelf} books=${shelf} reading=${reading.length} editing=${editing} onEdit=${x => setSheet({ type: 'book', b: x })} onAdd=${() => setSheet({ type: 'book' })}/>
-    <${Movies} movies=${movies} onOpen=${m => setSheet({ type: 'movie', id: m.id })} onPaste=${() => setSheet({ type: 'paste' })}/>
+    ${movieCard()}
     ${sheet?.type === 'do' && html`<${DoSheet} f=${sheet.f} logs=${everyLog} onClose=${close}/>`}
     ${sheet?.type === 'idea' && html`<${IdeaSheet} f=${sheet.f} onClose=${close}/>`}
     ${sheet?.type === 'book' && html`<${BookSheet} b=${sheet.b} onClose=${close}/>`}
-    ${movie && html`<${MovieSheet} m=${movie} editing=${editing} onClose=${close}/>`}
-    ${sheet?.type === 'paste' && html`<${PasteSheet} onClose=${close}/>`}</${Page}>`;
+    ${movieSheets()}</${Page}>`;
 }

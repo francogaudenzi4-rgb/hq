@@ -1,5 +1,7 @@
 // Pure rules for the morning and night reports and the Days page. Tested with node.
 import { addDays, avg, daysBetween, keyOf, lastDays, toDate, weekday } from './logic.js';
+import { monthBack } from './people-logic.js';
+import { schoolItems, semester } from './school-logic.js';
 
 /** 'pm', 'am/2027-01-05' or 'pm/2027-01-05/edit'. Bad or future days fall back to today. */
 export function parseArg(arg = '', today) {
@@ -9,10 +11,10 @@ export function parseArg(arg = '', today) {
 
 /** Which questions to ask. Things already logged, or with nothing to ask about, are left out. */
 export const stepsFor = (part, s = {}) => part === 'am'
-  ? ['sleep', 'energy', 'mood', !s.weight && 'weight', 'plan', 'excited'].filter(Boolean)
-  : ['rating', 'energy', 'stress', s.end && 'habits', s.open && 'more', !s.food && 'food', s.people && 'people', (s.plan || s.excited) && 'look', 'good', 'bad', 'better'].filter(Boolean);
+  ? ['brief', 'energy', 'mood', 'drive', !s.weight && 'weight', s.people && 'people', 'plan', 'excited', 'journal'].filter(Boolean)
+  : ['rating', s.exam && 'exam', (s.plan || s.excited) && 'look', 'stress', 'outgoing', 'met', s.end && 'habits', s.open && 'more', !s.food && 'food', 'good', 'bad', 'better', 'journal'].filter(Boolean);
 
-const FIELD = { sleep: 'feel', energy: 'energy', mood: 'mood', plan: 'plan', excited: 'excited', rating: 'rating', stress: 'stress', look: 'planDone', better: 'better' };
+const FIELD = { energy: 'energy', mood: 'mood', drive: 'motivation', plan: 'plan', excited: 'excited', rating: 'rating', exam: 'exams', stress: 'stress', outgoing: 'outgoing', met: 'newPeople', look: 'planDone', better: 'better', journal: 'journal' };
 export const filled = v => typeof v === 'string' ? !!v.trim() : v != null;
 /** Index to open at; steps.length is the finished report. `saved` is the step last on screen. */
 export function resumeStep(steps, doc, saved) {
@@ -21,10 +23,30 @@ export function resumeStep(steps, doc, saved) {
   return steps.reduce((last, id, i) => FIELD[id] && filled(doc?.[FIELD[id]]) ? i : last, -1) + 1;
 }
 
-/** The special person every day, plus one other who changes daily until everyone had a turn. */
-export function peopleFor(people, day) {
-  const others = people.filter(p => !p.special).sort((a, b) => a.id < b.id ? -1 : 1), n = others.length;
-  return [...people.filter(p => p.special), ...(n ? [others[((daysBetween('2027-01-01', day) % n) + n) % n]] : [])];
+/** Everyone on one screen, the special person first. */
+export const peopleFor = people => [...people].sort((a, b) => !!b.special - !!a.special || String(a.name).localeCompare(String(b.name)));
+/** person id -> their newest score up to `day`, to prefill the check-up. */
+export const lastScores = (relations, day) => new Map(relations.filter(r => r.day <= day && r.score != null).sort((a, b) => a.day < b.day ? -1 : 1).map(r => [r.person, r]));
+
+/** Exams from today or yesterday that he has not been asked about. A skipped one comes back once. */
+export function examsFor(day, canvas, calendar, checkins = []) {
+  const told = new Set(checkins.filter(c => c.part === 'pm' && c.day < day && daysBetween(c.day, day) <= 7).flatMap(c => c.exams || []).filter(e => e.feel != null || filled(e.note)).map(e => e.title));
+  return schoolItems(canvas, calendar, addDays(day, -1)).filter(x => x.exam && x.day <= day && !told.has(x.name)).map(x => ({ title: x.name, day: x.day }));
+}
+/** A warm line about an exam for the night recap. */
+export const examReply = e => e.feel == null ? `${e.title} is behind you. Good job showing up.` : e.feel >= 3.5 ? `Great work on ${e.title}. Enjoy that feeling.` : e.feel >= 2.5 ? `${e.title} is done. That took real effort.` : `${e.title} was a hard one. It is one test, not the whole story. Be kind to yourself tonight.`;
+/** Once a week (Fridays) while school is on: from the calendar's semester, else canvas work due within two weeks. */
+export function gradesDue(day, calendar, canvas) {
+  if (weekday(day) !== 5) return false;
+  const s = semester(calendar, day); if (s && s.start <= day && day <= s.end) return true;
+  return (canvas || []).some(c => { const d = new Date(c.due); return !!c.due && !Number.isNaN(+d) && Math.abs(daysBetween(day, keyOf(d))) <= 14; });
+}
+/** The cookie lineup, on Mondays only. */
+export const crumblFor = (day, data) => weekday(day) === 1 && data?.cookies?.length ? data : null;
+/** What he wrote a week, a month and a year before `day`. */
+export function memories(checkins, moments, day) {
+  const all = feedDays(checkins, moments, day);
+  return [['A week ago', addDays(day, -7)], ['A month ago', monthBack(day)], ['A year ago', yearBack(day)]].map(([label, d]) => { const x = all.find(y => y.day === d); return { label, day: d, texts: x ? textsOf(x) : [] }; }).filter(m => m.texts.length);
 }
 
 /** Days before the start day are practice: they count only until the start day arrives. */
@@ -69,7 +91,7 @@ export const yearGrid = year => Array.from({ length: 12 }, (_, m) => {
   return { m, lead: weekday(first), days: lastDays(end, Number(end.slice(8))) };
 });
 
-export const textsOf = x => [x.am?.plan, x.am?.excited, x.am?.note, x.pm?.better, x.pm?.look, x.pm?.note, ...x.moments.map(m => m.text)].filter(filled);
+export const textsOf = x => [x.am?.journal, x.pm?.journal, x.am?.plan, x.am?.excited, x.am?.note, x.pm?.better, x.pm?.look, x.pm?.note, x.pm?.newPeopleNote, ...(x.pm?.exams || []).map(e => e.note), ...x.moments.map(m => m.text)].filter(filled);
 /** Days with something to read, newest first. filter: all, good or bad. */
 export function feedDays(checkins, moments, today, { q = '', filter = 'all' } = {}) {
   const by = new Map(), at = d => by.get(d) || by.set(d, { day: d, am: null, pm: null, moments: [] }).get(d), words = q.trim().toLowerCase();

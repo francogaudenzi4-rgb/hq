@@ -108,3 +108,72 @@ export function LifeStrip() {
   if (wash) items.push(['washing-machine', daysBetween(wash, today), 'days since', 'laundry']); if (sub) items.push(['arrows-clockwise', money(sub.amount), sub.name, inDays(sub.next, today)]);
   return items.length ? html`<${Card} title="Your week" icon="receipt" c="green" to="stats"><div class="lf-strip">${items.map(([i, v, t, s]) => html`<div key=${i}><${Icon} n=${i} size=${15}/><b>${v}</b><small>${t}</small><small>${s}</small></div>`)}</div><p class="quiet lf-src">7 days, ${SRC}</p></${Card}>` : null;
 }
+
+// ---- fun ideas that have their own page ----
+// Narrow on purpose: an idea he invents stays a simple tap unless it is plainly one of these.
+const FUN_PAGES = [
+  [/\b(cook|cooking|bake|baking)\b/i, { list: 'Recipes to make', add: 'Add a recipe', photos: true }],
+  [/\bguitar\b/i, { list: 'Songs to learn', add: 'Add a song' }],
+  [/\bposter\b|\bcolou?r(ing)?\b/i, { list: 'Parts to finish', add: 'Add a part', photos: true }],
+  [/\bbible\b/i, { list: 'What to read next', add: 'Add a book or chapter' }],
+  [/\b(movies?|films?)\b/i, { movies: true }],
+];
+export const funPage = title => FUN_PAGES.find(([re]) => re.test(title || ''))?.[1] || null;
+
+// ---- movies: one film, one entry, proper capitals. Stored titles are never rewritten. ----
+// The matching rules are the same as in supabase/functions/refresh/letterboxd.js; tests run both.
+const TICK = /\s*(?:\u2705|\u2714\uFE0F?|\u2611\uFE0F?|\[x\])\s*$/iu;
+const untick = t => String(t || '').replace(TICK, '').trim();
+const ROMAN = { ii: 2, iii: 3, iv: 4, vi: 6, vii: 7, viii: 8, ix: 9 }, WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+export function filmKey(title, year) {
+  let s = untick(title).toLowerCase(); const y = s.match(/\s*\(((?:19|20)\d\d)\)$/); if (y) s = s.slice(0, y.index);
+  const w = s.normalize('NFKD').replace(/\p{M}/gu, '').replace(/&/g, ' and ').replace(/['\u2019]/g, '').replace(/^\s*(the|a|an) /, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+    .map((x, i, a) => ROMAN[x] ?? (['part', 'chapter'].includes(a[i - 1]) && WORDS[x] || x));
+  return { k: w.filter((x, i) => !(x === 'part' && /^\d+$/.test(w[i + 1]))).join(''), year: Number(year || y?.[1]) || null };
+}
+const squeeze = s => s.replace(/(\p{L})\1+/gu, '$1'), digits = s => s.replace(/\D/g, '');
+function oneEdit(a, b) {
+  if (a.length < b.length) [a, b] = [b, a]; let i = 0; while (i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return a.slice(i + 1) === b.slice(i);
+}
+/** 2 = same words, 1 = a small spelling slip in a long title, 0 = different films. */
+export function closeness(a, b) {
+  if (!a.k || !b.k || (a.year && b.year && Math.abs(a.year - b.year) > 1)) return 0;
+  if (a.k === b.k) return 2;
+  if (digits(a.k) !== digits(b.k) || a.k === b.k + 's' || b.k === a.k + 's') return 0;
+  const n = Math.min(a.k.length, b.k.length);
+  return (n >= 7 && squeeze(a.k) === squeeze(b.k)) || (n >= 10 && oneEdit(a.k, b.k)) ? 1 : 0;
+}
+export const sameFilm = (a, b) => closeness(filmKey(a.title, a.year), filmKey(b.title, b.year)) > 0;
+const MINOR = new Set('a an and as at but by for from in nor of on or the to vs'.split(' '));
+/** Capitals for showing a title. A word that already has a capital (Se7en, WALL-E) is left as typed. */
+export function properTitle(title) {
+  const w = untick(title).split(/\s+/);
+  return w.map((x, i) => /\p{Lu}/u.test(x) ? x : ROMAN[x] ? x.toUpperCase() : MINOR.has(x) && i > 0 && i < w.length - 1 && !w[i - 1].endsWith(':') ? x
+    : x.replace(/(^[^\p{L}\p{N}]*|-)(\p{Ll})/gu, (_, p, c) => p + c.toUpperCase())).join(' ');
+}
+const fromFeed = m => String(m.id).startsWith('movie:lb:');
+/** Stored movie docs -> one entry per film, each with the `ids` behind it. A tick left in a notes title counts as seen. */
+export function movieList(docs) {
+  const groups = [];
+  for (const m of [...docs].sort((a, b) => fromFeed(b) - fromFeed(a))) {
+    const key = filmKey(m.title, m.year), g = groups.find(x => x.keys.some(k => closeness(k, key) === 2)) || groups.find(x => x.keys.some(k => closeness(k, key)));
+    g ? (g.rows.push(m), g.keys.push(key)) : groups.push({ rows: [m], keys: [key] });
+  }
+  return groups.map(({ rows }) => {
+    const main = rows[0], spelled = rows.find(m => m.lbTitle)?.lbTitle || (fromFeed(main) ? main.title : rows.find(m => !TICK.test(m.title))?.title || main.title);
+    return { ...main, title: properTitle(spelled), seen: rows.some(m => m.seen ?? TICK.test(m.title)), seenDay: rows.map(m => m.seenDay).filter(Boolean).sort().pop() || null, stars: rows.find(m => m.stars)?.stars || null, ids: rows.map(m => m.id) };
+  });
+}
+/** Letterboxd's exported watched.csv -> [{title, year}], or null when it is some other file. */
+export function watchedCsv(text) {
+  const rows = String(text).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map(line => [...line.matchAll(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g)].map(m => m[1].startsWith('"') ? m[1].slice(1, -1).replace(/""/g, '"') : m[1]));
+  const head = rows[0] || [], n = head.indexOf('Name'), y = head.indexOf('Year');
+  return n < 0 || y < 0 ? null : rows.slice(1).filter(r => r[n]).map(r => ({ title: r[n].slice(0, 200), year: Number(r[y]) || null }));
+}
+/** Films on the watch list that the export says were watched: [{m, title}]. Never adds a film. */
+export function watchedMatches(movies, watched) {
+  const rows = watched.map(r => ({ r, key: filmKey(r.title, r.year) }));
+  return movies.filter(m => !m.seen).flatMap(m => { const key = filmKey(m.title, m.year), hit = rows.find(x => closeness(key, x.key) === 2) || rows.find(x => closeness(key, x.key)); return hit ? [{ m, title: hit.r.title }] : []; });
+}

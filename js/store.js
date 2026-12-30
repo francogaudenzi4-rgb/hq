@@ -45,7 +45,7 @@ export const has = id => { const r = docs.get(id); return !!r && !r.deleted; };
 export const list = kind => [...(byKind.get(kind)?.values() || [])].map(view);
 export const feed = key => feeds.get(key) || null;           // { data, error, fetched_at }
 export const conn = key => conns.get(key) || '';
-export const settings = () => ({ name: '', waterGoal: 128, calorieGoal: 2300, weightGoal: 150, scene: 'ridge', reminders: true, ...(get('settings') || {}) });
+export const settings = () => ({ name: '', waterGoal: 128, stepGoal: 10000, calorieGoal: 2300, weightGoal: 150, scene: 'ridge', reminders: true, ...(get('settings') || {}) });
 export const currentUser = () => user;
 
 // ---- writing ----
@@ -56,7 +56,7 @@ const KIND = { check: 'Habit', water: 'Water', waterbtn: 'Water button', weight:
 const words = r => { const d = r.data; return r.kind === 'check' ? docs.get(d.habit)?.data.name : r.kind === 'water' ? `${d.oz} oz` : r.kind === 'weight' ? `${d.lb} lb` : r.kind === 'workout' ? `${d.type}, ${d.minutes} min` : r.kind === 'txn' ? `$${Math.abs(d.amount)} ${d.note || d.category || ''}` : d.title || d.name || d.text || ''; };
 function remember(rows, before) {
   if (!batch) { batch = []; queueMicrotask(() => { const b = batch; batch = null; const main = b.find(x => !['balance', 'check'].includes(x.after.kind)) || b.find(x => x.after.kind === 'check') || b[0]; if (main.after.kind === 'settings' && b.length === 1 && Object.keys(main.after.data).every(k => eq(main.after.data[k], main.before?.data[k]) || k === 'guide')) return;
-    const verb = main.after.deleted ? (main.after.kind === 'check' ? 'unticked' : 'removed') : !main.before || main.before.deleted ? (main.after.kind === 'check' ? 'done' : 'added') : 'changed'; const ASK = { rating: 'Day rating', feel: 'Sleep answer', energy: 'Energy', mood: 'Mood', stress: 'Stress', plan: 'Plan for the day', excited: 'Excited for', planDone: 'Did the plan happen', better: 'Tomorrow better', hours: 'Hours slept', doneAt: 'Report finished' }; const w = main.after.kind === 'checkin' ? ASK[Object.keys(main.after.data).find(k => ASK[k] && !eq(main.after.data[k], main.before?.data[k]))] : words(main.after);
+    const verb = main.after.deleted ? (main.after.kind === 'check' ? 'unticked' : 'removed') : !main.before || main.before.deleted ? (main.after.kind === 'check' ? 'done' : 'added') : 'changed'; const ASK = { rating: 'Day rating', feel: 'Sleep answer', energy: 'Energy', mood: 'Mood', stress: 'Stress', plan: 'Plan for the day', excited: 'Excited for', planDone: 'Did the plan happen', better: 'Tomorrow better', hours: 'Hours slept', doneAt: 'Report finished', motivation: 'Ready for the day', outgoing: 'How outgoing', newPeople: 'Someone new', newPeopleNote: 'Someone new', exams: 'Exam answer', journal: 'Writing' }; const w = main.after.kind === 'checkin' ? ASK[Object.keys(main.after.data).find(k => ASK[k] && !eq(main.after.data[k], main.before?.data[k]))] : words(main.after);
     past.unshift({ id: uid(), at: Date.now(), title: w || KIND[main.after.kind] || main.after.kind, detail: `${KIND[main.after.kind] || main.after.kind} ${verb}`, rows: b }); if (past.length > 100) past.pop(); notify(); }); }
   rows.forEach((r, i) => batch.push({ after: r, before: before[i] }));
 }

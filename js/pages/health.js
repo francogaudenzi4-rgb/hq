@@ -22,18 +22,21 @@ const bars = (keys, val, day, color) => keys.map(d => ({ label: letter(d), full:
 const TYPES = [[/run/i, 'person-simple-run', 'var(--lime)'], [/tennis/i, 'tennis-ball', 'var(--gold)'], [/basket/i, 'basketball', 'var(--orange)'], [/weight|strength/i, 'barbell', 'var(--violet)'], [/golf/i, 'golf', 'var(--green)'], [/walk|hik/i, 'person-simple-walk', 'var(--cyan)'], [/bik|cycl/i, 'bicycle', 'var(--pink)']];
 const typeOf = t => TYPES.find(([re]) => re.test(t)) || [null, 'lightning', 'var(--blue)'];
 const Stat = ({ v, t }) => html`<div class="hx-stat"><b>${v}</b><small>${t}</small></div>`;
+const stepGoal = () => settings().stepGoal || 10000;
+/** A goal where it is shown: tap it to change it, no edit mode. */
+const Goal = ({ k, onGoal, children, cls = '' }) => html`<button type="button" class=${'hx-goal ' + cls} onClick=${() => { buzz(); onGoal(k); }}>${children}</button>`;
 
-function Summary({ move, oz, goal, hours }) {
-  const list = [['Move', move, 30, 'var(--lime)', `${num(move)} of 30 min`], ['Water', oz, goal, 'var(--cyan)', `${num(oz)} of ${num(goal)} oz`], ['Sleep', hours || 0, 8, 'var(--violet)', hours == null ? 'Not logged' : `${dec(hours)} of 8 h`]];
+function Summary({ move, oz, goal, hours, onGoal }) {
+  const list = [['Move', move, 30, 'var(--lime)', `${num(move)} of 30 min`], ['Water', oz, goal, 'var(--cyan)', html`<${Goal} k="waterGoal" onGoal=${onGoal}>${num(oz)} of ${num(goal)} oz</${Goal}>`], ['Sleep', hours || 0, 8, 'var(--violet)', hours == null ? 'Not logged' : `${dec(hours)} of 8 h`]];
   return html`<section class="card wide hx-sum"><${Rings} size=${116} rings=${list.map(([label, value, max, color]) => ({ label, value, max, color }))}/>
     <div>${list.map(([t, v, max, color, text]) => html`<div><small style=${`color:${color}`}>${t}</small><b>${text}</b><${Meter} value=${v} max=${max} color=${color} label=${t}/></div>`)}</div></section>`;
 }
 
-function Water({ day }) {
+function Water({ day, onGoal }) {
   const [oz, set] = useState(''), goal = settings().waterGoal, btns = list('waterbtn').sort((a, b) => a.order - b.order);
   const today = list('water').filter(w => w.day === day).sort((a, b) => a.at < b.at ? 1 : -1), have = sum(today.map(w => w.oz)), left = goal - have;
   return html`<${Card} title="Water" icon="drop" c="cyan" cls="wide"><div class="hx-water"><${Bottle} pct=${have / (goal || 1)} w=${74} h=${124}/>
-      <div><div class="big"><${Count} value=${have}/><small> of ${num(goal)} oz</small></div><p class="quiet">${left > 0 ? `${num(left)} oz to go, ${Math.round(have / goal * 100)}%` : 'Goal reached'}</p>
+      <div><div class="big"><${Count} value=${have}/><small> <${Goal} k="waterGoal" onGoal=${onGoal}>of ${num(goal)} oz</${Goal}></small></div><p class="quiet">${left > 0 ? `${num(left)} oz to go, ${Math.round(have / goal * 100)}%` : 'Goal reached'}</p>
         <div class="hx-quick">${btns.map(b => html`<button key=${b.id} onClick=${e => { logWater(b.oz, b.name); burst(e.currentTarget, 'var(--cyan)'); }}><${Icon} n=${b.icon || 'drop'} fill size=${17}/><span>${b.name}<small>+${b.oz} oz</small></span></button>`)}</div></div></div>
     <form class="hx-add" onSubmit=${e => { e.preventDefault(); if (+oz > 0) { logWater(+oz); set(''); } }}><input type="number" inputmode="decimal" min="1" max="200" step="any" placeholder="Other amount (oz)" aria-label="Other amount in ounces" value=${oz} onInput=${e => set(e.target.value)}/><button class="btn tint" disabled=${!(+oz > 0)}>Add</button></form>
     ${today.length ? html`<div class="chips hx-entries">${today.map(w => html`<button class="chip" key=${w.id} aria-label=${`Remove ${w.oz} oz${w.at ? ` at ${time(w.at)}` : ''}`} onClick=${() => del(w.id, `Removed ${w.oz} oz`)}><b>${num(w.oz)} oz</b>${w.at && html`<small>${time(w.at)}</small>`}<${Icon} n="x" size=${13}/></button>`)}</div>` : html`<p class="quiet">Nothing yet today.</p>`}</${Card}>`;
@@ -77,14 +80,14 @@ function Sleep({ day, onAdd }) {
 }
 
 const RANGES = [[7, 'Week'], [30, 'Month'], [90, '3 mo'], [365, 'Year'], [0, 'All']];
-function Weight({ day }) {
+function Weight({ day, onGoal }) {
   const all = newest(rows('weight', day)), [range, setRange] = useState(30), goal = settings().weightGoal, by = byDay(all);
   const log = () => openLog('weight');
-  if (!all.length) return html`<${Card} title="Weight" icon="scales" c="orange" cls="wide" action="Log" onAction=${log}><p class="quiet">Save a weigh-in to start your trend line.</p></${Card}>`;
+  if (!all.length) return html`<${Card} title="Weight" icon="scales" c="orange" cls="wide" action="Log" onAction=${log}><p class="quiet">Save a weigh-in to start your trend line.</p><${Goal} k="weightGoal" onGoal=${onGoal}>${goal ? `Goal ${dec(goal)} lb` : 'Set a goal weight'}</${Goal}></${Card}>`;
   const oldest = all[all.length - 1].day, keys = lastDays(day, range || Math.round((toDate(day) - toDate(oldest)) / 864e5) + 1), inside = all.filter(w => w.day >= keys[0]);
   const smooth = keys.map(d => mean(lastDays(d, 7).map(x => by.get(x)?.lb ?? null))), change = inside.length > 1 ? inside[0].lb - inside[inside.length - 1].lb : null, t = weightTrend(all, goal, day), signed = v => `${v > 0 ? '+' : ''}${dec(v)}`;
   return html`<${Card} title="Weight" icon="scales" c="orange" cls="wide" action="Log" onAction=${log}>
-    <div class="hx-stats"><${Stat} v=${dec(all[0].lb)} t=${all[0].day === day ? 'lb today' : `lb, ${shortDate(all[0].day)}`}/><${Stat} v=${change == null ? '--' : signed(change)} t="lb this range"/><${Stat} v=${t ? signed(t.perWeek) : '--'} t="lb a week"/><${Stat} v=${goal ? dec(Math.abs(all[0].lb - goal)) : '--'} t=${goal ? `lb to ${goal}` : 'no goal set'}/></div>
+    <div class="hx-stats"><${Stat} v=${dec(all[0].lb)} t=${all[0].day === day ? 'lb today' : `lb, ${shortDate(all[0].day)}`}/><${Stat} v=${change == null ? '--' : signed(change)} t="lb this range"/><${Stat} v=${t ? signed(t.perWeek) : '--'} t="lb a week"/><${Goal} k="weightGoal" onGoal=${onGoal} cls="hx-stat"><b>${goal ? dec(Math.abs(all[0].lb - goal)) : '--'}</b><small>${goal ? `lb to ${goal}` : 'set a goal'}</small></${Goal}></div>
     <${Seg} label="Range" options=${RANGES} value=${range} onChange=${setRange}/>
     <div style="margin-top:8px"><${LineChart} key=${range} label="Weight in pounds, dashed line is the 7 day average" format=${dec} goal=${goal || null} height=${140} points=${keys.map(d => ({ x: shortDate(d), y: by.get(d)?.lb ?? null }))} compare=${smooth}/></div>
     <p class="quiet">${t ? (t.date ? `At this pace you reach ${goal} lb around ${shortDate(t.date)}, ${t.date.slice(0, 4)} (estimate)` : 'Dashed line: 7 day average') : all.length < 10 ? `${10 - all.length} more weigh-ins unlock your weekly rate and goal date` : 'Weigh in across a week to get a rate'}</p></${Card}>`;
@@ -98,10 +101,10 @@ function Exercise({ day }) {
   const last = lastDays(addDays(from, -1), 7), prior = sum(last.map(d => mins.get(d) || 0));
   const shown = editing ? newest(today).slice(0, 30) : all.slice(0, 3);
   return html`<${Card} title="Exercise" icon="person-simple-run" c="lime" cls="wide" action="Log" onAction=${() => openLog('workout')}>
-      <div class="hx-stats"><${Stat} v=${num(sum(week.map(w => w.minutes || 0)))} t="min this week"/><${Stat} v=${num(week.length)} t=${week.length === 1 ? 'workout' : 'workouts'}/><${Stat} v=${num(prior)} t="min last week"/></div>
+      <div class="hx-stats"><${Stat} v=${num(sum(week.map(w => w.minutes || 0)))} t="min this week"/><${Stat} v=${num(week.length)} t=${week.length === 1 ? 'workout' : 'workouts'}/><${Stat} v=${num(prior)} t="min last week"/>${week.some(w => w.calories) && html`<${Stat} v=${num(sum(week.map(w => w.calories || 0)))} t="cal burned"/>`}</div>
       <div class="hx-strip">${Array.from({ length: 7 }, (_, i) => addDays(from, i)).map(d => { const w = all.filter(x => x.day === d); return html`<div class=${d === day ? 'now' : ''} role="group" aria-label=${`${shortDate(d)}: ${w.map(x => x.type).join(', ') || 'no exercise'}`}><small>${letter(d)}</small><span>${w.length > 0 && html`<${Icon} n=${typeOf(w[0].type)[1]} fill size=${22}/>`}</span><small>${w.length > 1 ? `+${w.length - 1}` : ''}</small></div>`; })}</div>
       <${Bars} label="Exercise minutes by type, 14 days" format=${v => `${num(v)} min`} goal=${30} bars=${keys.map(d => ({ label: letter(d), full: `${shortDate(d)} ${all.filter(w => w.day === d).map(w => w.type).join(', ')}`, value: mins.get(d) ?? null, hi: d === day, parts: mins.get(d) ? all.filter(w => w.day === d).map(w => ({ value: w.minutes || 0, color: typeOf(w.type)[2] })) : null }))}/>
-      ${shown.length ? shown.map(w => html`<div class="row" key=${w.id}><span class="dot"><${Icon} n=${typeOf(w.type)[1]} fill/></span><div><b>${w.type}</b><small>${shortDate(w.day)}, ${num(w.minutes)} min${w.miles ? `, ${num(w.miles, 2)} mi` : ''}${w.avgHr ? `, ${w.avgHr} bpm` : ''}</small></div>${editing && html`<button class="icon-btn" aria-label=${`Delete ${w.type} on ${shortDate(w.day)}`} onClick=${() => del(w.id, `${w.type} deleted`)}><${Icon} n="trash"/></button>`}</div>`) : html`<p class="quiet">Log your first workout and it lands here.</p>`}</${Card}>
+      ${shown.length ? shown.map(w => html`<div class="row" key=${w.id}><span class="dot"><${Icon} n=${typeOf(w.type)[1]} fill/></span><div><b>${w.type}</b><small>${shortDate(w.day)}, ${num(w.minutes)} min${w.miles ? `, ${num(w.miles, 2)} mi` : ''}${w.calories ? `, ${num(w.calories)} cal` : ''}${w.avgHr ? `, ${w.avgHr} bpm` : ''}</small></div>${editing && html`<button class="icon-btn" aria-label=${`Delete ${w.type} on ${shortDate(w.day)}`} onClick=${() => del(w.id, `${w.type} deleted`)}><${Icon} n="trash"/></button>`}</div>`) : html`<p class="quiet">Log your first workout and it lands here.</p>`}</${Card}>
     <${Card} half title="Types, 30 days" icon="chart-donut" c="lime">${byType.length ? html`<${Donut} size=${126} parts=${byType} center=${num(sum(byType.map(p => p.value)))} sub="minutes" format=${v => `${num(v)}`} label="Minutes by exercise type"/><div class="legend hx-center">${byType.map(p => html`<span><i style=${`background:${p.color}`}></i>${p.label}</span>`)}</div>` : html`<p class="quiet">Nothing logged in 30 days.</p>`}</${Card}>
     <${Card} half title="Active days" icon="fire" c="lime"><${Heat} cells=${cells} label="Last 13 weeks"/><p class="quiet">${cells.filter(c => c.level > 0).length} of ${cells.filter(c => c.level != null).length} days active</p></${Card}>`;
 }
@@ -118,23 +121,26 @@ function Running({ day }) {
     <${Card} half title="5K prediction" icon="flag" c="lime">${five ? html`<div class="big">${pace(five * 60)}</div><p class="quiet">Estimate from your best recent run</p><${Spark} values=${recent.map(r => -sec(r))}/>` : html`<p class="quiet">Run a mile or more to get an estimate.</p>`}</${Card}>`;
 }
 
-function Food({ day }) {
+function Food({ day, onGoal }) {
   const by = byDay(rows('nutrition', day)), f = byDay(list('nutrition')).get(day), goal = settings().calorieGoal, keys = lastDays(day, 14), avg = mean(keys.map(d => by.get(d)?.calories ?? null));
   const lb = newest(list('weight').filter(w => w.day <= day))[0]?.lb, perLb = lb ? keys.map(d => by.get(d)?.protein != null ? by.get(d).protein / lb : null) : [], latest = perLb.filter(v => v != null).at(-1);
   const macros = [['protein', 'Protein', 'var(--red)', 4], ['carbs', 'Carbs', 'var(--gold)', 4], ['fat', 'Fat', 'var(--violet)', 9]].map(([key, label, color, cal]) => ({ label, color, g: f?.[key] ?? null, value: (f?.[key] || 0) * cal }));
-  return html`<${Card} half title="Calories" icon="bowl-food" c="orange" action=${f ? 'Edit' : 'Log'} onAction=${() => openLog('food')}><div class="big">${f?.calories != null ? num(f.calories) : '--'}<small> of ${num(goal)}</small></div><${Meter} label="Calories today" value=${f?.calories || 0} max=${goal}/><p class="quiet">${f?.calories != null ? `${num(Math.abs(goal - f.calories))} ${f.calories > goal ? 'over' : 'left'}` : 'Nothing logged today'}</p></${Card}>
+  return html`<${Card} half title="Calories" icon="bowl-food" c="orange" action=${f ? 'Edit' : 'Log'} onAction=${() => openLog('food')}><div class="big">${f?.calories != null ? num(f.calories) : '--'}<small> <${Goal} k="calorieGoal" onGoal=${onGoal}>of ${num(goal)}</${Goal}></small></div><${Meter} label="Calories today" value=${f?.calories || 0} max=${goal}/><p class="quiet">${f?.calories != null ? `${num(Math.abs(goal - f.calories))} ${f.calories > goal ? 'over' : 'left'}` : 'Nothing logged today'}</p></${Card}>
     <${Card} half title="Macros today" icon="chart-pie-slice" c="orange">${sum(macros.map(m => m.value)) > 0 ? html`<${Donut} size=${96} parts=${macros} center=${`${num(macros[0].g || 0)}g`} sub="protein" format=${v => `${num(v)} cal`} label="Calories from protein, carbs and fat"/><div class="legend hx-center">${macros.map(m => html`<span><i style=${`background:${m.color}`}></i>${m.label[0]} ${num(m.g || 0)}g</span>`)}</div>` : html`<p class="quiet">Add protein, carbs and fat to see the split.</p>`}</${Card}>
     <${Card} half title="14 days" icon="chart-bar" c="orange"><${Bars} label="Calories over 14 days" goal=${goal} bars=${bars(keys, d => by.get(d)?.calories ?? null, day)}/><p class="quiet">${avg == null ? 'No days yet' : `${num(avg)} average`}</p></${Card}>
     <${Card} half title="Protein per lb" icon="barbell" c="orange">${latest != null ? html`<div class="big">${num(latest, 2)}<small> g per lb</small></div><${Spark} values=${perLb}/><p class="quiet">14 day average ${num(mean(perLb), 2)}</p>` : html`<p class="quiet">Needs protein and a weigh-in.</p>`}</${Card}>`;
 }
 
 function Heart({ day }) {
-  const all = newest(rows('steps', day)); if (!all.length) return null;
-  const by = byDay(all), keys = lastDays(day, 30), two = lastDays(day, 14);
+  const all = newest(rows('steps', day)), by = byDay(all), keys = lastDays(day, 30);
   const tile = (title, icon, key, unit) => { const x = all.find(s => s[key] != null), v = keys.map(d => by.get(d)?.[key] ?? null); return x && html`<${Card} half title=${title} icon=${icon} c="red"><div class="big">${num(x[key])}<small> ${unit}</small></div><${Spark} values=${v}/><p class="quiet">30 day average ${num(mean(v))}</p></${Card}>`; };
+  return html`${tile('Resting heart rate', 'heartbeat', 'restingHr', 'bpm')}${tile('HRV', 'heart', 'hrv', 'ms')}${tile('Active calories', 'fire', 'activeCal', 'cal')}`;
+}
+function Steps({ day, onGoal }) {
+  const all = newest(rows('steps', day)), by = byDay(all), two = lastDays(day, 14), goal = stepGoal(), today = by.get(day)?.steps;
   const st = all.find(s => s.steps != null), avg = mean(two.map(d => by.get(d)?.steps ?? null));
-  return html`${tile('Resting heart rate', 'heartbeat', 'restingHr', 'bpm')}${tile('HRV', 'heart', 'hrv', 'ms')}
-    ${st && html`<${Card} title="Steps" icon="person-simple-walk" c="red" cls="wide"><div class="hx-stats"><${Stat} v=${num(st.steps)} t=${st.day === day ? 'steps today' : shortDate(st.day)}/><${Stat} v=${num(avg)} t="14 day average"/><${Stat} v=${num(Math.max(...all.map(s => s.steps || 0)))} t="best day"/></div><${Bars} label="Steps over 14 days" format=${k} bars=${bars(two, d => by.get(d)?.steps ?? null, day)}/></${Card}>`}`;
+  return html`<${Card} title="Steps" icon="person-simple-walk" c="red" cls="wide"><div class="big">${today != null ? num(today) : '--'}<small> <${Goal} k="stepGoal" onGoal=${onGoal}>of ${num(goal)} today</${Goal}></small></div><${Meter} label="Steps today" value=${today || 0} max=${goal}/>
+    ${st ? html`<div class="hx-stats hx-top"><${Stat} v=${num(avg)} t="14 day average"/><${Stat} v=${num(Math.max(...all.map(s => s.steps || 0)))} t="best day"/><${Stat} v=${`${two.filter(d => by.get(d)?.steps >= goal).length} of 14`} t="days at goal"/></div><${Bars} label="Steps over 14 days" format=${k} goal=${goal} bars=${bars(two, d => by.get(d)?.steps ?? null, day)}/>` : html`<p class="quiet">Steps arrive from Apple Health.</p>`}</${Card}>`;
 }
 
 const BTN_ICONS = [['drop', 'Drop'], ['coffee', 'Cup'], ['pint-glass', 'Glass']];
@@ -152,11 +158,11 @@ function ButtonsSheet({ onClose }) {
     <form class="form" onSubmit=${save}><h3>${f.id ? 'Edit button' : 'New button'}</h3><div class="split"><${Field} label="Name"><input required maxlength="24" value=${f.name} onInput=${e => set({ ...f, name: e.target.value })}/></${Field}><${Field} label="Ounces"><input type="number" inputmode="decimal" min="1" max="200" step="any" required value=${f.oz} onInput=${e => set({ ...f, oz: e.target.value })}/></${Field}></div>
       <div class="chips" role="group" aria-label="Icon">${BTN_ICONS.map(([i, t]) => html`<button type="button" class="chip" aria-pressed=${f.icon === i} onClick=${() => set({ ...f, icon: i })}><${Icon} n=${i} fill size=${18}/>${t}</button>`)}</div><button class="btn">${f.id ? 'Save button' : 'Add button'}</button></form></${Sheet}>`;
 }
-const GOALS = [['waterGoal', 'Water a day (oz)', 8, 400], ['calorieGoal', 'Calories a day', 500, 10000], ['weightGoal', 'Goal weight (lb)', 50, 600]];
-function GoalsSheet({ onClose }) {
-  const s = settings(), [f, set] = useState(Object.fromEntries(GOALS.map(([key]) => [key, s[key] ?? ''])));
+const GOALS = [['waterGoal', 'Water a day (oz)', 8, 400], ['calorieGoal', 'Calories a day', 500, 10000], ['weightGoal', 'Goal weight (lb)', 50, 600], ['stepGoal', 'Steps a day', 500, 100000]];
+function GoalsSheet({ focus, onClose }) {
+  const s = settings(), [f, set] = useState(Object.fromEntries(GOALS.map(([key]) => [key, s[key] ?? (key === 'stepGoal' ? stepGoal() : '')])));
   return html`<${Sheet} title="Health goals" onClose=${onClose}><form class="form" onSubmit=${e => { e.preventDefault(); saveSettings(Object.fromEntries(GOALS.map(([key]) => [key, +f[key] || null]))); buzz(); toast('Goals saved'); onClose(); }}>
-    ${GOALS.map(([key, label, min, max]) => html`<${Field} label=${label}><input type="number" inputmode="decimal" step="any" min=${min} max=${max} required=${key !== 'weightGoal'} value=${f[key]} onInput=${e => set({ ...f, [key]: e.target.value })}/></${Field}>`)}<button class="btn">Save goals</button></form></${Sheet}>`;
+    ${GOALS.map(([key, label, min, max]) => html`<${Field} label=${label}><input type="number" inputmode="decimal" step="any" autofocus=${key === focus} min=${min} max=${max} required=${key !== 'weightGoal'} value=${f[key]} onInput=${e => set({ ...f, [key]: e.target.value })}/></${Field}>`)}<button class="btn">Save goals</button></form></${Sheet}>`;
 }
 function HistorySheet({ onClose }) {
   const all = newest(list('weight')), [edit, set] = useState(null);
@@ -175,9 +181,9 @@ export default function Health() {
   const move = sum(list('workout').filter(w => w.day === day).map(w => w.minutes || 0)), oz = sum(list('water').filter(w => w.day === day).map(w => w.oz)), hours = get('sleep:' + day)?.hours ?? get('checkin:am:' + day)?.hours ?? null;
   const linked = ['weight', 'sleep', 'workout', 'nutrition', 'steps'].some(kind => list(kind).some(d => d.source === 'health'));
   return html`<${Page} title="Health" editable sub=${found?.text || 'Log water, sleep or a workout to start seeing patterns'}>
-    <${Manage} onOpen=${setSheet}/><${Summary} move=${move} oz=${oz} goal=${settings().waterGoal} hours=${hours}/>
+    <${Manage} onOpen=${setSheet}/><${Summary} move=${move} oz=${oz} goal=${settings().waterGoal} hours=${hours} onGoal=${setSheet}/>
     ${!linked && html`<button class="card wide hx-link" onClick=${() => go('settings')}><${Icon} n="link" size=${16}/><span>Connect Apple Health for sleep, workouts and steps</span><${Icon} n="caret-right" size=${13}/></button>`}
-    <${Water} day=${day}/><${WaterCharts} day=${day}/><${Sleep} day=${day} onAdd=${() => setSheet('sleep')}/><${Weight} day=${day}/><${Exercise} day=${day}/><${Running} day=${day}/><${Food} day=${day}/><${Heart} day=${day}/>
+    <${Water} day=${day} onGoal=${setSheet}/><${WaterCharts} day=${day}/><${Sleep} day=${day} onAdd=${() => setSheet('sleep')}/><${Weight} day=${day} onGoal=${setSheet}/><${Exercise} day=${day}/><${Running} day=${day}/><${Food} day=${day} onGoal=${setSheet}/><${Steps} day=${day} onGoal=${setSheet}/><${Heart} day=${day}/>
   </${Page}>
-    ${sheet === 'buttons' && html`<${ButtonsSheet} onClose=${close}/>`}${sheet === 'goals' && html`<${GoalsSheet} onClose=${close}/>`}${sheet === 'sleep' && html`<${SleepSheet} day=${day} old=${get('sleep:' + day)} onClose=${close}/>`}${sheet === 'history' && html`<${HistorySheet} onClose=${close}/>`}`;
+    ${sheet === 'buttons' && html`<${ButtonsSheet} onClose=${close}/>`}${(sheet === 'goals' || sheet?.endsWith('Goal')) && html`<${GoalsSheet} focus=${sheet} onClose=${close}/>`}${sheet === 'sleep' && html`<${SleepSheet} day=${day} old=${get('sleep:' + day)} onClose=${close}/>`}${sheet === 'history' && html`<${HistorySheet} onClose=${close}/>`}`;
 }
