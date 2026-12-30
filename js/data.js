@@ -1,8 +1,9 @@
 // Shared numbers for tiles, reports and pages, so every screen agrees.
-import { list, has, get, feed, settings } from './store.js';
+import { list, has, hasDay, get, settings } from './store.js';
 import { dayKey, addDays, lastDays, dayProgress, checkId, sum, avg, sleepScore, dayScore, daysBetween, habitStats, isEnd } from './logic.js';
 import { bedOffset } from './insights.js'; import { dailySpend, netWorth as worthOf } from './finance.js';
-export const isDone = (day, id) => has(checkId(day, id));
+/** Weighing in and exercising tick themselves when Apple Health sends them. */
+export const isDone = (day, id) => { if (has(checkId(day, id))) return true; const auto = get(id)?.auto; return ['weight', 'workout'].includes(auto) && hasDay(auto, day); };
 /** Map of day -> value. Several entries on one day are added up. */
 export const byDay = (kind, val, keep = () => true) => { const m = new Map(); for (const d of list(kind)) { const v = keep(d) ? val(d) : null; if (d.day && v != null) m.set(d.day, (m.get(d.day) || 0) + v); } return m; };
 export const lastN = (map, n, today = dayKey()) => lastDays(today, n).map(d => map.get(d) ?? null);

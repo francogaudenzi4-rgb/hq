@@ -13,6 +13,12 @@ export function shownGpa(courses, entered) {
   const n = Number(entered); if (entered != null && entered !== '' && n >= 0 && n <= 4) return { gpa: n, from: 'you' };
   const g = gpa(courses); return { gpa: g.gpa, from: g.gpa == null ? null : 'courses' };
 }
+/** eventDays that never returns a broken day: a time on an all-day date is cut off, and no start means no days. */
+export function safeDays(e) {
+  if (!e?.start) return [];
+  const ev = e.allDay ? { ...e, start: String(e.start).slice(0, 10), end: e.end && String(e.end).slice(0, 10) } : e;
+  return eventDays(ev).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+}
 /** Three days back and three ahead of today. A day picked further off becomes the middle instead. */
 export const stripDays = (sel, today) => { const mid = Math.abs(daysBetween(today, sel)) <= 3 ? today : sel; return Array.from({ length: 7 }, (_, i) => addDays(mid, i - 3)); };
 const SEASON = { winter: 0, spring: 1, summer: 2, fall: 3 };
@@ -30,8 +36,8 @@ export const isExam = title => /\b(exams?|midterms?|finals?)\b/i.test(title || '
 export function schoolItems(canvas, calendar, today) {
   const out = [], seen = new Set();
   const push = x => { const k = `${x.day}|${x.name.toLowerCase()}`; if (x.day < today || seen.has(k)) return; seen.add(k); out.push({ ...x, left: daysBetween(today, x.day), exam: isExam(x.name) }); };
-  for (const c of canvas || []) { const d = new Date(c.due); if (!c.due || Number.isNaN(+d)) continue; push({ id: 'c' + c.id, name: c.title || 'Untitled', course: c.course, url: c.url, day: keyOf(d), t: { h: d.getHours(), m: d.getMinutes() } }); }
-  for (const e of calendar || []) { if (!isSchool(e.title)) continue; const day = eventDays(e).find(d => d >= today); if (day) push({ id: 'e' + e.id, name: cleanTitle(e.title), day, t: eventTime(e) }); }
+  for (const c of canvas || []) { const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(c.due) ? c.due + 'T23:59:00' : c.due); if (!c.due || Number.isNaN(+d)) continue; push({ id: 'c' + c.id, name: c.title || 'Untitled', course: c.course, url: c.url, day: keyOf(d), t: { h: d.getHours(), m: d.getMinutes() } }); }
+  for (const e of calendar || []) { if (!isSchool(e.title)) continue; const day = safeDays(e).find(d => d >= today); if (day) push({ id: 'e' + e.id, name: cleanTitle(e.title), day, t: eventTime(e) }); }
   return out.sort((a, b) => a.day.localeCompare(b.day) || (a.t ? a.t.h * 60 + a.t.m : -1) - (b.t ? b.t.h * 60 + b.t.m : -1));
 }
 
@@ -40,8 +46,8 @@ export function countdowns(events, today, n = 3) {
   const count = new Map(), name = e => cleanTitle(e.title || '').toLowerCase();
   for (const e of events) count.set(name(e), (count.get(name(e)) || 0) + 1);
   const seen = new Set();
-  return events.map(e => ({ id: e.id, name: cleanTitle(e.title || ''), key: name(e), day: eventDays(e)[0] }))
-    .filter(e => daysBetween(today, e.day) > 2 && count.get(e.key) <= 2)
+  return events.map(e => ({ id: e.id, name: cleanTitle(e.title || ''), key: name(e), day: safeDays(e)[0] }))
+    .filter(e => e.day && daysBetween(today, e.day) > 2 && count.get(e.key) <= 2)
     .sort((a, b) => a.day.localeCompare(b.day))
     .filter(e => !seen.has(e.key) && seen.add(e.key)).slice(0, n).map(e => ({ ...e, left: daysBetween(today, e.day) }));
 }
@@ -90,7 +96,7 @@ const BEGIN = /\b(class(es)? (begin|start)s?|first day of (class(es)?|school|the
 const END = /\b(last day of (class(es)?|finals?|school|the semester|semester)|finals? (week )?ends?|final exams end|semester ends)\b/i;
 /** The semester around today, read from calendar events. null unless a start and an end are both there. */
 export function semester(events, today) {
-  const marks = re => (events || []).filter(e => re.test(e.title || '')).map(e => eventDays(e).at(-1)).sort();
+  const marks = re => (events || []).filter(e => re.test(e.title || '')).map(e => safeDays(e).at(-1)).filter(Boolean).sort();
   const starts = marks(BEGIN); let ends = marks(END); if (!ends.length) ends = marks(/\bfinals?\b/i);
   const pairs = starts.map(start => ({ start, end: ends.filter(d => d > start && daysBetween(start, d) <= 200).at(-1) })).filter(p => p.end);
   const p = pairs.find(p => p.end >= today) || pairs.at(-1); if (!p) return null;

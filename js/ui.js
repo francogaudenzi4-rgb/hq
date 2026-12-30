@@ -47,7 +47,7 @@ export const toast = (text, undo) => toastFn({ text, undo, k: Math.random() });
 export function Toaster() { const [ts, set] = useState([]); toastFn = t => { set(x => [...x.slice(-2), t]); setTimeout(() => set(x => x.filter(y => y.k !== t.k)), t.undo ? 7000 : 2600); };
   return html`<div class="toast-wrap" role="status">${ts.map(t => html`<div class="toast" key=${t.k}><span>${t.text}</span>${t.undo && html`<button onClick=${() => { buzz(); t.undo(); set(x => x.filter(y => y.k !== t.k)); }}>Undo</button>`}</div>`)}</div>`; }
 /** A rating in 0.1 steps. Blank until touched, so a skipped question stores nothing; `prefill` only places the thumb. */
-export function Slider({ label, value, prefill, words, onChange, min = 1, max = 5, step = .1 }) {
+export function Slider({ label, value, prefill, words, onChange, min = 1, max = 10, step = .1 }) {
   const [drag, setDrag] = useState(null), sent = useRef(value), set = drag ?? value ?? null, at = set ?? prefill ?? (min + max) / 2;
   const word = words?.[Math.round((at - min) / (max - min) * (words.length - 1))], text = `${at.toFixed(1)}${word ? `, ${word}` : ''}`;
   useEffect(() => { sent.current = value; }, [value]);

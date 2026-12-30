@@ -1,6 +1,69 @@
 // Setup wording, kept as data so it can be corrected without touching the screens.
 // step: {t: title, d: [lines], copy?: [exact words to paste], address?: show the private address here}
 // iPhone steps follow docs/iphone-automation.md (iOS 27). They have not been run on a real phone.
+// Apple Health: both shortcuts are built the same way, so the pattern is explained once and the lines are a table.
+// "?" after a name means the exact wording on the phone has not been checked.
+const one = (t, d, more) => ({ t, d: [d], ...more });
+const bubble = (words, box, detail) => [
+  one(`Find the line "${words}:"`, `In the Text box, tap right after "${words}:".`),
+  one('Open the list of bubbles', 'Above the keyboard, tap "Select Variable".'),
+  one('Pick the box', `Tap the blue bubble under the ${box} box.`),
+  one('Open the bubble', 'Tap the new bubble in the Text box.'),
+  one('Pick the detail', `Tap ${detail}.`),
+];
+const HEALTH_PARTS = [
+  { title: 'Add workout distance', open: true, steps: [
+    one('Open your second shortcut', 'In Shortcuts, open the one that has the workout lines.'),
+    one('Add a line', 'In the Text box, tap the end of the last line and press return.'),
+    one('Paste the word', 'Paste it on the empty line.', { copy: ['workout distance:'] }),
+    ...bubble('workout distance', 'Find Workout', '"Distance" (name not checked: pick the closest one)').slice(1),
+    one('Try it', 'Tap the play button, then look at the message at the top of this page.'),
+  ] },
+  { title: 'Before you build', steps: [
+    one('Open the Settings app', 'On the iPhone, open Settings, Apps, Shortcuts, Advanced.'),
+    one('Turn on one switch', 'Turn on "Allow Sharing Large Amounts of Data".'),
+    one('Make your private address', 'Press the button below, then "Copy address".', { address: true }),
+    one('Start a shortcut', 'Open the Shortcuts app and tap +.'),
+    one('Name it', 'Tap "New Shortcut" at the top, then "Rename". Type the name.', { copy: ['HQ Sync', 'HQ Sync 2'] }),
+  ] },
+  { title: 'Add one health box and its line', steps: [
+    one('Search', 'Tap the search box at the bottom and type Find Health Samples.', { copy: ['Find Health Samples'] }),
+    one('Add it', 'Tap "Find Health Samples".'),
+    one('Pick the type', 'Tap the word after "Type is" and tap the name from the table.'),
+    one('Add a date filter', 'Tap "Add Filter".'),
+    one('Set the date', 'Set the new line to: Start Date, is today. Sleep uses "is in the last 2 days".'),
+    one('Weight only', 'Turn on "Limit" and set it to 1.'),
+    one('Add a Text box, once', 'Tap the search box, type Text, then tap "Text". Keep it under all the other boxes.'),
+    one('Type the line', 'In the Text box, type the line name from the table with a colon, like steps:'),
+    ...bubble('steps', 'matching', 'the detail from the table ("Value" for most lines)'),
+  ] },
+  { title: 'Lines in HQ Sync', table: [['calories', 'Dietary Energy'], ['steps', 'Steps'], ['steps source', 'Steps', 'Source'], ['protein', 'Protein'], ['carbs', 'Carbohydrates'], ['fat', 'Total Fat'], ['weight', 'Weight'], ['active calories', 'Active Calories?'], ['exercise minutes', 'Exercise Minutes?'], ['resting heart rate', 'Resting Heart Rate'], ['hrv', 'Heart Rate Variability'], ['respiratory rate', 'Respiratory Rate?']] },
+  { title: 'Lines in HQ Sync 2', table: [['distance', 'Walking + Running Distance?'], ['distance source', 'Walking + Running Distance?', 'Source'], ['flights', 'Flights Climbed?'], ['flight source', 'Flights Climbed?', 'Source'], ['sleep', 'Sleep'], ['sleep start', 'Sleep', 'Start Date'], ['sleep end', 'Sleep', 'End Date'], ['fiber', 'Fiber?'], ['sugar', 'Dietary Sugar?'], ['sodium', 'Sodium?'], ['workout', 'Find Workout', 'Type?'], ['workout start', 'Find Workout', 'Start Date?'], ['workout end', 'Find Workout', 'End Date?'], ['workout distance', 'Find Workout', 'Distance?']] },
+  { title: 'Workout box, calories and heart rate', steps: [
+    one('Get the free app', 'The workout box comes from the free app Actions.'),
+    one('Add the box', 'In Shortcuts, search Find Workout and tap it (name not checked).'),
+    one('Optional lines', 'Add "workout calories:" and "workout heart rate:" the same way as distance.', { copy: ['workout calories:', 'workout heart rate:'] }),
+  ] },
+  { title: 'Send it to HQ', steps: [
+    one('Add the sender', 'Tap the search box, type Get Contents of URL, then tap it.', { copy: ['Get Contents of URL'] }),
+    one('Paste the address', 'Tap "URL" in that box and paste your private address.'),
+    one('Open the hidden settings', 'Tap "Show More" (or the small arrow) in that box.'),
+    one('Change GET to POST', 'Tap "Method" and tap "POST".'),
+    one('Change the body', 'Tap "JSON" next to "Request Body" and tap "File".'),
+    one('Point at the file', 'Tap the empty spot next to "File", then "Select Variable".'),
+    one('Choose the Text box', 'Tap the blue "Text" under your Text box.'),
+    one('Press play', 'Keep the phone unlocked and tap the play button.'),
+    one('Say yes', 'When it asks to read Health or to send data, allow it. Tap "Always Allow" if you see it.'),
+  ] },
+  { title: 'Make it run by itself', steps: [
+    one('Find Automation', 'In the shortcut, tap the search box at the bottom. No "Automation" there? Tap the small x in it first.'),
+    one('Tap Automation', 'Tap "Automation", then "App".'),
+    one('Pick the app', 'Choose an app you open every day, then "Opened".'),
+    one('Open the When box', 'Tap the blue arrow in the "When" box.'),
+    one('Run it by itself', 'Turn "Automation" on.'),
+    one('No pop-up', 'Turn "Notify" off.'),
+  ] },
+];
 export const GUIDES = {
   calendar: {
     gives: 'Your events on Today',
@@ -43,38 +106,9 @@ export const GUIDES = {
   health: {
     gives: 'Steps, weight, sleep, food, workouts',
     shortcut: 'HQ Sync',
-    steps: [
-      { t: 'Turn on one switch', d: ['On the iPhone open Settings, Apps, Shortcuts, Advanced.', 'Turn on "Allow Sharing Large Amounts of Data".'] },
-      { t: 'Make your private address', d: ['Press the button, then Copy address. It tells the shortcut where to send things.', 'You build steps only for now. Weight, sleep and the rest can wait for another day.'], address: true },
-      { t: 'Open the Shortcuts app and tap +', d: ['You see an empty shortcut.'] },
-      { t: 'Optional: let the iPhone try', d: ['If you see a box to describe a shortcut, paste this sentence in it.', 'If the result has the same four boxes as below (Find Health Samples, Text, Get Contents of URL, Show Result), go to "Paste the address". If not, tap Edit and build it by hand.'], copy: ['Find Health Samples where Type is Steps and Start Date is today. Then make a Text with two lines: "steps:" followed by the Value of the samples, and "steps source:" followed by the Source of the samples. Then use Get Contents of URL with method POST and request body File, sending that Text. Then show the result.'] },
-      { t: 'Name it', d: ['Tap "New Shortcut" at the top, tap Rename, type HQ Sync.', 'The name must match exactly.'], copy: ['HQ Sync'] },
-      { t: 'Add the box that finds your steps', d: ['Tap Add Action. In the search box type Find Health Samples and tap it.', 'You see a box with the word Type in it.'], copy: ['Find Health Samples'] },
-      { t: 'Choose Steps', d: ['In that box tap the word after "Type is" and pick Steps.'] },
-      { t: 'Choose today', d: ['Tap Add Filter. Set the new line to: Start Date, is today.'] },
-      { t: 'Add a Text box', d: ['Tap the search box at the bottom, type Text, tap Text.', 'You see an empty box under the first one.'] },
-      { t: 'Paste two words into it', d: ['Tap inside the Text box and paste. You see two lines: "steps:" and "steps source:".'], copy: ['steps:\nsteps source:'] },
-      { t: 'Put the steps in', d: ['Tap right after "steps:". Above the keyboard tap "Select Variable".', 'Tap the blue "Health Samples" under your first box. A blue bubble now sits after "steps:".'] },
-      { t: 'Set that bubble to Value', d: ['Tap the bubble. In the list that opens, pick Value.'] },
-      { t: 'Put the source in', d: ['Do the same after "steps source:", but pick Source in the list.', 'This stops the iPhone and a Watch from being counted twice.'] },
-      { t: 'Add the box that sends it', d: ['Search for Get Contents of URL and tap it.'], copy: ['Get Contents of URL'] },
-      { t: 'Paste the address', d: ['Tap URL in that box and paste your private address.', 'If you need to copy it again, go back to "Make your private address".'] },
-      { t: 'Change GET to POST', d: ['Tap "Show More" (or the small arrow) in the same box. Tap Method and pick POST.', 'A new line called Request Body appears.'] },
-      { t: 'Change Request Body to File', d: ['Tap JSON next to Request Body and pick File.'] },
-      { t: 'Choose what to send', d: ['Tap the empty spot next to File, tap "Select Variable", then tap the blue "Text" under your Text box.'] },
-      { t: 'Add Show Result', d: ['Search for Show Result and tap it. It fills in "Contents of URL" by itself.'], copy: ['Show Result'] },
-      { t: 'Tap the play button', d: ['Keep the phone unlocked.', 'It asks to read Health data: allow it. It asks to send data to your address: tap "Always Allow".'] },
-      { t: 'Read the answer', d: ['A good answer says "Got steps. Saved 1 record".', 'If it says "Could not read", check the line it names.', 'Compare the number in HQ with the Health app.'] },
-      { t: 'Pick when it runs', d: ['In the shortcut, tap the search box at the bottom. Tap Automation, then App.', 'No Automation there? Tap the small x in the search box first.', 'Choose an app you open every day, then Opened. A "When" box appears at the top.'] },
-      { t: 'Let it run without asking', d: ['Tap the blue arrow in the "When" box. Turn Automation on and Notify off.', 'Tap the i button, Privacy, and turn on "Allow Running When Locked".'] },
-      { t: 'Delete Show Result', d: ['Tap the x on that box. Otherwise the answer pops up every time.', 'Steps are finished. Everything below is extra, one at a time, any day.'] },
-      { t: 'Extra: weight', d: ['Add another "Find Health Samples" and drag it above the Text box.', 'Type: Weight. Filter: Start Date is today. Turn on Limit and set it to 1.', 'In the Text box add a new line "weight:" with that bubble, set to Value. The Health app must show pounds.'], copy: ['weight:'] },
-      { t: 'Extra: sleep', d: ['Same again. Type: Sleep. Filter: Start Date is in the last 2 days. No limit.', 'Add three lines, each with the Sleep bubble: "sleep:" set to Value, "sleep start:" set to Start Date, "sleep end:" set to End Date.'], copy: ['sleep:\nsleep start:\nsleep end:'] },
-      { t: 'Extra: food', d: ['First open the Health app and search Dietary Energy. Today must show a number. If not, turn it on in your food app.', 'In HQ Sync add another "Find Health Samples" and drag it above the Text box.', 'Type: Dietary Energy. Filter: Start Date is today. No limit.', 'In the Text box add a new line "calories:" with that bubble, set to Value. Press play: the answer now also says "calories".', 'Protein, carbs and fat work the same way: Protein, Carbohydrates, Total Fat.'], copy: ['calories:'] },
-      { t: 'Extra: heart', d: ['Types Resting Heart Rate and Heart Rate Variability, Start Date is today, each bubble set to Value. Leave "Group by" off.'], copy: ['resting heart rate:\nhrv:'] },
-      { t: 'Extra: workouts', d: ['Only if your phone has an action called "Find Workouts". Filter: Start Date is in the last 2 days.', 'Three lines with that bubble: "workout:" set to Type, "workout start:" set to Start Date, "workout end:" set to End Date.'], copy: ['workout:\nworkout start:\nworkout end:'] },
-    ],
-    stuck: 'Run it with the phone unlocked and read the answer: it names the line that went wrong. A bubble that came from the wrong box is the usual cause. Delete it and use "Select Variable" again.',
+    shortcut2: 'HQ Sync 2',
+    parts: HEALTH_PARTS,
+    stuck: 'Run the shortcut with the phone unlocked and read the answer. The first line names what is missing. The usual causes: the box has the wrong Type or date, Health does not let Shortcuts read it, or the bubble is not set to Value. The last message of each shortcut is at the top of this page.',
   },
   photos: {
     gives: 'Favorite photos as daily memories',
@@ -171,5 +205,5 @@ export const PROVIDERS = [
     steps: ['Sign in at kalshi.com/account/profile.', 'Under API Keys, click "Create New API Key". Leave the type on Ed25519.', 'Give it only the read permission. If you can only make a full access key, stop.', 'Copy the Key ID and the whole private key, BEGIN to END lines included.'] },
   { id: 'polymarket', name: 'Polymarket', title: 'Polymarket', icon: 'coins', fields: [['keyId', 'Key ID'], ['secretKey', 'Secret Key']],
     steps: ['Open polymarket.us/developer.', 'Sign in the same way as in the phone app.', 'Create a key.', 'Copy the Key ID and the Secret Key. The secret is shown only once.'],
-    warn: 'Polymarket has no read-only key, so this one could also trade. HQ only reads. To cut access, delete the key on that page.' },
+    warn: 'Polymarket has no read-only key, so this one could also trade. HQ only reads. If you ever want HQ to stop seeing your account, go to polymarket.us/developer and delete this key.' },
 ];

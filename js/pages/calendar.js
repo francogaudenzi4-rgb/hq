@@ -1,7 +1,7 @@
-import { html, useState, Icon, Card, Empty, Page, go, buzz, ago } from '../ui.js';
+import { html, useState, Icon, Card, Empty, Page, go, buzz, ago, dayDate } from '../ui.js';
 import { useStore, feed } from '../store.js';
-import { dayKey, addDays, weekday, toDate, fmtTime, eventDays, eventTime, cleanTitle } from '../logic.js';
-import { countdowns, eventType, stripDays } from '../school-logic.js';
+import { dayKey, addDays, weekday, toDate, fmtTime, eventTime, cleanTitle } from '../logic.js';
+import { countdowns, eventType, stripDays, safeDays } from '../school-logic.js';
 
 export const updated = f => f?.data && f.fetched_at ? `Updated ${ago(f.fetched_at)}${f.error ? '. Last refresh failed' : ''}` : f?.error ? 'Last refresh failed' : null;
 const TYPES = { school: ['School', 'var(--blue)'], work: ['Work', 'var(--orange)'], money: ['Money', 'var(--green)'], people: ['People', 'var(--pink)'], sport: ['Sport', 'var(--lime)'], health: ['Health', 'var(--red)'], other: ['Other', 'var(--violet)'] };
@@ -18,7 +18,7 @@ function prep(e) {
 }
 function index(events) {
   const m = new Map();
-  for (const raw of events) { const e = prep(raw); eventDays(raw).forEach((d, i) => m.set(d, [...(m.get(d) || []), i && !raw.allDay ? { ...e, t: null, from: null } : e])); } // later days of a trip have no start time
+  for (const raw of events) { const e = prep(raw); safeDays(raw).forEach((d, i) => m.set(d, [...(m.get(d) || []), i && !raw.allDay ? { ...e, t: null, from: null } : e])); } // later days of a trip have no start time
   for (const list of m.values()) list.sort((a, b) => (a.from ?? -1) - (b.from ?? -1));
   return d => m.get(d) || [];
 }
@@ -43,7 +43,7 @@ function Month({ on, sel, today, onPick }) {
 }
 function Agenda({ on, sel, today }) {
   const days = []; for (let i = 0; i < 30 && days.length < 8; i++) { const d = addDays(sel, i); if (on(d).length) days.push(d); }
-  return html`<${Card} title="Agenda" icon="list-checks" cls="wide">${!on(sel).length && days.length > 0 && html`<p class="quiet">Nothing on ${sel === today ? 'today' : short(sel)}. Coming up:</p>`}${days.length ? days.map(d => html`<div key=${d}><h3 class="cal-h">${d === today ? 'Today' : fmt(d, { weekday: 'long', month: 'short', day: 'numeric' })}</h3>${on(d).map(e => html`<${Row} key=${e.id} e=${e}/>`)}</div>`) : html`<p class="quiet">Nothing in the 30 days from ${short(sel)}.</p>`}</${Card}>`;
+  return html`<${Card} title="Next days with plans" icon="list-checks" cls="wide">${!on(sel).length && days.length > 0 && html`<p class="quiet">Nothing on ${sel === today ? 'today' : dayDate(sel)}. Coming up:</p>`}${days.length ? days.map(d => html`<div key=${d}><h3 class="cal-h">${d === today ? 'Today' : fmt(d, { weekday: 'long', month: 'short', day: 'numeric' })}</h3>${on(d).map(e => html`<${Row} key=${e.id} e=${e}/>`)}</div>`) : html`<p class="quiet">Nothing in the 30 days from ${short(sel)}.</p>`}</${Card}>`;
 }
 const OpenGoogle = () => html`<a class="btn soft wide" href="https://calendar.google.com" target="_blank" rel="noopener" onClick=${buzz}><${Icon} n="arrow-square-out" size=${18}/>Open Google Calendar</a>`;
 
@@ -57,7 +57,7 @@ export default function Calendar() {
     <div class="wide cal-bar"><button class="icon-btn" aria-label="Previous week" onClick=${() => pick(addDays(sel, -7))}><${Icon} n="caret-left"/></button><h2>${short(days[0])} to ${short(days[6])}</h2><button class="icon-btn" aria-label="Next week" onClick=${() => pick(addDays(sel, 7))}><${Icon} n="caret-right"/></button><button class="chip" onClick=${() => pick(today)}>Today</button></div>
     <${Strip} days=${days} on=${on} sel=${sel} today=${today} onPick=${pick}/>
     <${Day} day=${sel} on=${on} today=${today}/>
-    ${next.length > 0 && html`<div class="cal-count wide">${next.map(e => { const [name, color] = TYPES[eventType(e.name)]; return html`<button key=${e.id} class="press" style=${`--e:${color}`} onClick=${() => pick(e.day)}><span class="big">${e.left}<small> days</small></span><b>${e.name}</b><small>${short(e.day)}, ${name.toLowerCase()}</small></button>`; })}</div>`}
+    ${next.length > 0 && html`<div class="cal-count wide">${next.map(e => { const [name, color] = TYPES[eventType(e.name)]; return html`<button key=${e.id} class="press" style=${`--e:${color}`} onClick=${() => pick(e.day)}><span class="big">${e.left}<small> days away</small></span><b>${e.name}</b><small>${dayDate(e.day)}, ${name.toLowerCase()}</small></button>`; })}</div>`}
     <${Month} on=${on} sel=${sel} today=${today} onPick=${pick}/>
     <${Agenda} on=${on} sel=${sel} today=${today}/>
     <${OpenGoogle}/></${Page}>`;

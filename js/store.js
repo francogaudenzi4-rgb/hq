@@ -1,6 +1,7 @@
 // Offline-first store. Every change is saved on this device first, then sent to the server.
 import { useState, useEffect } from '../vendor/preact.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { dayKey, countsFrom, tenScale } from './logic.js';
 
 export const demo = new URLSearchParams(location.search).has('demo');
 export const sb = demo ? null : window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -30,19 +31,22 @@ const saveLocal = rows => !db || !rows.length ? Promise.resolve() : putRows(rows
 const setMeta = (k, v) => db ? tx('meta', 'readwrite', s => s.put(v, k)).catch(storageFailed) : Promise.resolve();
 const getMeta = k => db ? tx('meta', 'readonly', s => s.get(k)).catch(() => undefined) : Promise.resolve(undefined);
 
+const dayCache = new Map(); // kind -> Set of days that have a record
 function index(row) {
   const old = docs.get(row.id); if (old) byKind.get(old.kind)?.delete(row.id);
-  docs.set(row.id, row);
+  docs.set(row.id, row); dayCache.clear();
   if (!byKind.has(row.kind)) byKind.set(row.kind, new Map());
   if (!row.deleted) byKind.get(row.kind).set(row.id, row);
 }
 const countPending = () => { let n = 0; for (const r of docs.values()) if (r.dirty) n++; status.pending = n; };
 
 // ---- reading ----
-const view = r => ({ id: r.id, ...r.data });
-export const get = id => { const r = docs.get(id); return r && !r.deleted ? view(r) : null; };
-export const has = id => { const r = docs.get(id); return !!r && !r.deleted; };
-export const list = kind => [...(byKind.get(kind)?.values() || [])].map(view);
+const view = r => ({ id: r.id, ...tenScale(r.kind, r.data) });
+const shown = (r, today = dayKey()) => !r.deleted && countsFrom(r.kind, r.data, docs.get('settings')?.data.startDay, today);
+export const get = id => { const r = docs.get(id); return r && shown(r) ? view(r) : null; };
+export const has = id => { const r = docs.get(id); return !!r && shown(r); };
+export const list = kind => { const today = dayKey(); return [...(byKind.get(kind)?.values() || [])].filter(r => shown(r, today)).map(view); };
+export const hasDay = (kind, day) => { const key = kind + dayKey(); if (!dayCache.has(key)) dayCache.set(key, new Set(list(kind).map(d => d.day))); return dayCache.get(key).has(day); };
 export const feed = key => feeds.get(key) || null;           // { data, error, fetched_at }
 export const conn = key => conns.get(key) || '';
 export const settings = () => ({ name: '', waterGoal: 128, stepGoal: 10000, calorieGoal: 2300, weightGoal: 150, scene: 'ridge', reminders: true, ...(get('settings') || {}) });
@@ -52,11 +56,11 @@ export const currentUser = () => user;
 export const uid = () => crypto.randomUUID();
 // Every action can be undone later, in any order, until the app is closed.
 const past = []; let batch = null;
-const KIND = { check: 'Habit', water: 'Water', waterbtn: 'Water button', weight: 'Weight', sleep: 'Sleep', workout: 'Exercise', nutrition: 'Food', moment: 'Journal entry', checkin: 'Report answer', todo: 'To-do', laundry: 'Laundry', fun: 'Idea', funlog: 'Did for fun', schooldone: 'School work', movie: 'Movie', book: 'Book', readlog: 'Pages read', person: 'Person', contact: 'Contact', relation: 'Relationship answer', stranger: 'New person', goal: 'Goal', account: 'Account', txn: 'Spending', job: 'Work', course: 'Course', photo: 'Photo', habit: 'Habit settings', settings: 'Settings' };
+const KIND = { check: 'Habit', water: 'Water', waterbtn: 'Water button', weight: 'Weight', sleep: 'Sleep', workout: 'Exercise', nutrition: 'Food', moment: 'Journal entry', checkin: 'Report answer', todo: 'To-do', laundry: 'Laundry', fun: 'Idea', funlog: 'Did for fun', schooldone: 'School work', movie: 'Movie', book: 'Book', readlog: 'Pages read', person: 'Person', contact: 'Contact', relation: 'Relationship answer', stranger: 'New person', goal: 'Goal', account: 'Account', txn: 'Spending', job: 'Work', course: 'Course', photo: 'Photo', habit: 'Habit settings', experiment: 'Experiment', capsule: 'Note to future you', settings: 'Settings' };
 const words = r => { const d = r.data; return r.kind === 'check' ? docs.get(d.habit)?.data.name : r.kind === 'water' ? `${d.oz} oz` : r.kind === 'weight' ? `${d.lb} lb` : r.kind === 'workout' ? `${d.type}, ${d.minutes} min` : r.kind === 'txn' ? `$${Math.abs(d.amount)} ${d.note || d.category || ''}` : d.title || d.name || d.text || ''; };
 function remember(rows, before) {
   if (!batch) { batch = []; queueMicrotask(() => { const b = batch; batch = null; const main = b.find(x => !['balance', 'check'].includes(x.after.kind)) || b.find(x => x.after.kind === 'check') || b[0]; if (main.after.kind === 'settings' && b.length === 1 && Object.keys(main.after.data).every(k => eq(main.after.data[k], main.before?.data[k]) || k === 'guide')) return;
-    const verb = main.after.deleted ? (main.after.kind === 'check' ? 'unticked' : 'removed') : !main.before || main.before.deleted ? (main.after.kind === 'check' ? 'done' : 'added') : 'changed'; const ASK = { rating: 'Day rating', feel: 'Sleep answer', energy: 'Energy', mood: 'Mood', stress: 'Stress', plan: 'Plan for the day', excited: 'Excited for', planDone: 'Did the plan happen', better: 'Tomorrow better', hours: 'Hours slept', doneAt: 'Report finished', motivation: 'Ready for the day', outgoing: 'How outgoing', newPeople: 'Someone new', newPeopleNote: 'Someone new', exams: 'Exam answer', journal: 'Writing' }; const w = main.after.kind === 'checkin' ? ASK[Object.keys(main.after.data).find(k => ASK[k] && !eq(main.after.data[k], main.before?.data[k]))] : words(main.after);
+    const verb = main.after.deleted ? (main.after.kind === 'check' ? 'unmarked' : 'removed') : !main.before || main.before.deleted ? (main.after.kind === 'check' ? 'done' : 'added') : 'changed'; const ASK = { rating: 'Day rating', feel: 'Sleep answer', energy: 'Energy', mood: 'Mood', stress: 'Stress', plan: 'Plan for the day', excited: 'Excited for', planDone: 'Did the plan happen', better: 'Tomorrow better', hours: 'Hours slept', doneAt: 'Report finished', motivation: 'Ready for the day', outgoing: 'How outgoing', newPeople: 'Someone new', newPeopleNote: 'Someone new', exams: 'Exam answer', journal: 'Writing' }; const w = main.after.kind === 'checkin' ? ASK[Object.keys(main.after.data).find(k => ASK[k] && !eq(main.after.data[k], main.before?.data[k]))] : words(main.after);
     past.unshift({ id: uid(), at: Date.now(), title: w || KIND[main.after.kind] || main.after.kind, detail: `${KIND[main.after.kind] || main.after.kind} ${verb}`, rows: b }); if (past.length > 100) past.pop(); notify(); }); }
   rows.forEach((r, i) => batch.push({ after: r, before: before[i] }));
 }
@@ -68,14 +72,14 @@ export function undoAction(id) {
     if (before) for (const k of new Set([...Object.keys(old), ...Object.keys(after.data)])) if (!eq(old[k], after.data[k])) { if (k in old) data[k] = old[k]; else delete data[k]; }
     // Reports and settings are filled in bit by bit: undoing the first answer must not take the later ones with it.
     const grows = !before && ['checkin', 'settings'].includes(after.kind) && !eq(now.data, after.data);
-    if (grows) for (const k of Object.keys(after.data)) if (!['day', 'part'].includes(k) && eq(data[k], after.data[k])) delete data[k];
+    if (grows) for (const k of Object.keys(after.data)) if (!['day', 'part', 'scale'].includes(k) && eq(data[k], after.data[k])) delete data[k];
     out.push(row(after.kind, after.id, data, grows ? false : !before ? true : !!before.deleted !== !!after.deleted ? !!before.deleted : !!now.deleted)); }
   write(out, true);
 }
 /** For data the app fetches itself on this device. */
 export const setFeed = (key, data, error = null) => { feeds.set(key, { key, data: data ?? feeds.get(key)?.data ?? null, error, fetched_at: data ? new Date().toISOString() : feeds.get(key)?.fetched_at || new Date().toISOString() }); notify(); };
 const LOCAL_FEEDS = ['nfl', 'odds'];
-function write(rows, quiet) { if (!quiet) remember(rows, rows.map(r => docs.get(r.id) || null)); rows.forEach(index); countPending(); saveLocal(rows); notify(); sync(); }
+function write(rows, quiet) { if (!quiet) remember(rows, rows.map(r => { const b = docs.get(r.id); return b ? { ...b, data: tenScale(b.kind, b.data) } : null; })); rows.forEach(index); countPending(); saveLocal(rows); notify(); sync(); }
 const row = (kind, id, data, deleted = false) => {
   const was = docs.get(id), prev = was?.updated_at; let t = Date.now();
   if (prev && Date.parse(prev) >= t) t = Date.parse(prev) + 1; // an edit always lands after the version it replaces
@@ -84,9 +88,10 @@ const row = (kind, id, data, deleted = false) => {
   const base = !was ? null : was.dirty ? was.base : { data: was.data, deleted: was.deleted, at: was.updated_at };
   return { id, kind, data: clean, deleted, updated_at: new Date(t).toISOString(), dirty: true, base };
 };
-export function put(kind, id, data) { write([row(kind, id, data)]); return id; }
+const TENS = ['relation', 'stranger', 'checkin'];
+export function put(kind, id, data) { write([row(kind, id, TENS.includes(kind) ? { ...data, scale: 10 } : data)]); return id; }
 export const add = (kind, data) => put(kind, `${kind}:${uid()}`, { created: new Date().toISOString(), ...data });
-export function patch(id, partial, kind) { const r = docs.get(id); return put(r?.kind || kind, id, { ...(r && !r.deleted ? r.data : {}), ...partial }); }
+export function patch(id, partial, kind) { const r = docs.get(id); return put(r?.kind || kind, id, { ...(r && !r.deleted ? tenScale(r.kind, r.data) : {}), ...partial }); }
 export function remove(id) { const r = docs.get(id); if (r) write([row(r.kind, id, r.data, true)]); return () => { const x = docs.get(id); if (x) write([row(x.kind, id, r.data, false)]); }; }
 export const saveSettings = p => patch('settings', p, 'settings');
 export async function setConn(key, value) {
@@ -99,6 +104,8 @@ export async function setConn(key, value) {
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), ms = Date.parse;
 /** Someone else changed a row that also has an unsent edit here: keep the fields edited here, take the rest from the server. */
 export function merge(local, server) {
+  // Bring all three versions to the same rating scale first, or every old rating would look like an edit made here.
+  const same = r => r && { ...r, data: tenScale(local.kind, r.data) }; local = { ...same(local), base: same(local.base) }; server = same(server);
   const b = local.base?.data || {}, data = { ...server.data };
   for (const k of new Set([...Object.keys(b), ...Object.keys(local.data)])) if (!eq(b[k], local.data[k])) { if (k in local.data) data[k] = local.data[k]; else delete data[k]; }
   // Without a base it was made here, so it stays, even if another device made the same one and removed it.

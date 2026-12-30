@@ -60,7 +60,7 @@ export function safeLink(raw) {
   try { return !['javascript:', 'data:', 'vbscript:'].includes(new URL(raw).protocol); } catch { return false; }
 }
 
-// ---- relationship analytics, from daily `relation` scores of 1 to 5 ----
+// ---- relationship analytics, from daily `relation` scores of 1 to 10 ----
 const meanOf = a => { const v = a.filter(x => x != null); return v.length ? avg(v) : null; };
 const within = (day, today, n, back = 0) => { const a = daysBetween(day, today); return a >= back && a < back + n; };
 /** `now` is the newest score on or before today and `was` the newest one `back` days ago. History belongs in the graph, never in `now`. */
@@ -73,6 +73,11 @@ export function closeness(scores, person, today, back = 14) {
 /** Everyone counts once. The trend only uses people scored in both periods. */
 export function overall(list) {
   return { now: meanOf(list.map(c => c.now)), was: meanOf(list.map(c => c.was)), trend: meanOf(list.map(c => c.trend)) };
+}
+/** Days with them, from the night check-in's `with` list: `days` in the last `n`, `last` the newest ever. */
+export function timeTogether(checkins, person, today, n = 30) {
+  const days = [...new Set(checkins.filter(c => c.part === 'pm' && c.with?.includes(person) && c.day <= today).map(c => c.day))].sort();
+  return { days: days.filter(d => within(d, today, n)).length, last: days.at(-1) ?? null };
 }
 export function mentions(moments, name, today, n = 30) {
   const first = String(name).trim().split(/\s+/)[0];
@@ -104,10 +109,10 @@ export function workOn({ people, scores, moments, today, limit = 3 }) {
       if (left <= 14) add(100 - left, left ? `${label} in ${left} ${left === 1 ? 'day' : 'days'}` : `${label} is today`);
     }
     const c = closeness(scores, p.id, today);
-    if (c.trend != null && c.trend <= -.5) add(60 - c.trend * 10, `Closeness went from ${c.was.toFixed(1)} to ${c.now.toFixed(1)}`);
-    if (c.now != null && c.now < 4) add(40 + (4 - c.now) * 10, `Closeness is ${c.now.toFixed(1)} of 5`);
+    if (c.trend != null && c.trend <= -1) add(60 - c.trend * 5, `Relationship score went from ${c.was.toFixed(1)} to ${c.now.toFixed(1)}`);
+    if (c.now != null && c.now < 7) add(40 + (7 - c.now) * 5, `Relationship score is ${c.now.toFixed(1)} of 10`);
     const m = mentions(moments, p.name, today);
-    if (m.bad > m.good) add(45, 'Some hard moments lately mention them');
+    if (m.bad > m.good) add(45, 'More bad than good journal entries name them, last 30 days');
     if (why.length) out.push({ person: p, ...why.sort((a, b) => b.priority - a.priority)[0], ideas: [0, 1].map(k => IDEAS[(turn + i * 3 + k) % IDEAS.length]) });
   });
   return out.sort((a, b) => b.priority - a.priority || a.person.name.localeCompare(b.person.name)).slice(0, limit);

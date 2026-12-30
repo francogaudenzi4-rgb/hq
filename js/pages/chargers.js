@@ -1,4 +1,4 @@
-import { html, useState, useEffect, Icon, Card, Empty, Seg, Page, Bars, LineChart, Spark, Gauge, Count, go, buzz, num, ago } from '../ui.js';
+import { html, useState, useEffect, Icon, Card, Empty, Seg, Page, Bars, LineChart, Gauge, Count, go, buzz, num, ago } from '../ui.js';
 import { useStore, feed, sb, demo, sync, settings, saveSettings } from '../store.js';
 import { loadNfl } from '../nfl.js';
 import { https, splits } from '../school-logic.js';
@@ -60,7 +60,7 @@ function Chance({ d }) {
   const m = o?.game?.includes(g.oppAbbr) ? o : null;
   const rows = [['Kalshi', m?.kalshi?.pct, m?.kalshi?.url], ['Polymarket', m?.polymarket?.pct, m?.polymarket?.url], ['ESPN model', g.model, null]].filter(r => r[1] != null);
   if (!rows.length) return null;
-  return html`<${Card} title="Chance to win" icon="chart-bar">${rows.map(([n, p, u]) => html`<${SplitBar} key=${n} name=${n} pct=${p} opp=${g.oppAbbr} url=${u}/>`)}<p class="quiet">Market and model estimates, for information only.</p></${Card}>`;
+  return html`<${Card} title="Chance to win the next game" icon="chart-bar">${rows.map(([n, p, u]) => html`<${SplitBar} key=${n} name=${n} pct=${p} opp=${g.oppAbbr} url=${u}/>`)}<p class="quiet">Market and model estimates, for information only.</p></${Card}>`;
 }
 const gameBar = (g, value) => ({ label: g.round ? `P${g.week ?? ''}` : String(g.week ?? ''), full: `${weekOf(g)} ${g.home ? 'vs' : 'at'} ${g.oppAbbr}, ${res(g)} ${g.us}-${g.them}`, value, color: tone(res(g)) });
 function Season({ d, games }) {
@@ -68,34 +68,34 @@ function Season({ d, games }) {
   let run = 0; const running = games.map(g => ({ x: weekOf(g), y: run += g.us - g.them }));
   return html`<${Card} title="Point difference by game" icon="chart-bar" cls="wide"><div class="nfl-head"><div class="big">${d.team?.record || '--'}<small> ${d.team?.standing || ''}</small></div><div class=${'big ' + (run >= 0 ? 'up' : 'down')}>${signed(run)}<small> points on the season</small></div></div>
     <${Bars} label="Point difference by game, green wins, red losses" bars=${games.map(g => gameBar(g, Math.abs(g.us - g.them)))} format=${v => `by ${num(v)}`} height=${84}/>
-    <${LineChart} label="Running point difference" points=${running} goal=${0} format=${signed} height=${80}/>
+    <${LineChart} label="Running point difference" points=${running} goal=${0} goalLabel="even" format=${signed} height=${80}/>
     <div class="legend"><span><i style="background:var(--good)"></i>Won</span><span><i style="background:var(--bad)"></i>Lost</span>${d.bye != null && html`<span>Bye week ${d.bye}</span>`}</div></${Card}>`;
 }
 function Scoring({ d, games }) {
   if (!games.length) return null;
-  return [['Points scored', 'us', d.ranks?.pf, 'var(--c)'], ['Points allowed', 'them', d.ranks?.pa, 'var(--orange)']].map(([t, k, r, c]) => {
+  return [['Points scored per game', 'us', d.ranks?.pf, 'var(--c)'], ['Points allowed per game', 'them', d.ranks?.pa, 'var(--orange)']].map(([t, k, r, c]) => {
     const per = r?.per ?? games.reduce((a, g) => a + g[k], 0) / games.length;
     return html`<${Card} key=${k} title=${t} icon="target" half><div class="big">${num(per, 1)}<small> a game</small></div>
       <p class="quiet">${r ? `${nth(r.rank)} of ${r.of}. League ${num(r.avg, 1)}` : `${games.length} games`}</p>
-      ${r && html`<div class="nfl-rank" role="img" aria-label=${`Rank ${r.rank} of ${r.of}`}><i style=${`left:${(r.of - r.rank) / Math.max(1, r.of - 1) * 100}%`}></i></div>`}
-      <${Spark} values=${games.map(g => g[k])} color=${c}/></${Card}>`; });
+      ${r && html`<div class="nfl-rank" role="img" aria-label=${`Rank ${r.rank} of ${r.of}`}><i style=${`left:${(r.of - r.rank) / Math.max(1, r.of - 1) * 100}%`}></i></div><div class="nfl-ends"><small>${nth(r.of)}</small><small>1st in league</small></div>`}
+      <${Bars} label=${`${t}, one bar for each game`} height=${64} format=${v => `${num(v)} points`} bars=${games.map(g => ({ ...gameBar(g, g[k]), color: c }))}/><p class="quiet">One bar a game, by week. Tap one.</p></${Card}>`; });
 }
 function Splits({ games }) {
   if (!games.length) return null;
-  return html`<${Card} title="Record splits" icon="chart-donut" half>${splits(games, WEST.filter(a => a !== US)).map(([n, r]) => { const all = r.w + r.l + r.t; return html`<div key=${n} class="nfl-stat"><span>${n}</span><b>${all ? record(r) : '--'}</b><div class="nfl-wl" role="img" aria-label=${`${n}: ${r.w} wins, ${r.l} losses`}><i style=${`flex:${r.w};background:var(--good)`}></i><i style=${`flex:${r.l};background:var(--bad)`}></i></div></div>`; })}</${Card}>`;
+  return html`<${Card} title="Wins and losses by place" icon="chart-donut" half>${splits(games, WEST.filter(a => a !== US)).map(([n, r]) => { const all = r.w + r.l + r.t; return html`<div key=${n} class="nfl-stat"><span>${n}</span><b>${all ? record(r) : '--'}</b><div class="nfl-wl" role="img" aria-label=${`${n}: ${r.w} wins, ${r.l} losses`}><i style=${`flex:${r.w};background:var(--good)`}></i><i style=${`flex:${r.l};background:var(--bad)`}></i></div></div>`; })}</${Card}>`;
 }
 function Form({ games }) {
   const last = games.slice(-5); if (!last.length) return null; const wins = last.filter(g => res(g) === 'W').length;
-  return html`<${Card} title="Last five" icon="fire" half><div class="big">${wins}<small> of ${last.length} won</small></div>
+  return html`<${Card} title="Last five games" icon="fire" half><div class="big">${wins}<small> of ${last.length} won</small></div>
     <div class="nfl-form">${last.map((g, i) => html`<span key=${g.id || i} style=${`--t:${tone(res(g))}`} aria-label=${`${res(g)} ${g.oppAbbr} ${g.us} to ${g.them}`}><b>${res(g)}</b><small>${g.oppAbbr}</small><small>${g.us}-${g.them}</small></span>`)}</div></${Card}>`;
 }
 function Leaders({ list }) {
   if (!list?.length) return null;
-  return html`<${Card} title="Team leaders" icon="star">${list.map(p => html`<div key=${p.stat} class="row"><${Pic} src=${p.photo} cls="nfl-face"/><div><b>${p.name}</b><small>${p.value}</small></div><span class="end nfl-dim">${String(p.stat).replace(/ Yards$/, '')}</span></div>`)}</${Card}>`;
+  return html`<${Card} title="Chargers stat leaders" icon="star">${list.map(p => html`<div key=${p.stat} class="row"><${Pic} src=${p.photo} cls="nfl-face"/><div><b>${p.name}</b><small>${p.value}</small></div><span class="end nfl-dim">${String(p.stat).replace(/ Yards$/, '')}</span></div>`)}</${Card}>`;
 }
 function Division({ d }) {
   if (!d.division?.length) return null; const lead = d.division[0], gb = t => ((lead.w - t.w) + (t.l - lead.l)) / 2, max = Math.max(1, ...d.division.map(gb));
-  return html`<${Card} title="AFC West" icon="trophy"><table class="nfl-table"><thead><tr><th>Team</th><th>W-L</th><th>Div</th><th>+/-</th><th>Games back</th></tr></thead><tbody>${d.division.map(t => html`<tr key=${t.abbr} class=${t.abbr === US ? 'me' : ''}><td><${Logo} src=${t.logo} size=${20}/>${t.abbr}</td><td>${record(t)}</td><td>${t.div || '--'}</td><td>${t.pf == null || t.pa == null ? '--' : signed(t.pf - t.pa)}</td><td><div class="nfl-gb"><i style=${`width:${(1 - gb(t) / max) * 100}%`}></i></div><em>${gb(t) ? num(gb(t), 1) : '0'}</em></td></tr>`)}</tbody></table></${Card}>`;
+  return html`<${Card} title="AFC West division standings" icon="trophy"><table class="nfl-table"><thead><tr><th>Team</th><th>W-L</th><th>Division</th><th>Points +/-</th><th>Games behind</th></tr></thead><tbody>${d.division.map(t => html`<tr key=${t.abbr} class=${t.abbr === US ? 'me' : ''}><td><${Logo} src=${t.logo} size=${20}/>${t.abbr}</td><td>${record(t)}</td><td>${t.div || '--'}</td><td>${t.pf == null || t.pa == null ? '--' : signed(t.pf - t.pa)}</td><td><div class="nfl-gb"><i style=${`width:${(1 - gb(t) / max) * 100}%`}></i></div><em>${gb(t) ? num(gb(t), 1) : '0'}</em></td></tr>`)}</tbody></table></${Card}>`;
 }
 function Eliminated({ d }) {
   if (!d.team?.eliminated) return null; const p = d.draft;
@@ -105,26 +105,26 @@ function Eliminated({ d }) {
 }
 function Playoffs({ p }) {
   const [conf, set] = useState('afc'); if (!p?.afc?.length && !p?.nfc?.length) return null;
-  return html`<${Card} title="Playoff picture" icon="flag"><${Seg} label="Conference" options=${[['afc', 'AFC'], ['nfc', 'NFC']]} value=${conf} onChange=${v => { buzz(); set(v); }}/>
+  return html`<${Card} title="Playoff seeds right now" icon="flag"><${Seg} label="Conference" options=${[['afc', 'AFC'], ['nfc', 'NFC']]} value=${conf} onChange=${v => { buzz(); set(v); }}/>
     ${p[conf]?.length ? html`<table class="nfl-table"><tbody>${p[conf].map(t => html`<tr key=${t.abbr} class=${t.abbr === US ? 'me' : ''}><td><em>${t.seed}</em><${Logo} src=${t.logo} size=${20}/>${t.name || t.abbr}</td><td>${t.streak || ''}</td><td>${t.record}</td></tr>`)}</tbody></table>` : html`<p class="quiet">Not set yet.</p>`}</${Card}>`;
 }
 function Coming({ games }) {
   if (!games?.length) return null;
-  return html`<${Card} title="Coming up" icon="calendar-blank">${games.map((g, i) => html`<div key=${g.id || i} class="row"><${Logo} src=${g.oppLogo} size=${28}/><div><b>${g.home ? 'vs' : 'at'} ${g.opponent || g.oppAbbr}</b><small>${[(g.round || g.week) && weekOf(g), day(g.date), g.timeKnown !== false && clock(g.date), g.tv].filter(Boolean).join(', ')}</small></div></div>`)}</${Card}>`;
+  return html`<${Card} title="Upcoming games" icon="calendar-blank">${games.map((g, i) => html`<div key=${g.id || i} class="row"><${Logo} src=${g.oppLogo} size=${28}/><div><b>${g.home ? 'vs' : 'at'} ${g.opponent || g.oppAbbr}</b><small>${[(g.round || g.week) && weekOf(g), day(g.date), g.timeKnown !== false && clock(g.date), g.tv].filter(Boolean).join(', ')}</small></div></div>`)}</${Card}>`;
 }
 function Injuries({ list }) {
   if (!list) return null;
-  return html`<${Card} title="Injuries" icon="cross" c="red">${list.length ? list.map(p => html`<div key=${p.name} class="row"><div><b>${p.name}</b><small>${[p.pos, p.detail].filter(Boolean).join(', ')}</small></div><span class=${'end ' + (/out|reserve|doubtful/i.test(p.status) ? 'down' : '')}>${p.status}</span></div>`) : html`<p class="quiet">No injuries listed for the next game.</p>`}</${Card}>`;
+  return html`<${Card} title="Chargers injury list" icon="cross" c="red">${list.length ? list.map(p => html`<div key=${p.name} class="row"><div><b>${p.name}</b><small>${[p.pos, p.detail].filter(Boolean).join(', ')}</small></div><span class=${'end ' + (/out|reserve|doubtful/i.test(p.status) ? 'down' : '')}>${p.status}</span></div>`) : html`<p class="quiet">No injuries listed for the next game.</p>`}</${Card}>`;
 }
 function News({ news }) {
   if (!news?.length) return null;
-  return html`<${Card} title="News" icon="newspaper" cls="wide"><div class="nfl-news">${news.slice(0, 9).map((n, i) => { const url = https(n.url), body = html`<${Pic} src=${n.image} cls="nfl-thumb"/><div><b>${n.title}</b><small>${[n.source, n.date && ago(n.date)].filter(Boolean).join(', ')}</small></div>`;
+  return html`<${Card} title="Chargers news" icon="newspaper" cls="wide"><div class="nfl-news">${news.slice(0, 9).map((n, i) => { const url = https(n.url), body = html`<${Pic} src=${n.image} cls="nfl-thumb"/><div><b>${n.title}</b><small>${[n.source, n.date && ago(n.date)].filter(Boolean).join(', ')}</small></div>`;
     return url ? html`<a key=${i} class="press" href=${url} target="_blank" rel="noopener" onClick=${buzz}>${body}</a>` : html`<div key=${i}>${body}</div>`; })}</div></${Card}>`;
 }
 function Scores({ games, week }) {
   if (!games?.length) return null;
   const team = (t, pre) => html`<span class=${t?.abbr === US ? 'me' : ''}><${Logo} src=${t?.logo} size=${18}/><b>${t?.abbr}</b><small>${t?.record}</small><strong>${pre ? '' : t?.score}</strong></span>`;
-  return html`<${Card} title=${week ? `Around the league, week ${week}` : 'Around the league'} icon="football" cls="wide"><div class="nfl-board">${games.map(g => html`<div key=${g.id} class=${g.state === 'in' ? 'live' : ''}>${team(g.away, g.state === 'pre')}${team(g.home, g.state === 'pre')}<small>${g.state === 'pre' && g.date ? `${day(g.date)}, ${clock(g.date)}` : g.detail}</small></div>`)}</div></${Card}>`;
+  return html`<${Card} title=${week ? `Scores around the NFL, week ${week}` : 'Scores around the NFL'} icon="football" cls="wide"><div class="nfl-board">${games.map(g => html`<div key=${g.id} class=${g.state === 'in' ? 'live' : ''}>${team(g.away, g.state === 'pre')}${team(g.home, g.state === 'pre')}<small>${g.state === 'pre' && g.date ? `${day(g.date)}, ${clock(g.date)}` : g.detail}</small></div>`)}</div></${Card}>`;
 }
 function LeaguePick({ x }) {
   const [busy, setBusy] = useState(false), [note, setNote] = useState('');
@@ -143,7 +143,7 @@ function Fantasy() {
   return html`<${Card} title="Fantasy matchup" icon="users" c="pink"><${LeaguePick} x=${x}/><p class="quiet">${[x.league, x.week && `${x.final ? 'final, ' : ''}week ${x.week}`, x.record, x.rank && `${nth(x.rank)} place`].filter(Boolean).join(', ')}</p>
       ${x.us ? html`${side(x.us, 'var(--c)')}${side(x.them, 'var(--ink-3)')}${x.them && x.us.points != null && x.them.points != null && html`<p class=${x.us.points >= x.them.points ? 'up' : 'down'}>${x.us.points === x.them.points ? 'Tied' : `${x.us.points > x.them.points ? x.final ? 'Won' : 'Ahead' : x.final ? 'Lost' : 'Behind'} by ${num(Math.abs(x.us.points - x.them.points), 1)}`}</p>`}` : html`<p class="quiet">No matchup this week.</p>`}
       <p class="quiet">${updated(f)}</p></${Card}>
-    ${x.players?.length > 0 && html`<${Card} title="Your starters" icon="user" c="pink"><${Bars} label="Points by starter" bars=${x.players.map(p => ({ label: p.pos, full: p.name, value: p.points == null ? null : Math.max(0, p.points) }))} format=${v => `${num(v, 1)} pts`}/>${x.players.map((p, i) => html`<div key=${i} class="row nfl-tight"><div><b>${p.name}</b></div><small>${p.pos}</small><span class="end">${p.points == null ? '--' : num(p.points, 1)}</span></div>`)}</${Card}>`}
+    ${x.players?.length > 0 && html`<${Card} title="Your fantasy starters, points this week" icon="user" c="pink"><${Bars} label="Points by starter" bars=${x.players.map(p => ({ label: p.pos, full: p.name, value: p.points == null ? null : Math.max(0, p.points) }))} format=${v => `${num(v, 1)} pts`}/>${x.players.map((p, i) => html`<div key=${i} class="row nfl-tight"><div><b>${p.name}</b></div><small>${p.pos}</small><span class="end">${p.points == null ? '--' : num(p.points, 1)}</span></div>`)}</${Card}>`}
     ${x.standings?.length > 0 && html`<${Card} title="Fantasy standings" icon="trophy" c="pink"><table class="nfl-table"><thead><tr><th>Team</th><th>W-L</th><th>Points</th></tr></thead><tbody>${x.standings.map((s, i) => html`<tr key=${i} class=${s.me ? 'me' : ''}><td><em>${i + 1}</em>${s.name}</td><td>${s.w}-${s.l}</td><td>${num(s.pts)}</td></tr>`)}</tbody></table></${Card}>`}`;
 }
 export default function Chargers() {

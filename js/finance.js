@@ -20,6 +20,11 @@ function histories(balances, accounts) {
   }).filter(h => h.points.length);
 }
 export const firstDays = (balances, accounts) => histories(balances, accounts).map(h => h.points[0][0]).sort();
+/** First day net worth history may show: the start day once it has arrived, before that the first known balance. */
+export function historyStart(balances, accounts, start, before) {
+  const first = firstDays(balances, accounts)[0];
+  return before || !start || first > start ? first : start;
+}
 /**
  * [{day, value}], each account carried forward from its last known day. value is null before `from`, the first known day.
  * An account that appears later counts at its first balance from the beginning, so linking it never looks like a gain.
@@ -88,6 +93,13 @@ export function merchants(txns) {
   const m = new Map();
   for (const t of txns.filter(t => ![...NOT_SPEND, 'Friends'].includes(t.category))) { const name = merchantOf(t), k = name.toLowerCase(), x = m.get(k) || { name, c: 0, count: 0 }; x.c += cents(t.amount); if (t.amount > 0) x.count++; m.set(k, x); }
   return [...m.values()].filter(x => x.c > 0).map(x => ({ name: x.name, total: x.c / 100, count: x.count })).sort((a, b) => b.total - a.total);
+}
+/** Purchases rated 1 to 10 at night, split into the best and the worst, at most 3 each. null under 3 ratings. */
+export function worthIt(txns) {
+  const rated = txns.filter(t => t.worth != null).sort((a, b) => b.worth - a.worth || b.amount - a.amount);
+  if (rated.length < 3) return null;
+  const n = Math.min(3, Math.floor(rated.length / 2));
+  return { best: rated.slice(0, n), worst: rated.slice(-n).reverse(), count: rated.length };
 }
 /** Same merchant, similar amount, about a month apart, three times or more. One skipped month is allowed. */
 export function recurring(txns, today) {

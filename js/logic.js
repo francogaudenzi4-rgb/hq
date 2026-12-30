@@ -90,6 +90,27 @@ export const eventDays = ev => { // end date of an all-day event is exclusive
 };
 export const fmtTime = t => t ? `${t.h % 12 || 12}${t.m ? ':' + pad(t.m) : ''} ${t.h < 12 ? 'am' : 'pm'}` : 'All day';
 
+/** The day school work is due. Canvas sends some dates with a time and some without. */
+export const dueDay = e => { if (e.allDay) return String(e.due).slice(0, 10); const d = new Date(e.due); return Number.isNaN(+d) ? null : keyOf(d); };
+
+// ---- the clean start ----
+const DATED = new Set(['check', 'water', 'weight', 'sleep', 'workout', 'nutrition', 'steps', 'checkin', 'moment', 'laundry', 'readlog', 'contact', 'relation', 'stranger', 'balance', 'txn', 'funlog', 'listen', 'ai']);
+/** From the start day on, nothing dated before it is shown or counted. The first night is the one that begins on the start day. */
+export function countsFrom(kind, d, start, today) {
+  if (!start || today < start) return true;
+  if (kind === 'todo') return !d.doneDay || d.doneDay >= start;
+  return !DATED.has(kind) || !d.day || (kind === 'sleep' ? d.day > start : d.day >= start);
+}
+const TEN = { relation: ['score'], stranger: ['feel'], checkin: ['feel', 'energy', 'mood', 'stress', 'motivation', 'outgoing'] };
+const ten = v => typeof v === 'number' ? Math.round((1 + (v - 1) * 2.25) * 10) / 10 : v;
+/** Ratings are 1 to 10. Records from when they were 1 to 5 are converted; `scale` marks the ones already done. */
+export function tenScale(kind, d) {
+  if (!TEN[kind] || d.scale === 10) return d;
+  const out = { ...d, scale: 10 }; for (const k of TEN[kind]) if (k in out) out[k] = ten(out[k]);
+  if (Array.isArray(out.exams)) out.exams = out.exams.map(e => ({ ...e, feel: ten(e.feel) }));
+  return out;
+}
+
 export const sum = a => a.reduce((x, y) => x + y, 0);
 export const avg = a => a.length ? sum(a) / a.length : 0;
 /** Our own estimate using Apple's published weights: duration 50, bedtime 30, interruptions 20. */

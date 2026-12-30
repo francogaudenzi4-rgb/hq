@@ -1,9 +1,10 @@
-import { html, useState, Icon, Card, Empty, Field, Page, Sheet, LineChart, Spark, Radar, Rings, Count, go, toast, buzz, useEditing, shortDate, num } from '../ui.js';
+import { html, useState, Icon, Card, Empty, Field, Page, Sheet, LineChart, Rings, Count, go, toast, buzz, useEditing, shortDate, dayDate, num } from '../ui.js';
 import { useStore, list, get, add, patch, remove, feed } from '../store.js';
 import { dayKey, lastDays, daysBetween, toDate } from '../logic.js';
 import { startInfo, dayColor } from '../data.js';
-import { PersonPhotos } from '../photos.js';
-import { nextAnniversary, monthsAfter, together, initials, closeness, overall, workOn } from '../people-logic.js';
+import { Photo, PersonPhotos } from '../photos.js';
+import { Trends } from '../trends.js';
+import { nextAnniversary, monthsAfter, together, initials, closeness, workOn, timeTogether } from '../people-logic.js';
 
 const fixed = v => v == null ? '--' : v.toFixed(1);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -14,8 +15,8 @@ function facts() {
   const day = dayKey(), { start, before } = startInfo(day), counts = d => before || d.day >= start;
   return { day, counts, scores: list('relation').filter(counts) };
 }
-const Badge = ({ v }) => html`<span class="pp-score" style=${v == null ? '' : `background:${dayColor((v - 1) * 25)};color:#071018`} aria-label=${v == null ? 'No score yet' : `Closeness ${fixed(v)} of 5`}>${fixed(v)}</span>`;
-const Trend = ({ t }) => t == null ? html`<small>Trend after 2 weeks</small>` : html`<small class=${t > .05 ? 'up' : t < -.05 ? 'down' : ''}>${Math.abs(t) <= .05 ? 'Same as' : `${t > 0 ? 'Up' : 'Down'} ${Math.abs(t).toFixed(1)} from`} 2 weeks ago</small>`;
+const Badge = ({ v }) => html`<span class="pp-score" style=${v == null ? '' : `background:${dayColor((v - 1) * 100 / 9)};color:#071018`} aria-label=${v == null ? 'No score yet' : `Relationship score ${fixed(v)} of 10`}>${fixed(v)}${v != null && html`<small> of 10</small>`}</span>`;
+const Trend = ({ t }) => t == null ? html`<small>Change shows after 2 weeks of scores</small>` : html`<small class=${t > .05 ? 'up' : t < -.05 ? 'down' : ''}>${Math.abs(t) <= .05 ? 'Same as' : `${t > 0 ? 'Up' : 'Down'} ${Math.abs(t).toFixed(1)} from`} 2 weeks ago</small>`;
 
 function PersonSheet({ p, onClose, onDelete }) {
   const [f, set] = useState({ name: '', birthday: '', notes: '', since: '', special: false, ...p });
@@ -38,20 +39,20 @@ function PersonSheet({ p, onClose, onDelete }) {
 
 const scoreLine = (scores, p, day) => {
   const mine = new Map(scores.filter(s => s.person === p.id).map(s => [s.day, s.score]));
-  return lastDays(day, 30).map(d => ({ x: shortDate(d), y: mine.get(d) ?? null }));
+  return lastDays(day, 30).map(d => ({ x: dayDate(d), y: mine.get(d) ?? null }));
 };
-const Closeness = ({ points }) => html`<${LineChart} label="Closeness, last 30 days" points=${points} format=${v => `${num(v, 1)} of 5`}/>`;
+const Closeness = ({ points }) => html`<p class="quiet">Last 30 days</p><${LineChart} label="Relationship score, last 30 days" points=${points} format=${v => `${num(v, 1)} of 10`}/>`;
 
 function PersonView({ p, onClose }) {
   const { day, scores } = facts(), c = closeness(scores, p.id, day);
   return html`<${Sheet} title=${p.name} onClose=${onClose}>
-    <div class="pp-head"><${Badge} v=${c.now}/><${Trend} t=${c.trend}/></div><${Closeness} points=${scoreLine(scores, p, day)}/>
+    <div class="pp-head"><${Badge} v=${c.now}/><${Trend} t=${c.trend}/></div><${Together} id=${p.id}/><p class="quiet">${ABOUT}</p><${Closeness} points=${scoreLine(scores, p, day)}/>
     ${p.notes && html`<p class="notes">${p.notes}</p>`}</${Sheet}>`;
 }
 
 function Countdown({ since, today, step, title }) {
   const a = nextAnniversary(since, today, step), span = daysBetween(a.count > 1 ? monthsAfter(since, (a.count - 1) * step) : since, a.day);
-  return html`<${Card} title=${title} c="pink" half><${Rings} size=${104} rings=${[{ value: span - a.left, max: span, color: 'var(--pink)', label: title }]}><b>${a.left || 'Today'}</b>${a.left > 0 && html`<span>${a.left === 1 ? 'day' : 'days'}</span>`}</${Rings}><p class="quiet pp-mid">${plural(a.count, step === 1 ? 'month' : 'year')} on ${shortDate(a.day)}</p></${Card}>`;
+  return html`<${Card} title=${title} c="pink" half><${Rings} size=${104} rings=${[{ value: span - a.left, max: span, color: 'var(--pink)', label: title }]}><b>${a.left || 'Today'}</b>${a.left > 0 && html`<span>${a.left === 1 ? 'day' : 'days'}</span>`}</${Rings}><p class="quiet pp-mid">${plural(a.count, step === 1 ? 'month' : 'year')} on ${dayDate(a.day)}</p></${Card}>`;
 }
 function Ideas({ p, editing }) {
   const [t, set] = useState(''), ideas = p.ideas || [], save = next => patch(p.id, { ideas: next }, 'person');
@@ -68,9 +69,9 @@ function Crumbl() {
 function Special({ p, onEdit }) {
   const editing = useEditing(), { day, scores } = facts(), t = p.since ? together(p.since, day) : null, close = closeness(scores, p.id, day);
   return html`<${Page} title=${p.name} back="people" editable sub=${p.since ? `Since ${toDate(p.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}` : null}>
-    ${t ? html`<${Card} cls="wide pp-hero" c="pink"><div class="pp-days"><${Count} value=${t.days} format=${v => num(Math.round(v))}/></div><p>${t.days === 1 ? 'day' : 'days'} together. ${plural(t.years, 'year')}, ${plural(t.months, 'month')}.</p></${Card}><${Countdown} since=${p.since} today=${day} step=${1} title="Next monthly"/><${Countdown} since=${p.since} today=${day} step=${12} title="Next yearly"/>`
+    ${t ? html`<${Card} cls="wide pp-hero" c="pink"><div class="pp-days"><${Count} value=${t.days} format=${v => num(Math.round(v))}/></div><p>${t.days === 1 ? 'day' : 'days'} together. ${plural(t.years, 'year')}, ${plural(t.months, 'month')}.</p></${Card}><${Countdown} since=${p.since} today=${day} step=${1} title="Monthly anniversary"/><${Countdown} since=${p.since} today=${day} step=${12} title="Yearly anniversary"/>`
       : html`<${Card} cls="wide" c="pink"><${Field} label="Together since"><input type="date" max=${day} onChange=${e => e.target.value && patch(p.id, { since: e.target.value })}/></${Field}></${Card}>`}
-    <${Card} title="Closeness" icon="chart-line" c="pink"><div class="pp-head"><${Badge} v=${close.now}/><${Trend} t=${close.trend}/></div><${Closeness} points=${scoreLine(scores, p, day)}/></${Card}>
+    <${Card} title="Relationship score" icon="chart-line" c="pink"><div class="pp-head"><${Badge} v=${close.now}/><${Trend} t=${close.trend}/></div><${Together} id=${p.id}/><p class="quiet">${ABOUT}</p><${Closeness} points=${scoreLine(scores, p, day)}/></${Card}>
     <${Crumbl}/>
     <${Ideas} p=${p} editing=${editing}/>
     <${PersonPhotos} person=${p.id}/>
@@ -78,31 +79,32 @@ function Special({ p, onEdit }) {
     ${editing && html`<button class="btn soft wide" onClick=${onEdit}><${Icon} n="pencil-simple" size=${18}/>Edit details</button>`}</${Page}>`;
 }
 
-function Outgoing() {
-  const { day, counts } = facts(), byDay = new Map(list('checkin').filter(c => c.part === 'pm' && c.outgoing != null && counts(c)).map(c => [c.day, c.outgoing]));
-  const points = lastDays(day, 30).map(d => ({ x: shortDate(d), y: byDay.get(d) ?? null })), newest = points.findLast(x => x.y != null);
-  return html`<${Card} title="How outgoing you felt" icon="smiley" c="pink">${newest ? html`<div class="big">${num(newest.y, 1)}<small> of 5 on ${newest.x}</small></div><${LineChart} label="How outgoing you felt, last 30 days" points=${points} format=${v => `${num(v, 1)} of 5`}/>`
-    : html`<p class="quiet">Your night check-in fills this in.</p>`}</${Card}>`;
+const ABOUT = 'Score: how close you said you felt in your newest nightly check-in about them, 1 to 10.';
+const lastRated = (scores, id, day) => scores.filter(s => s.person === id && s.score >= 1 && s.day <= day).map(s => s.day).sort().at(-1);
+const rated = d => d ? `Last rated ${dayDate(d)}` : 'Not rated yet';
+/** Nothing until a night check-in has named them. */
+function Together({ id }) {
+  const { day, counts } = facts(), t = timeTogether(list('checkin').filter(counts), id, day);
+  return t.last && html`<small class="pp-time">Time together: ${plural(t.days, 'day')} in the last 30, last ${dayDate(t.last)}</small>`;
+}
+/** Newest photo of them, shown whole, or their initials. */
+function Face({ p }) {
+  const photo = list('photo').filter(x => x.person === p.id).sort((a, b) => a.day < b.day ? -1 : 1).at(-1);
+  return photo ? html`<${Photo} photo=${photo} cls="pp-face"/>` : html`<span class="avatar pp-initials" aria-hidden="true">${initials(p.name)}</span>`;
 }
 
 function Mine({ people, editing, onOpen, onAdd }) {
   if (!people.length) return html`<div class="wide"><${Empty} icon="users" text="Add the people and groups you want to keep close." action="Add someone" onAction=${onAdd}/></div>`;
   const { day, scores } = facts(), ids = new Set(people.map(p => p.id)), mine = scores.filter(s => ids.has(s.person));
-  const close = new Map(people.map(p => [p.id, closeness(mine, p.id, day)])), all = overall([...close.values()]);
-  const days30 = lastDays(day, 30);
-  // Each day is everyone's newest score as of then, so the line ends on the big number.
-  const history = days30.map(d => ({ x: shortDate(d), y: overall(people.map(p => closeness(mine, p.id, d))).now }));
-  const rows = [...people].sort((a, b) => a.name.localeCompare(b.name)), mapped = rows.filter(p => close.get(p.id).now != null);
-  let axes = mapped.map(p => { const c = close.get(p.id); return { label: first(p).slice(0, 9), value: c.now / 5, was: c.was == null ? null : c.was / 5 }; });
-  if (axes.some(a => a.was == null)) axes = axes.map(({ was, ...a }) => a); // a partial outline would draw missing people as zero
-  // The radar draws one <g> per axis, in order.
-  const tapMap = e => { const g = e.target.closest('g'); if (g) onOpen(mapped[[...g.parentNode.querySelectorAll('g')].indexOf(g)]); };
+  const rows = [...people].sort((a, b) => a.name.localeCompare(b.name)), others = rows.filter(p => !p.special);
   const work = workOn({ people: rows, scores: mine, moments: list('moment'), today: day });
-  return html`<${Card} title="Closeness" icon="heart" c="pink" cls="wide"><div class="big">${fixed(all.now)}<small> of 5</small></div><${Trend} t=${all.trend}/><${Closeness} points=${history}/></${Card}>
-    <${Card} title="Closeness map" icon="users" c="pink">${axes.length >= 3 ? html`<div onClick=${tapMap}><${Radar} label="Closeness" size=${250} axes=${axes}/></div><p class="quiet">Further out is closer. Tap a name.</p>` : html`<p class="quiet">The map draws once 3 have a score from your check-ins. ${axes.length} so far.</p>`}</${Card}>
-    <${Card} title="Work on" icon="target" c="pink">${work.length ? work.map(w => html`<button class="pp-work" key=${w.person.id} onClick=${() => onOpen(w.person)}><b>${w.person.name}: ${w.text.charAt(0).toLowerCase() + w.text.slice(1)}</b>${w.ideas.map(i => html`<small>${i}</small>`)}</button>`) : html`<p class="quiet">Nothing stands out today.</p>`}</${Card}>
-    <${Card} title="Everyone" icon="users" c="pink">${rows.map(p => html`<div class="pp-row" key=${p.id}><button class="pp-who" onClick=${() => onOpen(p)}><span class="avatar" aria-hidden="true">${initials(p.name)}</span><div><b>${p.name}</b></div><div class="pp-spark"><${Spark} values=${days30.map(d => mine.find(s => s.person === p.id && s.day === d)?.score ?? null)} height=${26}/></div><${Badge} v=${close.get(p.id).now}/></button>${editing && html`<button class="icon-btn" aria-label=${`Edit ${p.name}`} onClick=${() => onOpen(p, true)}><${Icon} n="pencil-simple"/></button>`}</div>`)}</${Card}>
-    <${Outgoing}/>`;
+  const info = p => { const c = closeness(mine, p.id, day), last = lastRated(mine, p.id, day); return { c, last }; };
+  return html`${rows.filter(p => p.special).map(p => { const { c, last } = info(p); return html`<${Card} key=${p.id} cls="wide pp-partner" c="pink" to=${'people/' + p.id}>
+      <${Face} p=${p}/><h2>${p.name}</h2><div class="pp-head"><${Badge} v=${c.now}/>${c.now != null && html`<${Trend} t=${c.trend}/>`}</div><p class="quiet">${rated(last)}</p><${Together} id=${p.id}/></${Card}>`; })}
+    <p class="quiet wide">${ABOUT}</p>
+    ${others.length > 0 && html`<${Card} title="Your people" icon="users" c="pink" cls="wide">${others.map(p => { const { c, last } = info(p); return html`<div class="pp-row" key=${p.id}><button class="pp-who" onClick=${() => onOpen(p)}><${Face} p=${p}/><div><b>${p.name}</b><small>${rated(last)}</small><${Together} id=${p.id}/>${c.now != null && html`<${Trend} t=${c.trend}/>`}</div><${Badge} v=${c.now}/></button>${editing && html`<button class="icon-btn" aria-label=${`Edit ${p.name}`} onClick=${() => onOpen(p, true)}><${Icon} n="pencil-simple"/></button>`}</div>`; })}</${Card}>`}
+    ${work.length > 0 && html`<${Card} title="Who could use some time" icon="target" c="pink">${work.map(w => html`<button class="pp-work" key=${w.person.id} onClick=${() => onOpen(w.person)}><b>${w.person.name}: ${w.text.charAt(0).toLowerCase() + w.text.slice(1)}</b>${w.ideas.map(i => html`<small>${i}</small>`)}</button>`)}</${Card}>`}
+    <${Trends} title="Your social side" c="pink" keys=${['social', 'outgoing']}/>`;
 }
 
 export default function People({ arg }) {

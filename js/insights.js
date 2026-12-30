@@ -1,6 +1,6 @@
 // Pure stats over plain doc arrays, keyed by kind. No DOM, no store, so node can test it.
 // Everything is indexed once into Maps, so per-day loops never scan a list.
-import { counted as countedRows, dailySpend, isSpend, monthSpend, spentIn } from './finance.js';
+import { counted as countedRows, dailySpend, isSpend, monthSpend, netWorthSeries, spentIn } from './finance.js';
 import { addDays, daysBetween, weekday, lastDays, toDate, checkId, habitStats, dayProgress, compare, sum, avg } from './logic.js';
 
 export const KINDS = ['habit', 'check', 'water', 'sleep', 'workout', 'weight', 'checkin', 'nutrition', 'steps', 'readlog'];
@@ -107,6 +107,7 @@ function record(map, today, min = 7) {
 export function findings(raw, today) {
   const data = counted(raw, today), out = [], add = (id, icon, text, detail, strength) => out.push({ id, icon, text, detail, strength });
   const water = sumBy(data.water, w => w.oz), sleep = sumBy(data.sleep, s => s.hours), steps = sumBy(data.steps, s => s.steps), moved = sumBy(data.workout, w => w.minutes);
+  const am = (data.checkin || []).filter(c => c.part === 'am'), night = (data.checkin || []).filter(c => c.part === 'pm');
   const rec = (id, icon, map, text, detail) => { const r = record(map, today); if (r) add(id, icon, text(r.n), detail(r), .5 + Math.min(r.n, 90) / 180); };
   rec('water-record', 'drop', water, n => `Most water in ${n} days`, r => `${fmt(r.v)} oz ${r.when}`);
   rec('sleep-record', 'moon-stars', sleep, n => `Best sleep in ${n} nights`, r => `${fmt(r.v, 1)} hours ${r.when === 'today' ? 'last night' : 'the night before'}`);
@@ -122,10 +123,20 @@ export function findings(raw, today) {
   const days = [...trackedDays(data, today)];
   const compared = (id, icon, c, min, text) => { if (c && Math.abs(c.withIt - c.without) >= min) add(id, icon, text(c), `Across ${c.n} days`, .4 + Math.min(.4, Math.abs(c.withIt - c.without) / min / 10)); };
   const energy = meanBy(data.checkin, c => c.energy), feel = meanBy(data.checkin, c => c.mood ?? c.feel); // feel: records from before the sleep question was dropped
-  compared('sleep-energy', 'lightning', compare(days, d => sleep.get(d) >= 7.5, d => sleep.has(d) ? energy.get(d) : null), .4,
-    c => `Energy averages ${fmt(c.withIt, 1)} of 5 on days when you slept 7.5 hours or more, ${fmt(c.without, 1)} on shorter nights`);
-  compared('workout-mood', 'smiley', compare(days, d => moved.has(d), d => feel.get(d)), .4,
-    c => `Mood averages ${fmt(c.withIt, 1)} of 5 on days when you exercised, ${fmt(c.without, 1)} on other days`);
+  compared('sleep-energy', 'lightning', compare(days, d => sleep.get(d) >= 7.5, d => sleep.has(d) ? energy.get(d) : null), .8,
+    c => `Energy averages ${fmt(c.withIt, 1)} of 10 on days when you slept 7.5 hours or more, ${fmt(c.without, 1)} on shorter nights`);
+  compared('workout-mood', 'smiley', compare(days, d => moved.has(d), d => feel.get(d)), .8,
+    c => `Mood averages ${fmt(c.withIt, 1)} of 10 on days when you exercised, ${fmt(c.without, 1)} on other days`);
+
+  // Ratings from the morning and night reports. Each side needs 5 answered days.
+  const paired = (id, icon, rows, key, yes, known, text) => { const m = meanBy(rows, c => c[key]); compared(id, icon, compare([...m.keys()].filter(known), yes, d => m.get(d)), .8, c => text(fmt(c.withIt, 1), fmt(c.without, 1))); };
+  const answers = (rows, key) => new Map(rows.filter(c => c[key] != null).map(c => [c.day, c[key]]));
+  const outside = answers(night, 'outside'), phone = answers(am, 'phoneBed'), withs = answers(night, 'with');
+  paired('sleep-focus', 'brain', night, 'focus', d => sleep.get(d) >= 8, d => sleep.has(d), (a, b) => `Your focus averages ${a} after 8 hours of sleep and ${b} after less`);
+  paired('workout-proud', 'trophy', night, 'proud', d => moved.has(d), () => true, (a, b) => `How proud you feel averages ${a} on days you exercised and ${b} on other days`);
+  paired('people-fun', 'users', night, 'fun', d => withs.get(d).length > 0, d => withs.has(d), (a, b) => `Fun averages ${a} on days with people and ${b} on days on your own`);
+  paired('outside-fun', 'mountains', night, 'fun', d => outside.get(d) !== 'none', d => outside.has(d), (a, b) => `Fun averages ${a} on days you got outside and ${b} on days you did not`);
+  paired('phone-sleep', 'moon', am, 'feel', d => phone.get(d) === 'none', d => phone.has(d), (a, b) => `You rate your sleep ${a} after no phone in bed and ${b} after using it`);
 
   const goal = data.settings?.calorieGoal, cal = sumBy(data.nutrition, n => n.calories), lb = meanBy(data.weight, w => w.lb);
   if (goal) compared('weight-calories', 'scales', compare(days, d => cal.get(d) >= goal, d => { const next = lb.get(addDays(d, 1)); return cal.has(d) && lb.has(d) && next != null ? next - lb.get(d) : null; }), .2,
@@ -150,7 +161,7 @@ export function findings(raw, today) {
   if (oz >= 1280) add('water-total', 'drop', `You have drunk ${fmt(oz / 128)} gallons of water`, `${fmt(oz)} oz since you started`, .38);
   if (slept >= 72) add('sleep-total', 'bed', `You have slept ${fmt(slept / 24, 1)} full days`, `${fmt(slept)} hours since you started`, .36);
   if (pages >= 50) add('read-total', 'book-open', `You have read ${fmt(pages)} pages`, 'Since you started', .34);
-  if (ticks >= 100) add('tick-total', 'check-circle', `${fmt(ticks)} habits ticked off`, 'Since you started', .33);
+  if (ticks >= 100) add('tick-total', 'check-circle', `${fmt(ticks)} habits done`, 'Since you started', .33);
   const perfect = [...pct.values()].filter(p => p === 100).length; if (perfect) add('perfect', 'star', `${perfect} perfect ${perfect === 1 ? 'day' : 'days'} so far`, `Out of ${pct.size} finished days`, .4);
   const beds = (data.sleep || []).filter(s => s.bed && s.day > addDays(today, -14)).map(s => { const t = new Date(s.bed); return (t.getHours() * 60 + t.getMinutes() + 720) % 1440; });
   if (beds.length >= 5) { const m = (Math.round(avg(beds)) + 720) % 1440, h = Math.floor(m / 60); add('bedtime', 'moon', `You usually fall asleep around ${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`, 'Average of the last 2 weeks', .35); }
@@ -162,13 +173,13 @@ export function findings(raw, today) {
   rated('sleep-rating', 'star', d => sleep.get(d) >= 7.5, 'you slept 7.5 hours or more', d => sleep.has(d));
   rated('workout-rating', 'star', d => moved.has(d), 'you exercised');
   const need = data.settings?.waterGoal; if (need) rated('water-rating', 'star', d => water.get(d) >= need, 'you hit your water goal', d => water.has(d));
-  const calm = (id, has, when, known = () => true) => compared(id, 'brain', compare([...stress.keys()].filter(known), has, d => stress.get(d)), .4,
-    c => `Stress averages ${fmt(c.withIt, 1)} of 5 on days when ${when}, ${fmt(c.without, 1)} on other days`);
+  const calm = (id, has, when, known = () => true) => compared(id, 'brain', compare([...stress.keys()].filter(known), has, d => stress.get(d)), .8,
+    c => `Stress averages ${fmt(c.withIt, 1)} of 10 on days when ${when}, ${fmt(c.without, 1)} on other days`);
   calm('workout-stress', d => moved.has(d), 'you exercised');
   calm('sleep-stress', d => sleep.get(d) >= 7.5, 'you slept 7.5 hours or more', d => sleep.has(d));
   versus('rating-week', 'star', rating, 4, (g, up) => `Days are rated ${fmt(g)} points ${up ? 'higher' : 'lower'} than last week`);
-  versus('energy-week', 'lightning', energy, .4, (g, up) => `Energy is ${fmt(g, 1)} ${up ? 'higher' : 'lower'} than last week`);
-  versus('stress-week', 'brain', stress, .4, (g, up) => `Stress is ${fmt(g, 1)} ${up ? 'higher' : 'lower'} than last week`);
+  versus('energy-week', 'lightning', energy, .8, (g, up) => `Energy is ${fmt(g, 1)} ${up ? 'higher' : 'lower'} than last week`);
+  versus('stress-week', 'brain', stress, .8, (g, up) => `Stress is ${fmt(g, 1)} ${up ? 'higher' : 'lower'} than last week`);
   versus('food-week', 'bowl-food', wholeDays(cal), 100, (g, up) => `${fmt(g)} ${up ? 'more' : 'fewer'} calories a day than last week`);
 
   const total = (m, ds) => sum(ds.map(d => m.get(d) || 0));
@@ -220,7 +231,6 @@ export function goodDays(raw, today) {
   const data = counted(raw, today), v = daySeries(data, today), done = doneFn(data), days = [...v.rating.keys()].filter(d => d <= today), out = [];
   const test = (id, label, has, known = () => true) => { const c = compare(days.filter(known), has, d => v.rating.get(d)); if (c) out.push({ id, label, ...c, diff: c.withIt - c.without }); };
   test('sleep', '7.5 hours of sleep or more', d => v.sleep.get(d) >= 7.5, d => v.sleep.has(d));
-  test('exercise', 'A logged workout', d => v.exercise.get(d) > 0);
   const goal = data.settings?.waterGoal; if (goal) test('water', 'Water goal reached', d => v.water.get(d) >= goal, d => v.water.has(d));
   for (const h of data.habit || []) if (!h.archived) test(h.id, h.name, d => done(d, h.id), d => !h.start || d >= h.start || preview(data, today));
   return out.sort((a, b) => b.diff - a.diff);
@@ -244,39 +254,79 @@ export function finishHours(raw, today) {
   return out;
 }
 
-/** Six areas of life, this week and last week, each 0 to 1. An area with no data is left out. */
+/**
+ * Areas of life over the last 7 days, each part scored 0 to 1 with the basis in plain words.
+ * A part or area without enough data is left out, never shown as 0.
+ */
 export function lifeBalance(raw, today) {
-  const data = counted(raw, today), v = daySeries(data, today), now = lastDays(today, 7), was = lastDays(addDays(today, -7), 7), set = data.settings || {};
-  const pages = sumBy(data.readlog, r => Math.max(0, (r.to || 0) - (r.from || 0))), good = sumBy((data.moment || []).filter(m => m.good), () => 1);
-  const movies = sumBy((data.movie || []).filter(m => m.seen && m.seenDay).map(m => ({ day: m.seenDay })), () => 1);
-  const close = meanBy(data.relation, r => r.score), out = meanBy(data.checkin, c => c.outgoing), txn = data.txn || [], buys = txn.filter(isSpend);
-  const sumOf = (m, ds) => sum(ds.map(d => m.get(d) || 0)), meanOf = (m, ds) => some(ds.map(d => m.get(d) ?? null));
-  const part = (label, how, f, show) => { const a = f(now), b = f(was); return a == null && b == null ? null : { label, how, a, b, text: a == null ? 'Nothing this week' : show(a) }; };
-  const scaled = (x, k) => x == null ? null : clamp(k(x));
-  const usual = ds => { // weekly spending in the four weeks before this stretch
-    const before = lastDays(addDays(ds[0], -1), 28), first = buys.reduce((a, t) => t.day < a ? t.day : a, '9999');
-    return first > before[14] ? null : spentIn(txn.filter(t => t.day >= before[0] && t.day <= before[27])) / 4;
+  const data = counted(raw, today), v = daySeries(data, today), set = data.settings || {};
+  const start = set.startDay <= today ? set.startDay : [...trackedDays(data, today)].sort()[0];
+  const week = lastDays(today, 7).filter(d => !start || d >= start), span = week.length === 1 ? 'today' : `in ${week.length} days`;
+  const meanOf = (m, ds = week) => some(ds.map(d => m.get(d) ?? null)), sumOf = m => sum(week.map(d => m.get(d) || 0));
+  const part = (label, score, text) => ({ label, score: clamp(score), text });
+  const average = (label, m, full, text) => { const a = meanOf(m); return a == null ? null : part(label, a / full, text(a)); };
+  const rating = (label, key, said) => average(label, meanBy(data.checkin, c => c[key]), 10, a => `${said} averaged ${fmt(a, 1)} of 10`);
+  // A running count only scores once that kind of thing has ever been written down.
+  const count = (label, m, perWeek, what) => { if (!m.size) return null; const n = sumOf(m); return part(label, n / (perWeek * week.length / 7), `${fmt(n)} ${what} ${span}, full marks at ${perWeek} a week`); };
+  // Today's water and steps are not finished, so they only count when there is nothing else.
+  const goalPart = (label, m, goal, unit) => { const a = goal ? meanOf(m, week.filter(d => d !== today)) ?? meanOf(m) : null; return a == null ? null : part(label, a / goal, `average ${fmt(a)} ${unit} a day of your ${fmt(goal)} ${unit} goal`); };
+  const stress = meanOf(v.stress);
+  const withPeople = new Map([...(data.contact || []).filter(c => c.how !== 'text'), ...(data.checkin || []).filter(c => c.with?.length)].map(c => [c.day, 1]));
+  const together = count('Time with people', withPeople, 4, 'days with someone');
+
+  const buys = (data.txn || []).filter(t => t.day <= today), money = n => '$' + fmt(n);
+  const spending = () => {
+    const first = buys.filter(isSpend).map(t => t.day).sort()[0], from = addDays(today, -34), to = addDays(today, -7);
+    if (!first || first > addDays(today, -20)) return null;
+    const usual = spentIn(buys.filter(t => t.day >= from && t.day <= to)) / (daysBetween(first > from ? first : from, to) + 1) * 7, now = spentIn(buys.filter(t => t.day > to));
+    // At or under the usual week is full marks, twice the usual is half.
+    return usual ? part('Spending', Math.max(.1, 1.5 - now / usual / 2), `${money(now)} in 7 days, your usual week is ${money(usual)}`) : null;
   };
+  const saving = () => {
+    const rows = buys.filter(t => t.day >= addDays(today, -29)), paid = -sum(rows.filter(t => t.category === 'Pay' && t.amount < 0).map(t => t.amount)), spent = spentIn(rows);
+    return paid > 0 ? part('Saving', spent ? Math.max(.1, paid / spent) : 1, `paid ${money(paid)}, spent ${money(spent)} in the last 30 days`) : null;
+  };
+  const worth = () => {
+    const days = lastDays(today, 30).filter(d => !start || d >= start), known = netWorthSeries(data.balance || [], (data.account || []).filter(a => !a.hidden), days).filter(x => x.value != null);
+    if (known.length < 8) return null;
+    const was = known[0].value, change = known.at(-1).value - was;
+    return part('Net worth', change >= 0 ? 1 : Math.max(.2, 1 + change / Math.max(1, Math.abs(was)) * 5), `${change >= 0 ? 'up' : 'down'} ${money(Math.abs(change))} over ${known.length} days`);
+  };
+
+  const pages = sumBy(data.readlog, r => Math.max(0, (r.to || 0) - (r.from || 0))), good = sumBy((data.moment || []).filter(m => m.good), () => 1);
+  const movies = sumBy((data.movie || []).filter(m => m.seen && m.seenDay && (!start || m.seenDay >= start)).map(m => ({ day: m.seenDay })), () => 1);
+  const grades = some((data.course || []).map(c => c.percent ?? null));
   const areas = [
     ['Body', [
-      part('Sleep', 'Average night against 8 hours', ds => scaled(meanOf(v.sleep, ds), x => x / 8), x => `${fmt(x * 8, 1)} h`),
-      part('Water', 'Average day against your goal', ds => set.waterGoal ? scaled(meanOf(v.water, ds), x => x / set.waterGoal) : null, x => `${fmt(x * 100)}% of goal`),
-      part('Exercise', 'Minutes against 210 a week', ds => (data.workout || []).length ? clamp(sumOf(v.exercise, ds) / 210) : null, x => `${fmt(x * 100)}%`)]],
+      average('Sleep', v.sleep, 8, a => `average ${fmt(a, 1)} h of your 8 h goal`),
+      goalPart('Water', v.water, set.waterGoal, 'oz'),
+      goalPart('Steps', v.steps, set.stepGoal, 'steps'),
+      (data.workout || []).length ? part('Exercise', sumOf(v.exercise) / (30 * week.length), `${fmt(sumOf(v.exercise))} minutes ${span}, full marks at 30 a day`) : null,
+      rating('Eating', 'eating', 'how well you ate'),
+      rating('Body feel', 'body', 'how your body felt')]],
     ['Mind', [
-      part('Day rating', 'Average night rating out of 100', ds => scaled(meanOf(v.rating, ds), x => x / 100), x => `${fmt(x * 100)}`),
-      part('Energy', 'Average energy from 1 to 5', ds => scaled(meanOf(v.energy, ds), x => (x - 1) / 4), x => `${fmt(x * 4 + 1, 1)} of 5`),
-      part('Calm', 'Low stress scores high', ds => scaled(meanOf(v.stress, ds), x => (5 - x) / 4), x => `${fmt(x * 100)}%`)]],
-    ['Money', [part('Spending', 'Half marks means the same as your usual week. Less scores higher.', ds => { const u = usual(ds); return u ? clamp(1 - spentIn(txn.filter(t => ds.includes(t.day))) / (2 * u)) : null; }, x => `${fmt(x * 100)}`)]],
+      average('Day rating', v.rating, 100, a => `your days averaged ${fmt(a)} of 100`),
+      rating('Energy', 'energy', 'energy'),
+      stress == null ? null : part('Calm', (11 - stress) / 10, `stress averaged ${fmt(stress, 1)} of 10, lower is better`)]],
+    ['Money', [spending(), saving(), worth()]],
     ['People', [
-      part('Closeness', 'Your own 1 to 5 scores', ds => scaled(meanOf(close, ds), x => (x - 1) / 4), x => `${fmt(x * 4 + 1, 1)} of 5`),
-      part('Outgoing', 'Your own 1 to 5 scores', ds => scaled(meanOf(out, ds), x => (x - 1) / 4), x => `${fmt(x * 4 + 1, 1)} of 5`)]],
-    ['School', [part('Grades', 'Average of your course percentages', () => scaled(some((data.course || []).map(c => c.percent ?? null)), x => x / 100), x => `${fmt(x * 100)}%`)]],
+      average('Relationship score', meanBy(data.relation, r => r.score), 10, a => `your scores averaged ${fmt(a, 1)} of 10`),
+      together,
+      rating('Social', 'social', 'time with others'),
+      rating('Outgoing', 'outgoing', 'how outgoing you felt')]],
+    ['School', [
+      grades == null ? null : part('Grades', grades / 100, `your courses average ${fmt(grades)}%`),
+      rating('Focus', 'focus', 'focus'),
+      average('Study', meanBy(data.checkin, c => c.studyHours), 2, a => `${fmt(a, 1)} h a day, full marks at 2 h`)]],
     ['Fun', [
-      part('Good moments', 'Good things written down, against 7 a week', ds => good.size ? clamp(sumOf(good, ds) / 7) : null, x => `${fmt(x * 100)}%`),
-      part('Reading', 'Pages against 70 a week', ds => pages.size ? clamp(sumOf(pages, ds) / 70) : null, x => `${fmt(x * 70)} pages`),
-      part('Movies', 'One a week is full marks', ds => movies.size ? clamp(sumOf(movies, ds)) : null, x => x ? 'Watched one' : 'None yet')]],
+      rating('Fun', 'fun', 'fun'),
+      count('Fun activities', sumBy(data.funlog, () => 1), 3, 'things done'),
+      count('Reading', pages, 70, 'pages'),
+      count('Movies', movies, 1, 'movies'),
+      count('Good moments', good, 7, 'written down'),
+      together]],
   ];
-  return areas.map(([label, list]) => { const parts = list.filter(Boolean); return { label, parts, value: some(parts.map(p => p.a)), was: some(parts.map(p => p.b)) }; }).filter(a => a.value != null);
+  return areas.map(([label, list]) => { const parts = list.filter(Boolean); return { label, parts, value: some(parts.map(p => p.score)) }; }).filter(a => Math.round(a.value * 100) > 0);
 }
 
 /** Riegel's formula on the best run of a mile or more in the last 90 days. Minutes, or null. */

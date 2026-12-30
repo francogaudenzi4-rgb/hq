@@ -1,5 +1,5 @@
 /* people, journal, habits, settings, more */
-.avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--powder-deep);font-weight:700;font-size:15px;flex:none}
+.avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--powder) 24%,transparent);font-weight:700;font-size:15px;flex:none}
 .person{display:grid;gap:12px}
 .due{color:var(--powder);font-weight:650}
 .check{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:600}
@@ -19,13 +19,16 @@ button.grow{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-ali
 
 /* people analytics */
 .pp-gap{margin-top:8px}.pp-mid{text-align:center;margin-top:6px}
-.pp-score{min-width:36px;padding:4px 6px;border-radius:9px;text-align:center;background:var(--surface-2);font:760 14px var(--num);flex:none}
+.pp-score small{font-size:10px;font-weight:600;color:inherit}.pp-score{min-width:36px;padding:4px 6px;border-radius:9px;text-align:center;background:var(--surface-2);font:760 14px var(--num);flex:none}
 .pp-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .pp-row{display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 0}
 .pp-work{display:block;width:100%;min-height:52px;padding:6px 0;text-align:left}.pp-work b{display:block;font-size:13.5px;font-weight:600}.pp-work small{display:block}.pp-work+.pp-work,.pp-row+.pp-row{box-shadow:0 -.5px 0 #ffffff1f}
 .pp-cookie{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none}
-.pp-who{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:48px;text-align:left}.pp-who>div:nth-child(2){flex:1;min-width:0}.pp-who b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pp-who small{display:block}.pp-who .avatar{width:34px;height:34px;font-size:12px}
-.pp-spark{width:52px;flex:none}
+.pp-who{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:48px;text-align:left}.pp-who>div:nth-child(2){flex:1;min-width:0}.pp-who b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pp-who small{display:block}.pp-time{display:block;color:var(--ink-2)}
+.pp-face{display:block;width:56px;height:56px;border-radius:6px;flex:none}.pp-face p{display:none}
+.pp-who .pp-initials{width:56px;height:56px}
+.pp-partner{display:grid;justify-items:center;gap:6px;text-align:center}.pp-partner h2{font-size:24px}.pp-partner .pp-head{margin:0;flex-wrap:wrap;justify-content:center}.pp-partner .pp-score{font-size:22px}
+.pp-partner .pp-face{width:100%;height:280px}.pp-partner .pp-initials{width:112px;height:112px;font-size:36px}
 .pp-hero{text-align:center}.pp-days{font:800 64px/1 var(--num);letter-spacing:-.02em}
 .pp-add{display:flex;gap:8px;margin-top:8px}.pp-add input{flex:1;min-width:0}.pp-done{opacity:.55;text-decoration:line-through}
 /* Settings in More stays plain, apart from the colored sections. */

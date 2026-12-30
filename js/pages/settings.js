@@ -118,14 +118,21 @@ function Address({ manage }) {
 }
 function Steps({ id }) {
   const g = GUIDES[id], done = settings().guide || {};
-  useEffect(() => { if (g?.steps.some(s => s.address)) loadAddress().catch(e => toast(e.message)); }, [id]);
+  const parts = g?.parts || (g && [{ steps: g.steps }]);
+  useEffect(() => { if (parts?.some(p => p.steps?.some(s => s.address))) loadAddress().catch(e => toast(e.message)); }, [id]);
   if (!g) return html`<div class="wide"><${Empty} icon="list-checks" text="The steps for this are not ready yet."/></div>`;
   const tick = (k, el) => { buzz(); if (!done[k]) burst(el); saveSettings({ guide: { ...done, [k]: !done[k] } }); };
-  const n = g.steps.filter((_, i) => done[`${id}:${i}`]).length;
-  return html`<${Card} cls="wide" title=${`Steps, ${n} of ${g.steps.length} done`} icon="list-checks"><${Meter} value=${n} max=${g.steps.length} label="Steps done"/>
-    <ol class="guide">${g.steps.map((s, i) => { const k = `${id}:${i}`; return html`<li key=${k} class=${done[k] ? 'done' : ''}>
+  const list = (steps, key) => html`<ol class="guide">${steps.map((s, i) => { const k = `${key}:${i}`; return html`<li key=${k} class=${done[k] ? 'done' : ''}>
       <button class="num" aria-pressed=${!!done[k]} aria-label=${`Step ${i + 1} done`} onClick=${e => tick(k, e.currentTarget)}>${done[k] ? html`<${Icon} n="check"/>` : i + 1}</button>
-      <div><h3>${s.t}</h3>${s.d.map(l => html`<p>${l}</p>`)}${s.address && (id === 'google' && address ? html`<p>The script you copied above already has it.</p>` : html`<${Address}/>`)}${s.copy && html`<div class="chips">${s.copy.map(c => html`<button class="chip mono" aria-label=${c.length > 90 ? null : `Copy ${c}`} onClick=${() => copy(c)}>${c.length > 90 ? 'Copy this text' : c}</button>`)}</div>`}</div></li>`; })}</ol></${Card}>`;
+      <div><h3>${s.t}</h3>${s.d.map(l => html`<p>${l}</p>`)}${s.address && (id === 'google' && address ? html`<p>The script you copied above already has it.</p>` : html`<${Address}/>`)}${s.copy && html`<div class="chips">${s.copy.map(c => html`<button class="chip mono" aria-label=${c.length > 90 ? null : `Copy ${c}`} onClick=${() => copy(c)}>${c.length > 90 ? 'Copy this text' : c}</button>`)}</div>`}</div></li>`; })}</ol>`;
+  const table = rows => html`<table class="lines"><thead><tr><th>Line</th><th>Box</th><th>Pick</th></tr></thead><tbody>${rows.map(([line, box, pick = 'Value']) => html`<tr key=${line}><td>${line}:</td><td>${box}</td><td>${pick}</td></tr>`)}</tbody></table><p class="quiet">A "?" means the name is not checked: pick the closest one.</p>`;
+  const count = (steps, key) => `${steps.filter((_, i) => done[`${key}:${i}`]).length} of ${steps.length} done`;
+  if (g.parts) return parts.map(p => { const key = `${id}:${p.title}`; return html`<details class="card wide fold" key=${key} open=${p.open}><summary>${p.title}${p.steps && html`<small>${count(p.steps, key)}</small>`}</summary>${p.steps ? list(p.steps, key) : table(p.table)}</details>`; });
+  const body = html`<${Meter} value=${g.steps.filter((_, i) => done[`${id}:${i}`]).length} max=${g.steps.length} label="Steps done"/>${list(g.steps, id)}`;
+  // A long guide for something already connected stays closed until asked for.
+  return g.steps.length > 5 && connections().find(c => c.id === id)?.ok
+    ? html`<details class="card wide fold"><summary>Setup steps<small>${count(g.steps, id)}</small></summary>${body}</details>`
+    : html`<${Card} cls="wide" title=${`Steps, ${count(g.steps, id)}`} icon="list-checks">${body}</${Card}>`;
 }
 const Stuck = ({ text }) => text && html`<p class="quiet wide stuck"><b>Stuck?</b> ${text}</p>`;
 const Live = ({ at, waiting = 'Waiting for the first data...' }) => html`<div class=${'live wide' + (at ? ' ok' : '')} role="status"><i></i><span>${at ? (at === true ? 'Data has arrived' : `Data received at ${clock(at)}`) : waiting}</span></div>`;
@@ -196,11 +203,18 @@ function PhoneSetup({ id }) {
   const g = GUIDES[id];
   return html`${!onPhone() && html`<p class="quiet wide">This one is built on the iPhone. Open HQ there and follow along.</p>`}
     <${Live} at=${at || here}/>
+    ${id === 'health' && html`<${LastSent}/>`}
     <${Steps} id=${id}/>
-    <${Card} cls="wide" title="Test it" icon="arrows-clockwise"><div class="form">${onPhone() && g?.shortcut && html`<a class="btn" href=${`shortcuts://run-shortcut?name=${encodeURIComponent(g.shortcut)}`} onClick=${buzz}>Run ${g.shortcut} now</a>`}
+    <${Card} cls="wide" title="Test it" icon="arrows-clockwise"><div class="form">${onPhone() && [g?.shortcut, g?.shortcut2].filter(Boolean).map(n => html`<a class="btn" key=${n} href=${`shortcuts://run-shortcut?name=${encodeURIComponent(n)}`} onClick=${buzz}>Run ${n} now</a>`)}
       <button class="btn soft" disabled=${demo || busy} onClick=${ask}>${busy ? 'Checking' : 'Check for data'}</button>
       ${res && html`<p role="status">${res === 'checking' ? 'Checking' : res === 'none' ? 'Nothing yet. Run the shortcut, then check again.' : `Received. Last data at ${clock(res)}.`}</p>`}<${Err} text=${err}/></div></${Card}>
     <${Stuck} text=${g?.stuck}/>`;
+}
+/** What each health shortcut last sent and what HQ answered. The server keeps one row per shortcut. */
+function LastSent() {
+  const sent = ['shortcut_1', 'shortcut_2'].map((k, i) => [i + 1, feed(k)]).filter(([, f]) => f?.data);
+  return html`<${Card} cls="wide" title="Last message from your shortcuts" icon="list-checks">${!sent.length && html`<p class="quiet">Nothing kept yet. Run a shortcut, then tap Check for data.</p>`}${sent.map(([n, f]) => html`<div class="sent" key=${n}><b>Shortcut ${n}, ${clock(f.fetched_at)}</b><p>${f.data.reply}</p>
+    <details><summary>Show what it sent</summary><pre>${f.data.text}</pre></details></div>`)}</${Card}>`;
 }
 
 // ---- banks, brokerages, prediction markets ----
@@ -281,7 +295,7 @@ function Goals() {
 }
 
 // ---- what nothing can send ----
-const BY_HAND = [['school/grades', 'graduation-cap', 'Grades and GPA', 'Canvas sends due dates only'], ['today', 'drop', 'Water and habits', 'One tap each day'], ['health', 'person-simple-run', 'Workouts', 'The shortcut does not send these yet'], ['settings/health', 'bowl-food', 'Food', 'Automatic once your Health shortcut sends it: see Extra: food'], ['money', 'wallet', 'Cash and accounts that cannot link', 'Balances you type'], ['fun', 'guitar', 'Books and pages read', 'Films can come from Letterboxd'], ['report', 'note-pencil', 'Morning and night', 'How you feel and how the day went']];
+const BY_HAND = [['school/grades', 'graduation-cap', 'Grades and GPA', 'Canvas sends due dates only'], ['today', 'drop', 'Water and habits', 'One tap each day'], ['money', 'wallet', 'Cash and accounts that cannot link', 'Balances you type'], ['fun', 'guitar', 'Books and pages read', 'Films can come from Letterboxd'], ['report', 'note-pencil', 'Morning and night', 'How you feel and how the day went']];
 const ByHand = () => html`<${Card} cls="wide" title="Nothing sends these, so enter them here" icon="note-pencil">${BY_HAND.map(([to, icon, title, why]) => html`<a class="row set" key=${title} href=${'#/' + to} onClick=${buzz}><span class="dot"><${Icon} n=${icon} fill/></span><div><b>${title}</b><small>${why}</small></div><${Icon} n="caret-right" size=${13}/></a>`)}</${Card}>`;
 
 // ---- your data ----

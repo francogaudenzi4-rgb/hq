@@ -1,14 +1,15 @@
-import { html, useState, Icon, Card, Empty, Page, Sheet, Field, Bars, Gauge, LineChart, useEditing, go, toast, buzz, burst, num } from '../ui.js';
+import { html, useState, Icon, Card, Page, Sheet, Field, Bars, Gauge, LineChart, useEditing, go, toast, buzz, burst, num, dayDate } from '../ui.js';
 import { useStore, list, has, feed, add, put, patch, remove, settings, saveSettings } from '../store.js';
 import { dayKey, addDays, toDate, fmtTime } from '../logic.js';
 import { POINTS, gpa, byTerm, schoolItems, neededGpa, semester, https, shownGpa } from '../school-logic.js';
 import { updated } from './calendar.js';
+import { Trends } from '../trends.js';
 
 const GRADES = [...Object.keys(POINTS), 'P', 'S', 'W', 'I'];
 const HUES = ['var(--blue)', 'var(--pink)', 'var(--lime)', 'var(--orange)', 'var(--violet)', 'var(--cyan)', 'var(--green)', 'var(--red)'];
 const two = g => g == null ? '--' : g.toFixed(2);
 const short = day => toDate(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const when = x => `${toDate(x.day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${x.t ? ', ' + fmtTime(x.t) : ''}`;
+const when = x => `${dayDate(x.day)}${x.t ? ', ' + fmtTime(x.t) : ''}`;
 const stamp = () => saveSettings({ gradesDay: dayKey() });
 const updatedText = () => { const d = settings().gradesDay; return d ? `Grades last updated ${short(d)}` : 'Grades not updated yet'; };
 const away = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
@@ -25,31 +26,31 @@ const Tick = ({ x, done }) => html`<button class=${'sch-tick' + (done ? ' on' : 
 function Item({ x, color }) {
   const url = https(x.url), done = isDone(x);
   return html`<div class=${'row' + (done ? ' sch-done' : '')} style=${`--e:${color}`}><${Tick} x=${x} done=${done}/><div><b>${x.name}</b><small><i class="sch-pip"></i>${[x.course, when(x)].filter(Boolean).join(', ')}</small></div>
-    <span class="end">${x.left === 0 ? 'Today' : `${x.left}d`}</span>${url && html`<a class="icon-btn" href=${url} target="_blank" rel="noopener" aria-label=${`Open ${x.name}`} onClick=${buzz}><${Icon} n="arrow-square-out" size=${18}/></a>`}</div>`;
+    <span class="end">${x.left === 0 ? 'Today' : `${x.left} ${x.left === 1 ? 'day' : 'days'}`}</span>${url && html`<a class="icon-btn" href=${url} target="_blank" rel="noopener" aria-label=${`Open ${x.name}`} onClick=${buzz}><${Icon} n="arrow-square-out" size=${18}/></a>`}</div>`;
 }
 function Workload({ all, today, color }) {
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
-  const bars = days.map(d => { const l = all.filter(x => x.day === d && !isDone(x)); return { label: String(+d.slice(8)), full: short(d), value: l.length, parts: l.length ? l.map(x => ({ value: 1, color: color(x.course) })) : null }; });
+  const bars = days.map(d => { const l = all.filter(x => x.day === d && !isDone(x)); return { label: String(+d.slice(8)), full: dayDate(d), value: l.length, parts: l.length ? l.map(x => ({ value: 1, color: color(x.course) })) : null }; });
   const sum = l => l.reduce((n, x) => n + x.value, 0);
-  return html`<${Card} title="Next 14 days" icon="chart-bar" cls="wide"><${Bars} label="Open items due per day" bars=${bars} format=${items} height=${88} rest=${`${sum(bars.slice(0, 7))} due in 7 days, ${sum(bars.slice(7))} the week after`}/></${Card}>`;
+  return html`<${Card} title="Work due, next 14 days" icon="chart-bar" cls="wide"><${Bars} label="Open items due per day" bars=${bars} format=${items} height=${88} rest=${`${sum(bars.slice(0, 7))} due in 7 days, ${sum(bars.slice(7))} the week after`}/></${Card}>`;
 }
 // Exams are shown here only, with nothing to answer: they drop off once their day has passed.
 function Exams({ open }) {
   const ex = open.filter(x => x.exam);
-  return html`<${Card} title="Exams" icon="exam" c="gold" cls="wide">${ex.length ? ex.map(x => { const url = https(x.url); return html`<div key=${x.id} class="sch-examrow"><b>${x.left}<small>${x.left === 1 ? 'day' : 'days'}</small></b><span>${x.name}<small>${[x.course, when(x)].filter(Boolean).join(', ')}</small></span>${url && html`<a class="icon-btn" href=${url} target="_blank" rel="noopener" aria-label=${`Open ${x.name}`} onClick=${buzz}><${Icon} n="arrow-square-out" size=${18}/></a>`}</div>`; }) : html`<p class="quiet">No exams on your calendar or Canvas yet.</p>`}</${Card}>`;
+  return html`<${Card} title="Exams coming up" icon="exam" c="gold" cls="wide">${ex.length ? ex.map(x => { const url = https(x.url); return html`<div key=${x.id} class="sch-examrow"><b>${x.left === 0 ? 'Today' : x.left === 1 ? 'Tomorrow' : html`${x.left}<small>days</small>`}</b><span>${x.name}<small>${[x.course, when(x)].filter(Boolean).join(', ')}</small></span>${url && html`<a class="icon-btn" href=${url} target="_blank" rel="noopener" aria-label=${`Open ${x.name}`} onClick=${buzz}><${Icon} n="arrow-square-out" size=${18}/></a>`}</div>`; }) : html`<p class="quiet">No exams on your calendar or Canvas yet.</p>`}</${Card}>`;
 }
 function Semester({ events, today }) {
   const s = semester(events, today); if (!s) return null;
-  return html`<${Card} title="Semester" icon="flag" cls="wide"><div class="sch-sem"><div class="big">${s.pct}<small>% done</small></div><p class="quiet">${s.startsIn ? `Starts ${away(s.startsIn)}` : s.left ? `${s.left} days left, about ${Math.ceil(s.left / 7)} weeks` : 'Finished'}</p></div>
+  return html`<${Card} title="Semester progress" icon="flag" cls="wide"><div class="sch-sem"><div class="big">${s.pct}<small>% done</small></div><p class="quiet">${s.startsIn ? `Starts ${away(s.startsIn)}` : s.left ? `${s.left} days left, about ${Math.ceil(s.left / 7)} weeks` : 'Finished'}</p></div>
     <div class="meter" role="progressbar" aria-label="Semester progress" aria-valuenow=${s.pct}><i style=${`width:${s.pct}%;background:var(--c)`}></i></div><div class="sch-ends"><small>${short(s.start)}</small><small>${short(s.end)}</small></div></${Card}>`;
 }
 function Due({ all, color, canvas, cal }) {
   const open = all.filter(x => !isDone(x) && !x.exam), finished = all.filter(isDone), ids = new Set(all.map(x => 'schooldone:' + x.id));
   // Ticked things whose date has passed leave the feeds, so they are listed from their own record.
   const older = list('schooldone').filter(d => !ids.has(d.id)).sort((a, b) => a.day < b.day ? 1 : -1);
-  const groups = [['This week', open.filter(x => x.left < 7)], ['Later', open.filter(x => x.left >= 7)]].filter(g => g[1].length);
+  const groups = [['Due in the next 7 days', open.filter(x => x.left < 7)], ['Due after that', open.filter(x => x.left >= 7)]].filter(g => g[1].length);
   return html`${groups.map(([t, l]) => html`<${Card} key=${t} title=${`${t}, ${l.length}`} icon="list-checks">${l.map(x => html`<${Item} key=${x.id} x=${x} color=${color(x.course)}/>`)}</${Card}>`)}
-    ${(finished.length > 0 || older.length > 0) && html`<${Card} title=${`Done, ${finished.length + older.length}`} icon="check-circle" c="gold">${finished.map(x => html`<${Item} key=${x.id} x=${x} color=${color(x.course)}/>`)}${older.slice(0, 8).map(d => { const x = { id: d.id.slice(11), name: d.title }; return html`<div key=${d.id} class="row sch-done"><${Tick} x=${x} done=${true}/><div><b>${d.title}</b><small>Ticked ${short(d.day)}</small></div></div>`; })}</${Card}>`}
+    ${(finished.length > 0 || older.length > 0) && html`<${Card} title=${`Checked off, ${finished.length + older.length}`} icon="check-circle" c="gold">${finished.map(x => html`<${Item} key=${x.id} x=${x} color=${color(x.course)}/>`)}${older.slice(0, 8).map(d => { const x = { id: d.id.slice(11), name: d.title }; return html`<div key=${d.id} class="row sch-done"><${Tick} x=${x} done=${true}/><div><b>${d.title}</b><small>Checked off ${dayDate(d.day)}</small></div></div>`; })}</${Card}>`}
     ${!canvas?.data && html`<${Card} title="Canvas" icon="graduation-cap"><p class="quiet">${canvas?.error ? 'Canvas could not be read. Check the link in Settings.' : 'Not connected yet. Add your Canvas calendar link to see due dates.'}</p><button class="btn soft sch-gap" onClick=${() => { buzz(); go('settings'); }}>Open Settings</button></${Card}>`}
     ${(canvas?.data || cal?.data) && html`<p class="quiet wide">${[canvas && updated(canvas) && `Canvas: ${updated(canvas)}`, cal && updated(cal) && `Calendar: ${updated(cal)}`].filter(Boolean).join('. ')}</p>`}`;
 }
@@ -73,10 +74,10 @@ function Slide({ label, value, min, max, step, show, onInput }) {
 }
 function Target({ courses }) {
   const [target, setTarget] = useState(3.5), [next, setNext] = useState(18), r = neededGpa(courses, target, next);
-  return html`<${Card} title="Target GPA" icon="target" c="gold"><div class="big">${r.met ? 'Secured' : r.possible ? two(r.need) : 'Out of reach'}${!r.met && r.possible && html`<small> average needed</small>`}</div>
+  return html`<${Card} title="Grades needed for your target GPA" icon="target" c="gold"><div class="big">${r.met ? 'Secured' : r.possible ? two(r.need) : 'Out of reach'}${!r.met && r.possible && html`<small> average needed</small>`}</div>
     <p class="quiet">${r.met ? `You stay at ${two(target)} or above whatever you get in the next ${next} credits.` : r.possible ? `You need a ${two(r.need)} average in the next ${next} credits.` : `Straight A grades in ${next} credits reach ${two(r.best)}. Try more credits.`}</p>
     <${Slide} label="Target" value=${target} min=${2} max=${4} step=${.05} show=${two(target)} onInput=${setTarget}/>
-    <${Slide} label="Credits to go" value=${next} min=${3} max=${60} step=${1} show=${next} onInput=${setNext}/></${Card}>`;
+    <${Slide} label="Credits still to take" value=${next} min=${3} max=${60} step=${1} show=${next} onInput=${setNext}/></${Card}>`;
 }
 // Saved as soon as a box is changed: nothing to press.
 function EnterGpa({ courses }) {
@@ -101,8 +102,8 @@ function Grades() {
             : html`${info}${!tried && html`<input class="sch-pct" type="number" inputmode="decimal" min="0" max="150" step="any" placeholder="%" aria-label=${`Percent in ${c.name}`} value=${c.percent ?? ''} onChange=${e => set(c, { percent: e.target.value === '' ? null : +e.target.value }, e.target)}/>`}
               <select class="sch-grade" aria-label=${`${tried ? 'What if grade' : 'Grade'} for ${c.name}`} value=${c.grade ?? ''} onChange=${e => { if (tried) { buzz(); setTried({ ...tried, [c.id]: e.target.value }); } else set(c, { grade: e.target.value }); }}><option value="">No grade</option>${GRADES.map(g => html`<option value=${g}>${g}</option>`)}</select>`}</div>`; })}</div>`)}
       <button class="btn soft sch-gap" onClick=${add}><${Icon} n="plus" size=${18}/>Add course</button></${Card}>
-    ${grades.length > 0 && html`<${Card} title="Credits by grade" icon="chart-bar" half><${Bars} label="Credits by grade" bars=${grades} format=${v => `${num(v, 1)} credits`} height=${88}/></${Card}>`}
-    ${old.length > 0 && html`<${Card} title="GPA by term" icon="trend-up" half><${LineChart} label="GPA by term, dashed is overall" points=${old.map(t => ({ x: t.term, y: t.gpa }))} compare=${old.map((_, i) => gpa(old.slice(0, i + 1).flatMap(t => t.list)).gpa)} format=${two} height=${96}/></${Card}>`}
+    ${grades.length > 0 && html`<${Card} title="Credits at each letter grade" icon="chart-bar" half><${Bars} label="Credits by grade" bars=${grades} format=${v => `${num(v, 1)} credits`} height=${88}/></${Card}>`}
+    ${old.length > 0 && html`<${Card} title="GPA each semester, dashed is overall" icon="trend-up" half><${LineChart} label="GPA by term, dashed is overall" points=${old.map(t => ({ x: t.term, y: t.gpa }))} compare=${old.map((_, i) => gpa(old.slice(0, i + 1).flatMap(t => t.list)).gpa)} format=${two} height=${96}/></${Card}>`}
     ${saved.length > 0 && html`<${Target} courses=${shown}/>`}
   </${Page}>${edit && html`<${CourseSheet} c=${edit} term=${byTerm(saved)[0]?.term || ''} onClose=${() => setEdit(null)}/>`}`;
 }
@@ -121,6 +122,7 @@ function Overview() {
     ${(canvas?.data || cal?.data || all.length > 0) && html`<${Exams} open=${open}/><${Workload} all=${all} today=${today} color=${color}/>`}
     <${Semester} events=${cal?.data?.events} today=${today}/>
     <${Due} all=${all} color=${color} canvas=${canvas} cal=${cal}/>
-    <${Gpa}/></${Page}>`;
+    <${Gpa}/>
+    <${Trends} title="Focus and studying" c="blue" keys=${['focus', 'studyHours', 'nerves']}/></${Page}>`;
 }
 export default function School({ arg }) { return arg === 'grades' ? html`<${Grades}/>` : html`<${Overview}/>`; }

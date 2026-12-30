@@ -14,6 +14,7 @@
 .nfl-splitbar{display:flex;gap:2px;height:10px;margin:3px 0;border-radius:5px;overflow:hidden}.nfl-splitbar i:first-child{background:var(--powder)}.nfl-splitbar i:last-child{background:var(--surface-3)}
 .nfl-out{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-12px 0;font-weight:600;text-decoration:none}
 .nfl-head{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.nfl-ends{display:flex;justify-content:space-between;color:var(--ink-3)}
 .nfl-rank{position:relative;height:5px;margin:8px 5px 6px;border-radius:3px;background:linear-gradient(90deg,var(--bad),var(--surface-3),var(--good))}.nfl-rank i{position:absolute;top:-3px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:#fff}
 .nfl-stat{display:grid;grid-template-columns:1fr auto;gap:3px 8px;margin-top:7px;font-size:12.5px}.nfl-stat b{font:700 15px var(--num)}.nfl-stat>div{grid-column:1/-1}
 .nfl-wl{display:flex;gap:1px;height:6px;border-radius:3px;overflow:hidden;background:var(--surface-3)}
