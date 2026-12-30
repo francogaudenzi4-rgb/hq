@@ -1,0 +1,16 @@
+/* money, goals and fun */
+.gap{margin-top:10px}.tick{color:var(--gold)}
+.fin-worth{margin:8px 0 4px;font-size:52px}
+.swatch{width:14px;height:14px;border-radius:5px;flex:none}.fin-debt{border-top:1px solid var(--line);margin-top:8px}
+.fin-group+.fin-group{margin-top:14px}.fin-group h3{display:flex;justify-content:space-between;gap:10px;color:var(--ink-2)}
+.fin-h{margin:18px 0 8px}.fin-cat+.fin-cat{margin-top:12px}.fin-cat p{display:flex;justify-content:space-between;gap:10px;margin-bottom:5px}
+.fin-job{gap:6px}.fin-job>.row{flex:1;min-width:0;min-height:66px;color:var(--ink);text-decoration:none}
+.chip.icon-pick{width:44px;padding:0;justify-content:center}
+.fun-pick{display:grid;gap:14px;text-align:center}.fun-pick>div{display:grid;justify-items:center;gap:6px}.fun-pick b{font-size:26px;line-height:1.15;overflow-wrap:anywhere}.fun-pick .ic{color:var(--powder)}.fun-pick .btn .ic{color:inherit}
+.fun-tiles .tile{padding:8px;text-align:center;overflow-wrap:anywhere;min-width:0}.fun-tiles .tile.fun-new{background:none;box-shadow:inset 0 0 0 1px var(--line)}
+.fun-book{display:flex;gap:16px;align-items:center}.fun-book>div:last-child{min-width:0}.fun-book>div>b,.fun-book>div>small{display:block;overflow-wrap:anywhere}
+.cover{width:104px;height:150px;flex:none;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:12px 9px 10px 14px;border-radius:4px 10px 10px 4px;background:linear-gradient(90deg,#0006 0 6px,#fff3 6px 7px,transparent 7px),hsl(var(--hue) 45% 30%);color:#fff;text-align:left;overflow:hidden}
+.cover b{font-size:14px;line-height:1.15;overflow-wrap:anywhere;overflow:hidden}.cover span{font-size:11px;opacity:.85}
+.shelf{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.shelf .cover{width:88px;height:128px}
+.fun-add{display:flex;gap:8px;margin-bottom:4px}.fun-add input{flex:1;min-width:0}.fun-add .icon-btn{background:var(--surface-2)}
+.stars{display:flex;flex:none;color:var(--gold)}.rate{display:grid;grid-template-columns:repeat(5,1fr)}.rate button{display:grid;place-items:center;min-height:52px;color:var(--gold)}

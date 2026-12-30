@@ -1,0 +1,40 @@
+/* team page */
+.nfl-hero{position:relative;overflow:hidden;border-radius:var(--r);background:linear-gradient(160deg,#1173bd,#0d3f73 70%);min-width:0}
+.nfl-art{position:absolute;inset:0;width:100%;height:100%}
+.nfl-in{position:relative;display:grid;justify-items:center;gap:8px;padding:20px 12px;text-align:center}.nfl-in p{font-size:14px;font-weight:560}
+.nfl-vs{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;width:100%;max-width:520px}.nfl-vs>span{font-weight:700;color:var(--gold)}
+.nfl-side{display:grid;justify-items:center;gap:2px;min-width:0}.nfl-side small{color:var(--ink)}
+.nfl-abbr{font-size:46px;font-weight:820;font-stretch:78%;line-height:1}.nfl-score{font-size:40px;font-weight:720;line-height:1;color:var(--gold)}
+.nfl-in .nfl-count{font-size:22px;font-weight:720;color:var(--gold)}
+.nfl-logo{object-fit:contain;flex:none}
+.nfl-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}.nfl-table th{font-size:13px;font-weight:600;color:var(--ink-2)}.nfl-table th,.nfl-table td{padding:8px 6px;text-align:right}.nfl-table :is(th,td):first-child{text-align:left}.nfl-table td .nfl-logo{display:inline-block;vertical-align:middle;margin-right:8px}.nfl-table em{font-style:normal;color:var(--ink-2);display:inline-block;min-width:22px}.nfl-table tbody tr{border-top:1px solid var(--line)}
+.nfl-table tr.me,.nfl-board span.me{background:var(--powder-deep);font-weight:700}
+.card .split .meter{margin:10px 0}.card .split a.link{display:inline-flex;align-items:center;gap:6px;margin:0;text-decoration:none}.card .split+.quiet{margin-top:8px}
+.nfl-res{font-weight:750}.nfl-news{color:var(--ink);text-decoration:none}
+.nfl-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}.nfl-board>div{display:grid;gap:4px;align-content:start;min-width:0}.nfl-board span{display:flex;align-items:center;gap:6px;border-radius:8px;padding:2px 4px}.nfl-board strong{margin-left:auto}
+.nfl-h{margin:16px 0 4px}
+/* calendar */
+.cal-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.cal-bar h2{flex:1;min-width:120px;text-align:center}.cal-bar .seg{flex:1 0 100%}
+.cal-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal-strip button,.cal-month button{display:grid;justify-items:center;align-content:start;gap:2px;min-height:64px;padding:8px 0;border-radius:14px;background:var(--surface);min-width:0}
+.cal-strip i,.cal-month i{width:6px;height:6px;border-radius:50%}.cal-strip i.on,.cal-month i.on{background:var(--powder)}
+.cal-strip .today b,.cal-month .today b,.cal-cols h3.today{color:var(--gold)}
+.cal-strip button[aria-pressed=true],.cal-month button[aria-pressed=true]{background:var(--powder);color:#06203c}.cal-strip button[aria-pressed=true] :is(small,b),.cal-month button[aria-pressed=true] b{color:#06203c}.cal-strip button[aria-pressed=true] i.on,.cal-month button[aria-pressed=true] i.on{background:#06203c}
+.cal-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}.cal-month button{min-height:48px;background:none}.cal-month button.out{opacity:.45}.cal-month span{display:none}
+.cal-agenda{display:grid;gap:14px}.cal-note{color:var(--gold)}
+.cal-week{display:none}
+.cal-count{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.cal-count b{display:block;margin-top:6px;overflow-wrap:anywhere}.cal-count small{display:block}.cal-count .big small{display:inline}
+a.btn{text-decoration:none}a.icon-btn{color:var(--powder)}
+/* school */
+.sch-col{display:grid;gap:14px;align-content:start;min-width:0}
+.sch-exam .dot{color:var(--gold)}.sch-exam b{font-weight:750}.sch-left{font-size:24px;font-stretch:84%;line-height:1;color:var(--gold)}.sch-left small{display:block;font-size:12px;font-stretch:100%}
+.sch-if{margin-top:12px}.sch-term{margin-top:18px}.sch-term header{display:flex;justify-content:space-between;align-items:baseline}
+.sch-course{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;text-align:left}.sch-course>div{flex:1;min-width:0}.row select.sch-grade{width:96px;flex:none}
+@media(min-width:900px){
+ .cal-bar .seg{flex:0 0 200px}.cal-phone{display:none}.cal-week{display:block}
+ .cal-month button{min-height:88px;padding-inline:4px}.cal-month i{display:none}.cal-month span{display:block;width:100%;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .cal-cols{display:grid;grid-template-columns:54px repeat(7,minmax(0,1fr));gap:4px}.cal-cols h3{text-align:center;padding-bottom:4px}
+ .cal-allday{display:grid;gap:3px;align-content:start;padding-bottom:6px;min-width:0}.cal-allday div{background:var(--powder-deep);border-radius:6px;padding:3px 6px;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .cal-hours{display:grid;align-content:start}.cal-hours small{font-size:11px}
+ .cal-day{position:relative;background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px var(--hour))}
+ .cal-block{position:absolute;overflow:hidden;background:var(--powder-deep);border:1px solid var(--surface);border-radius:8px;padding:2px 5px;line-height:1.2}.cal-block b{display:block;font-size:12.5px}.cal-block small{display:block;font-size:11.5px}
+}

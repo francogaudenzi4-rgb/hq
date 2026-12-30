@@ -1,0 +1,104 @@
+// Pure rules for people, anniversaries, habit guesses and feed addresses. Tested with node.
+import { keyOf, toDate, daysBetween } from './logic.js';
+
+/** Month is 0 based and may run past 11; a day the month lacks becomes its last day. */
+const clamped = (y, m, d) => keyOf(new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate()), 12));
+const monthsAfter = (key, n) => { const d = toDate(key); return clamped(d.getFullYear(), d.getMonth() + n, d.getDate()); };
+const monthGap = (a, b) => { const x = toDate(a), y = toDate(b); return (y.getFullYear() - x.getFullYear()) * 12 + y.getMonth() - x.getMonth(); };
+
+/** Next anniversary on or after today, every `step` months (1 or 12). `count` is how many it marks. */
+export function nextAnniversary(since, today, step = 1) {
+  let n = Math.max(1, Math.floor(monthGap(since, today) / step));
+  while (monthsAfter(since, n * step) < today) n++;
+  const day = monthsAfter(since, n * step);
+  return { day, left: daysBetween(today, day), count: n };
+}
+export function together(since, today) {
+  let m = Math.max(0, monthGap(since, today));
+  if (m && monthsAfter(since, m) > today) m--;
+  return { days: Math.max(0, daysBetween(since, today)), years: Math.floor(m / 12), months: m % 12 };
+}
+export const monthBack = day => monthsAfter(day, -1);
+
+export function lastContacts(contacts) {
+  const last = new Map();
+  for (const c of contacts) if (!last.has(c.person) || c.day > last.get(c.person).day) last.set(c.person, c);
+  return last;
+}
+/** ago is null when nothing was ever logged. Overdue means strictly more days than everyDays. */
+export function reachOut(person, lastDay, today) {
+  const ago = lastDay ? daysBetween(lastDay, today) : null;
+  const over = ago == null || !person.everyDays ? null : ago - person.everyDays;
+  return { ago, over, due: over > 0 };
+}
+/** Most overdue first, then people never logged, then whoever is closest to due. */
+export function byOverdue(people, last, today) {
+  const score = p => { const r = reachOut(p, last.get(p.id)?.day, today); return r.ago == null ? 0.5 : r.over ?? -1e6; };
+  return [...people].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
+}
+export const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase() || '?';
+
+export const PROMPTS = [
+  'Ask someone in line how their day is going.',
+  'Say good morning to someone you pass.',
+  'Learn the name of a person you see often.',
+  'Thank a worker and use their name.',
+  'Ask a classmate what they thought of the assignment.',
+  'Give one honest compliment about something a person chose, like their shoes.',
+  'Ask someone at the gym if they are done with a machine, then say thanks.',
+  'Ask a coworker what they are doing this weekend.',
+  'Hold a door and say hello.',
+  'Ask someone what they are reading.',
+  'Ask a neighbor how their week has been.',
+  'Sit near someone new and say hi before class starts.',
+  'Ask a cashier if it has been a busy day.',
+  'Ask someone for a food recommendation nearby.',
+  'Introduce yourself to one person in a group you already know.',
+  'Ask a follow-up question before talking about yourself.',
+  'Say goodbye by name to someone when you leave.',
+  'Ask someone how they know the host or got into the club.',
+  'Mention something you both see, like the weather or the long wait.',
+  'Ask an older person at work what they did before this job.',
+  'Invite someone to join what you are already doing.',
+  'Ask someone with a dog what its name is.',
+  'Ask a teammate for one tip on something they do well.',
+  'Smile and make eye contact with three people.',
+];
+export const promptFor = day => PROMPTS[Math.round(toDate(day).getTime() / 864e5) % PROMPTS.length];
+
+const GUESSES = [
+  [/retainer/, 'tooth', 'night'], [/brush|floss|teeth|mouth/, 'tooth', 'any'],
+  [/skin ?care|face|sunscreen|lotion/, 'sparkle', 'morning'], [/watch|charge/, 'watch', 'night'], [/sleep|bedtime|in bed/, 'moon', 'night'],
+  [/weigh|scale/, 'scales', 'morning'], [/make (the |my )?bed|^bed/, 'bed', 'morning'], [/vitamin|pill|med(s|icine)|creatine/, 'pill', 'morning'],
+  [/bible|pray|church|devotion/, 'cross', 'any'], [/read|book|page/, 'book-open', 'any'], [/run|jog|exercise|workout/, 'person-simple-run', 'any'],
+  [/lift|gym|weights/, 'barbell', 'any'], [/walk|steps/, 'person-simple-walk', 'any'], [/shower/, 'shower', 'any'],
+  [/clean|tidy|room/, 'broom', 'any'], [/laundry|wash/, 'washing-machine', 'any'], [/eat|food|cook|meal|protein/, 'bowl-food', 'any'],
+  [/water|drink|hydrat/, 'drop', 'any'], [/photo|selfie|picture/, 'camera', 'any'], [/call|phone/, 'phone', 'any'],
+  [/text|message|friend/, 'chat-circle', 'any'], [/stud|homework|class|school/, 'graduation-cap', 'any'], [/guitar|music|practice/, 'guitar', 'any'],
+  [/journal|write|note|plan/, 'notebook', 'evening'], [/money|budget|spend/, 'piggy-bank', 'any'], [/clean mind|eyes/, 'shield-check', 'any'],
+];
+export function guessHabit(name = '') {
+  const n = name.toLowerCase(), hit = GUESSES.find(([re]) => re.test(n));
+  let icon = hit?.[1] || 'star', slot = hit?.[2] || 'any';
+  if (/\b(night|pm|before bed)\b/.test(n)) slot = 'night';
+  else if (/\bevening\b/.test(n)) slot = 'evening';
+  else if (/\b(morning|am)\b/.test(n)) slot = 'morning';
+  return { icon, slot };
+}
+
+const HOSTS = {
+  calendar_url: [h => h === 'calendar.google.com', 'calendar.google.com'],
+  canvas_url: [h => h.endsWith('.instructure.com'), 'a school address ending in .instructure.com'],
+};
+/** Returns {value} or {error}. The value is secret: never log it. */
+export function cleanConnection(key, raw) {
+  let v = raw.trim();
+  if (key === 'sleeper_username') { v = v.replace(/^@/, ''); return /^\w{1,40}$/.test(v) ? { value: v } : { error: 'Use letters, numbers and underscores only.' }; }
+  const [ok, want] = HOSTS[key];
+  try { const u = new URL(v.replace(/^webcal:/i, 'https:')); if (u.protocol === 'https:' && !u.username && !u.password && ok(u.hostname)) return { value: u.href }; } catch { /* not an address */ }
+  return { error: `Paste the https address from ${want}.` };
+}
+/** App links may use custom schemes, but never ones that run code. */
+export function safeLink(raw) {
+  try { return !['javascript:', 'data:', 'vbscript:'].includes(new URL(raw).protocol); } catch { return false; }
+}

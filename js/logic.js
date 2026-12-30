@@ -1,0 +1,98 @@
+// Pure day, habit and stats logic. No browser APIs, so it can be tested with node.
+export const ROLLOVER_HOUR = 4; // he sleeps around 1 am, so 12:30 am still belongs to "yesterday"
+const pad = n => String(n).padStart(2, '0');
+export const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const dayKey = (d = new Date()) => { const x = new Date(d); x.setHours(x.getHours() - ROLLOVER_HOUR); return keyOf(x); };
+// Noon avoids daylight-saving edges when stepping by days.
+export const toDate = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+export const addDays = (key, n) => { const d = toDate(key); d.setDate(d.getDate() + n); return keyOf(d); };
+export const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
+export const weekday = key => toDate(key).getDay();
+export const lastDays = (today, n) => Array.from({ length: n }, (_, i) => addDays(today, i - n + 1));
+
+export const phaseOf = h => h >= 5 && h < 9 ? 'dawn' : h >= 9 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night';
+export const greeting = h => h >= 4 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : h >= 17 && h < 22 ? 'Good evening' : 'Good night';
+
+// When each kind of habit can first be done. After midnight every slot is open until the day rolls over.
+export const SLOT_OPENS = { morning: 4, any: 4, evening: 17, night: 21 };
+export const isOpen = (slot, hour) => hour < ROLLOVER_HOUR || hour >= (SLOT_OPENS[slot] ?? 4);
+
+export const checkId = (day, habitId) => `check:${day}:${habitId}`;
+// Pausing a habit or changing its weekdays never rewrites the past.
+const pausedOn = (h, day) => (h.archived && (!h.archivedOn || day >= h.archivedOn)) || !!h.pauses?.some(p => day >= p.from && day < p.to);
+const daysOn = (h, day) => (h.dayRules?.find(r => day < r.until) || h).days;
+export const isDue = (habit, day) => { if (pausedOn(habit, day) || (habit.start && day < habit.start)) return false; const d = daysOn(habit, day); return !d?.length || d.includes(weekday(day)); };
+export const pauseHabit = (h, today) => ({ archived: true, archivedOn: today });
+export const resumeHabit = (h, today) => ({ archived: false, archivedOn: null, pauses: [...(h.pauses || []), ...(h.archivedOn && h.archivedOn < today ? [{ from: h.archivedOn, to: today }] : [])] });
+export const changeDays = (h, days, today) => String(h.days || []) === String(days) || !h.start || h.start >= today ? { days } : { days, dayRules: [...(h.dayRules || []).filter(r => r.until < today), { until: today, days: h.dayRules?.find(r => r.until === today)?.days ?? h.days ?? [] }] };
+
+/** isDone(day) -> boolean. Today only counts once done, so an unfinished day never looks like a miss. */
+export function habitStats(habit, isDone, today) {
+  const start = habit.start || today;
+  let run = 0, best = 0, kept = 0, total = 0;
+  for (let d = start; d <= today; d = addDays(d, 1)) {
+    if (!isDue(habit, d)) continue;
+    const done = isDone(d);
+    if (d === today && !done) continue;
+    total++;
+    if (done) { kept++; run++; best = Math.max(best, run); } else run = 0;
+  }
+  return { streak: run, best, kept, total };
+}
+
+export function dayProgress(habits, isDone, day, hour = 23) {
+  const due = habits.filter(h => isDue(h, day));
+  const done = due.filter(h => isDone(day, h.id));
+  const left = due.filter(h => !isDone(day, h.id));
+  return {
+    due, done,
+    now: left.filter(h => isOpen(h.slot, hour)),
+    later: left.filter(h => !isOpen(h.slot, hour)),
+    pct: due.length ? Math.round(done.length / due.length * 100) : 0,
+  };
+}
+
+/** Finds a time written in an event title: "12:30 dermatologist", "9am bronson", "dentist tue 4pm". */
+export function titleTime(title = '') {
+  let m = title.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(a|p)\.?m\b\.?/i);
+  if (m) return { h: Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0), m: Number(m[2] || 0) };
+  m = title.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  // No am/pm: 1:00 to 6:59 means the afternoon for daytime plans.
+  if (h >= 1 && h < 7 && m[1].length === 1) h += 12;
+  return { h, m: Number(m[2]) };
+}
+export const cleanTitle = (t = '') => t.replace(/\b(1[0-2]|0?[1-9])(:[0-5]\d)?\s*[ap]\.?m\b\.?|\b([01]?\d|2[0-3]):[0-5]\d\b/gi, '').replace(/\s{2,}/g, ' ').replace(/^[\s\-,@]+|[\s\-,@]+$/g, '') || t;
+
+/** Calendar rule from the owner: a time in the title always beats the time set on the event. */
+export function eventTime(ev) {
+  const t = titleTime(ev.title);
+  if (t) return { ...t, fromTitle: true };
+  if (ev.allDay) return null;
+  const d = new Date(ev.start);
+  return { h: d.getHours(), m: d.getMinutes(), fromTitle: false };
+}
+export const eventDays = ev => { // end date of an all-day event is exclusive
+  if (!ev.allDay) return [keyOf(new Date(ev.start))];
+  const out = []; const end = ev.end && ev.end > ev.start ? ev.end : addDays(ev.start, 1);
+  for (let d = ev.start; d < end && out.length < 60; d = addDays(d, 1)) out.push(d);
+  return out;
+};
+export const fmtTime = t => t ? `${t.h % 12 || 12}${t.m ? ':' + pad(t.m) : ''} ${t.h < 12 ? 'am' : 'pm'}` : 'All day';
+
+export const sum = a => a.reduce((x, y) => x + y, 0);
+export const avg = a => a.length ? sum(a) / a.length : 0;
+/** Our own estimate using Apple's published weights: duration 50, bedtime 30, interruptions 20. */
+export function sleepScore({ hours, awakeMin = 0, bedOffsetMin = 0 }) {
+  const dur = Math.max(0, Math.min(1, (hours - 3) / 5)) * 50;
+  const bed = Math.max(0, 1 - Math.max(0, bedOffsetMin - 20) / 130) * 30;
+  const wake = Math.max(0, 1 - Math.max(0, awakeMin - 10) / 80) * 20;
+  return Math.round(dur + bed + wake);
+}
+/** Difference in an outcome on days with and without something. Needs 5 of each, or it says nothing. */
+export function compare(days, has, value, min = 5) {
+  const a = [], b = [];
+  for (const d of days) { const v = value(d); if (v == null || Number.isNaN(v)) continue; (has(d) ? a : b).push(v); }
+  return a.length >= min && b.length >= min ? { withIt: avg(a), without: avg(b), n: a.length + b.length } : null;
+}
