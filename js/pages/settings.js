@@ -281,7 +281,7 @@ function Goals() {
 }
 
 // ---- what nothing can send ----
-const BY_HAND = [['school/grades', 'graduation-cap', 'Grades and GPA', 'Canvas sends due dates only'], ['today', 'drop', 'Water and habits', 'One tap each day'], ['health', 'person-simple-run', 'Workouts', 'The shortcut does not send these yet'], ['health', 'bowl-food', 'Food', 'Unless a food app saves to Apple Health'], ['money', 'wallet', 'Cash and accounts that cannot link', 'Balances you type'], ['fun', 'guitar', 'Books and pages read', 'Films can come from Letterboxd'], ['report', 'note-pencil', 'Morning and night', 'How you feel and how the day went']];
+const BY_HAND = [['school/grades', 'graduation-cap', 'Grades and GPA', 'Canvas sends due dates only'], ['today', 'drop', 'Water and habits', 'One tap each day'], ['health', 'person-simple-run', 'Workouts', 'The shortcut does not send these yet'], ['settings/health', 'bowl-food', 'Food', 'Automatic once your Health shortcut sends it: see Extra: food'], ['money', 'wallet', 'Cash and accounts that cannot link', 'Balances you type'], ['fun', 'guitar', 'Books and pages read', 'Films can come from Letterboxd'], ['report', 'note-pencil', 'Morning and night', 'How you feel and how the day went']];
 const ByHand = () => html`<${Card} cls="wide" title="Nothing sends these, so enter them here" icon="note-pencil">${BY_HAND.map(([to, icon, title, why]) => html`<a class="row set" key=${title} href=${'#/' + to} onClick=${buzz}><span class="dot"><${Icon} n=${icon} fill/></span><div><b>${title}</b><small>${why}</small></div><${Icon} n="caret-right" size=${13}/></a>`)}</${Card}>`;
 
 // ---- your data ----
