@@ -8,6 +8,11 @@ import { eventsOn } from './today.js';
 import { connections } from './settings.js';
 
 /** [page, icon, title, color, number, what it means, spark values]. Most useful first. Today, Health and Money are always in the bar below, so they are not repeated here. */
+function sparkLabel(to, v) {
+  if (to.startsWith('people')) return v.toFixed(1) + '/10';
+  if (to === 'calendar') return v + (v === 1 ? ' event' : ' events');
+  return to === 'todo' || to === 'habits' ? v + ' done' : v + '/100';
+}
 function tiles(day) {
   const due = (feed('canvas')?.data?.events || []).filter(e => { const d = dueDay(e); return d >= day && d < addDays(day, 7); }).length, days = lastDays(day, 14);
   const score = (id, d) => closeness(list('relation'), id, d).now, closeNow = d => overall(list('person').map(p => closeness(list('relation'), p.id, d))).now, close = closeNow(day), ten = v => v == null ? '--' : `${v.toFixed(1)}/10`;
@@ -26,6 +31,7 @@ function tiles(day) {
     ['habits', 'list-checks', 'Habits', 'gold', `${progress(day).done.length}/${progress(day).due.length}`, 'done today', days.map(d => progress(d).done.length)],
     ['fun', 'guitar', 'Fun', 'orange', book ? book.page || 0 : seen, book ? 'page' : 'movies seen'],
     ['laundry', 'washing-machine', 'Laundry', 'cyan', since ?? '--', since === 1 ? 'day ago' : 'days ago'],
+    ['morals', 'heart', 'Morals', 'pink', list('moral').length, 'values'],
     ['wishlist', 'gift', 'Wish list', 'pink', list('wish').filter(w => !w.done).length, 'to buy'],
     ['chargers', 'football', 'Chargers', 'gold', next ? `${next.home ? 'vs' : 'at'} ${next.oppAbbr}` : feed('nfl')?.data?.team?.record || '--', next ? 'next game' : 'record'],
     ['music', 'music-notes', 'Music', 'violet', feed('spotify')?.data?.top?.short?.tracks?.length || '--', 'top songs'],
@@ -51,7 +57,7 @@ export default function More() {
   return html`<${Page} title="More">
     <input class="wide" type="search" aria-label="Search" placeholder="Search habits, to-dos, people, books" value=${q} onInput=${e => setQ(e.target.value)}/>
     ${term ? html`<${Card} cls="wide">${hits.slice(0, 40).map(h => html`<a class="row" key=${h.id} href=${h.href}><${Icon} n=${h.icon} fill/><div><b>${h.title}</b><small>${h.label}</small></div></a>`)}${!hits.length && html`<p class="quiet">Nothing matches "${q.trim()}".</p>`}${hits.length > 40 && html`<p class="quiet">Type more to narrow ${hits.length} results.</p>`}</${Card}>`
-      : tiles(dayKey()).map(([to, icon, title, c, value, what, spark]) => html`<${Card} key=${to} half cls="third" c=${c} title=${title} icon=${icon} to=${to}><div class="big"><${Ratio} v=${value}/></div><p class="quiet">${what}</p>${spark && html`<${Spark} values=${spark} height=${26}/>`}</${Card}>`)}
+      : tiles(dayKey()).map(([to, icon, title, c, value, what, spark]) => html`<${Card} key=${to} half cls="third" c=${c} title=${title} icon=${icon} to=${to}><div class="big"><${Ratio} v=${value}/></div><p class="quiet">${what}</p>${spark && html`<${Spark} dates=${lastDays(to === 'calendar' ? addDays(dayKey(), 13) : dayKey(), 14)} format=${v => sparkLabel(to, v)} values=${spark} height=${26}/>`}</${Card}>`)}
     ${!term && html`<nav class="wide more-serious" aria-label="Settings">${[['settings', 'gear', 'Settings', html`<${Ratio} v=${`${cs.filter(c => c.ok).length}/${cs.length} connected`}/>`], ['settings/byhand', 'pencil-simple', 'Add by hand', '']].map(([to, icon, title, sub]) => html`<a class="row" key=${to} href=${'#/' + to}><${Icon} n=${icon}/><div><b>${title}</b>${sub && html`<small>${sub}</small>`}</div><${Icon} n="caret-right" size=${13}/></a>`)}</nav>`}
   </${Page}>`;
 }

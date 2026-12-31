@@ -42,7 +42,7 @@ const scoreLine = (scores, p, day) => {
   return lastDays(day, 30).map(d => ({ x: dayDate(d), y: mine.get(d) ?? null }));
 };
 const Closeness = ({ points }) => html`<${LineChart} label="Relationship score, last 30 days" points=${points} format=${v => `${num(v, 1)}/10`}/>`;
-const Tiny = ({ scores, p, day }) => html`<div class="pp-trend"><${Spark} values=${scoreLine(scores, p, day).map(x => x.y)} height=${26}/></div>`;
+const Tiny = ({ scores, p, day }) => html`<div class="pp-trend"><${Spark} dates=${lastDays(day, 30)} format=${v => num(v, 1) + '/10'} values=${scoreLine(scores, p, day).map(x => x.y)} height=${26}/></div>`;
 /** Change, last rated and time together: only for someone he opened or tapped. */
 function Since({ scores, p, day }) {
   const c = closeness(scores, p.id, day), last = lastRated(scores, p.id, day), { counts } = facts(), t = timeTogether(list('checkin').filter(counts), p.id, day);

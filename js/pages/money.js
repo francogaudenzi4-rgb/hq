@@ -107,7 +107,7 @@ function Accounts({ accounts, balances, synced, today, s, onOpen, onAdd }) {
   return html`<${Card} title="Accounts" icon="bank" c="green" cls="wide">
     ${!accounts.length && html`<${Empty} icon="bank" text="No accounts yet" action="Add account" onAction=${onAdd}/>`}
     ${Object.entries(GROUPS).map(([k, x]) => { const rows = shown.filter(a => a.group === k); return rows.length > 0 && html`<div class="fin-group" key=${k}><h3><span>${x.label}</span><span>${exact(g[k])}</span></h3>
-      ${rows.map(a => html`<button class="row fin-acct" key=${a.id} onClick=${() => { buzz(); onOpen(a.id); }}><span class="dot"><${Icon} n=${x.icon} fill/></span><div><b>${a.name}</b><small>${[a.institution, a.mask && `•• ${a.mask}`].filter(Boolean).join(' ')}</small><small>${status(a, synced)}</small></div><span class="fin-spark"><${Spark} height=${28} color=${x.color} values=${accountHistory(balances, a, days, s)}/></span><span class="end">${exact(a.amount)}</span></button>`)}</div>`; })}
+      ${rows.map(a => html`<button class="row fin-acct" key=${a.id} onClick=${() => { buzz(); onOpen(a.id); }}><span class="dot"><${Icon} n=${x.icon} fill/></span><div><b>${a.name}</b><small>${[a.institution, a.mask && `•• ${a.mask}`].filter(Boolean).join(' ')}</small><small>${status(a, synced)}</small></div><span class="fin-spark"><${Spark} dates=${days} format=${exact} height=${28} color=${x.color} values=${accountHistory(balances, a, days, s)}/></span><span class="end">${exact(a.amount)}</span></button>`)}</div>`; })}
     ${hidden > 0 && !editing && html`<button class="link gap" onClick=${() => { buzz(); setEmpty(!empty); }}>${empty ? 'Hide' : 'Show'} empty (${hidden})</button>`}</${Card}>`;
 }
 function Invest({ accounts, balances, today, s }) {

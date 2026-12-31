@@ -1,14 +1,14 @@
 // Shared numbers for tiles, reports and pages, so every screen agrees.
 import { list, has, hasDay, get, settings } from './store.js';
-import { dayKey, addDays, lastDays, dayProgress, checkId, sum, avg, sleepScore, dayScore, daysBetween, habitStats, isEnd } from './logic.js';
+import { exerciseMinutes, dayKey, addDays, lastDays, dayProgress, checkId, sum, avg, sleepScore, dayScore, daysBetween, habitStats, isEnd } from './logic.js';
 import { bedOffset } from './insights.js'; import { dailySpend, netWorth as worthOf } from './finance.js';
 /** Weighing in and exercising tick themselves when Apple Health sends them. */
-export const isDone = (day, id) => { if (has(checkId(day, id))) return true; const auto = get(id)?.auto; return ['weight', 'workout'].includes(auto) && hasDay(auto, day); };
+export const isDone = (day, id) => { if (has(checkId(day, id))) return true; const auto = get(id)?.auto; return (auto === 'workout' && get('steps:' + day)?.exerciseMin > 0) || (['weight', 'workout'].includes(auto) && hasDay(auto, day)); };
 /** Map of day -> value. Several entries on one day are added up. */
 export const byDay = (kind, val, keep = () => true) => { const m = new Map(); for (const d of list(kind)) { const v = keep(d) ? val(d) : null; if (d.day && v != null) m.set(d.day, (m.get(d.day) || 0) + v); } return m; };
 export const lastN = (map, n, today = dayKey()) => lastDays(today, n).map(d => map.get(d) ?? null);
 export const mean = a => { const v = a.filter(x => x != null); return v.length ? avg(v) : null; };
-export const water = () => byDay('water', w => w.oz), sleepHours = () => byDay('sleep', s => s.hours), minutes = () => byDay('workout', w => w.minutes), steps = () => byDay('steps', s => s.steps), calories = () => byDay('nutrition', n => n.calories);
+export const water = () => byDay('water', w => w.oz), sleepHours = () => byDay('sleep', s => s.hours), minutes = () => exerciseMinutes(list('workout'), list('steps')), steps = () => byDay('steps', s => s.steps), calories = () => byDay('nutrition', n => n.calories);
 export const spend = () => dailySpend(list('txn'));
 export const weights = () => list('weight').sort((a, b) => a.day < b.day ? -1 : 1);
 export const habits = () => list('habit').sort((a, b) => a.order - b.order);
@@ -17,9 +17,9 @@ export const progress = day => dayProgress(habits(), isDone, day, startInfo(day)
 export function scoreOf(s, all = list('sleep')) { return s?.bed ? sleepScore({ hours: s.hours, awakeMin: s.awakeMin || 0, bedOffsetMin: bedOffset(all, s.day) ?? 0 }) : s?.hours ? sleepScore({ hours: s.hours }) : null; }
 /** Everything about one day, for reports and tiles. */
 export function dayFacts(day) {
-  const set = settings(), p = progress(day), oz = water().get(day) || 0, sl = get('sleep:' + day), am = get('checkin:am:' + day), pm = get('checkin:pm:' + day), mv = minutes().get(day) || 0, food = get('nutrition:' + day), hours = sl?.hours ?? am?.hours ?? null;
+  const set = settings(), p = progress(day), oz = water().get(day) || 0, sl = get('sleep:' + day), am = get('checkin:am:' + day), pm = get('checkin:pm:' + day), mv = minutes().get(day) ?? null, food = get('nutrition:' + day), hours = sl?.hours ?? am?.hours ?? null;
   const facts = { day, p, oz, waterGoal: set.waterGoal, sleep: sl, hours, sleepScore: scoreOf(sl) ?? (hours ? sleepScore({ hours }) : null), am, pm, move: mv, workouts: list('workout').filter(w => w.day === day), food, calorieGoal: set.calorieGoal, spent: spend().get(day) || 0, moments: list('moment').filter(m => m.day === day).sort((a, b) => a.at < b.at ? -1 : 1), weight: get('weight:' + day), steps: steps().get(day) ?? null, pages: sum(list('readlog').filter(r => r.day === day).map(r => Math.max(0, r.to - r.from))) };
-  facts.score = dayScore({ habits: p.due.length ? p.done.length / p.due.length : null, water: set.waterGoal ? oz / set.waterGoal : null, sleep: facts.sleepScore == null ? null : facts.sleepScore / 100, move: mv ? mv / 30 : 0, rating: pm?.rating != null ? pm.rating / 100 : null });
+  facts.score = dayScore({ habits: p.due.length ? p.done.length / p.due.length : null, water: set.waterGoal ? oz / set.waterGoal : null, sleep: facts.sleepScore == null ? null : facts.sleepScore / 100, move: mv == null ? null : mv / 30, rating: pm?.rating != null ? pm.rating / 100 : null });
   return facts;
 }
 /** A habit with its numbers starting on the start day, so ticks and misses from the trial run drop out once it arrives. */

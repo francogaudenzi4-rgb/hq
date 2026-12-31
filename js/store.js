@@ -159,6 +159,7 @@ export async function sync() {
       if (f.data) for (const r of f.data) if (!LOCAL_FEEDS.includes(r.key)) feeds.set(r.key, r);
       if (c.data) conns = new Map(c.data.map(r => [r.key, r.value]));
       setMeta('feeds', [...feeds.values()]);
+      if (f.error || c.error) throw f.error || c.error;
       status.lastSync = new Date(); status.error = null;
     } catch (e) { status.error = e.message || 'Could not reach the server'; }
     finally { syncing = null; countPending(); status.blocked = loaded ? null : status.error; status.ready = loaded; notify(); }

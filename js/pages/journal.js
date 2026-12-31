@@ -42,7 +42,7 @@ const Line = (icon, text, cls = '') => filled(text) && html`<p><${Icon} n=${icon
 function DayRow({ x, tag, open }) {
   const r = x.pm?.rating;
   return html`<button class="card press dy-day" onClick=${() => { buzz(); open(x.day); }}><span class=${`dy-chip${r == null ? ' none' : ''}`} style=${`background:${dayColor(r)}`}>${r ?? '--'}</span><div><header><b>${tag || dayDate(x.day)}</b>${r != null && html`<small>${dayWord(r)}</small>`}</header>
-    ${Line('notebook', x.pm?.journal)}${Line('notebook', x.am?.journal)}${Line('target', x.am?.plan)}${Line('sparkle', x.am?.excited)}${x.moments.map(m => Line(m.good ? 'thumbs-up' : 'thumbs-down', m.text, m.good ? 'up' : 'down'))}${Line('thumbs-up', x.pm?.best, 'up')}${Line('mountains', x.pm?.hard)}${Line('arrow-up', x.pm?.better)}${Line('note-pencil', x.pm?.note)}</div><${Icon} n="caret-right" size=${14}/></button>`;
+    ${Line('notebook', x.pm?.journal)}${Line('notebook', x.am?.journal)}${Line('target', x.am?.plan)}${Line('sparkle', x.am?.excited)}${x.moments.map(m => html`${Line(m.good ? 'thumbs-up' : 'thumbs-down', m.text, m.good ? 'up' : 'down')}${m.updates?.map(u => Line('chat-circle', dayDate(u.day) + ' · ' + u.text))}`)}${Line('thumbs-up', x.pm?.best, 'up')}${Line('mountains', x.pm?.hard)}${Line('arrow-up', x.pm?.better)}${Line('note-pencil', x.pm?.note)}</div><${Icon} n="caret-right" size=${14}/></button>`;
 }
 
 export default function Days() {

@@ -2,9 +2,10 @@ import { html, Ratio, useState, Icon, Card, Sheet, Page, Field, Seg, Bars, LineC
 import { useStore, list, get, add, patch, remove, settings, saveSettings, syncedOldest } from '../store.js';
 import { dayKey, addDays, lastDays, toDate, sum } from '../logic.js';
 import { findings, weekStart, isRun, predict5k, weightTrend, sleepDebt } from '../insights.js';
+import { bodyHistory } from '../report-logic.js';
 import { Trends } from '../trends.js';
 import { gather } from '../gather.js'; import { logWater } from '../log.js'; import { QuoteLine, Bottle } from '../parts.js';
-import { startInfo, scoreOf, mean } from '../data.js';
+import { startInfo, scoreOf, mean, minutes } from '../data.js';
 
 const letter = d => toDate(d).toLocaleDateString('en-US', { weekday: 'narrow' });
 const hm = h => { const m = Math.round(h * 60); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`; };
@@ -96,15 +97,23 @@ const details = w => [`${num(w.minutes)} min`, w.miles > 0 && `${num(w.miles, 2)
 
 function Exercise({ day }) {
   const [every, setEvery] = useState(false), all = newest(rows('workout', day)), from = weekStart(day), week = all.filter(w => w.day >= from);
-  const keys = lastDays(day, 14), types = [...new Set(all.map(w => w.type))], mins = total(all, w => w.minutes || 0), month = all.filter(w => w.day > addDays(day, -30));
+  const keys = lastDays(day, 14), types = [...new Set(all.map(w => w.type))], mins = minutes(), logged = total(all, w => w.minutes || 0), month = all.filter(w => w.day > addDays(day, -30));
+  const extra = d => Math.max(0, (mins.get(d) || 0) - (logged.get(d) || 0));
+  const parts = d => {
+    const bars = all.filter(w => w.day === d && w.minutes > 0).map(w => ({ value: w.minutes, color: typeOf(w.type)[2] }));
+    if (extra(d)) bars.push({ value: extra(d), color: 'var(--lime)' });
+    return bars;
+  };
   const byType = types.map(t => ({ label: t, color: typeOf(t)[2], value: sum(month.filter(w => w.type === t).map(w => w.minutes || 0)) })).filter(p => p.value > 0);
+  const other = sum(lastDays(day, 30).map(extra));
+  if (other) byType.push({ label: 'Other exercise', color: 'var(--lime)', value: other });
   const st = startInfo(day), first = addDays(from, -84), cells = []; for (let d = first; d <= day; d = addDays(d, 1)) cells.push({ key: d, level: !st.before && d < st.start ? null : Math.min(1, (mins.get(d) || 0) / 60), text: `${num(mins.get(d) || 0)} min` });
   const last = lastDays(addDays(from, -1), 7), prior = sum(last.map(d => mins.get(d) || 0));
   const shown = every ? all.slice(0, 60) : all.slice(0, 3);
   return html`<${Card} title="Exercise this week" icon="person-simple-run" c="lime" cls="wide">
-      <div class="hx-stats"><${Stat} v=${num(sum(week.map(w => w.minutes || 0)))} t="minutes"/><${Stat} v=${num(week.length)} t=${week.length === 1 ? 'workout' : 'workouts'}/><${Stat} v=${num(prior)} t="min last week"/>${week.some(w => w.calories) && html`<${Stat} v=${num(sum(week.map(w => w.calories || 0)))} t="calories"/>`}</div>
-      <div class="hx-strip">${Array.from({ length: 7 }, (_, i) => addDays(from, i)).map(d => { const w = all.filter(x => x.day === d); return html`<div class=${d === day ? 'now' : ''} role="group" aria-label=${`${dayDate(d)}: ${w.map(x => x.type).join(', ') || 'no exercise'}`}><small>${letter(d)}</small><span>${w.length > 0 && html`<${Icon} n=${typeOf(w[0].type)[1]} fill size=${22}/>`}</span><small>${w.length > 1 ? `+${w.length - 1}` : ''}</small></div>`; })}</div>
-      ${all.length > 0 && html`<${Bars} label="Workout minutes a day by type, last 14 days, line at 30" format=${v => `${num(v)} min`} goal=${30} bars=${keys.map(d => ({ label: letter(d), full: `${dayDate(d)} ${all.filter(w => w.day === d).map(w => w.type).join(', ')}`, value: mins.get(d) ?? null, hi: d === day, parts: mins.get(d) ? all.filter(w => w.day === d).map(w => ({ value: w.minutes || 0, color: typeOf(w.type)[2] })) : null }))}/><div class="legend"><span>Line: 30 min</span></div>`}
+      <div class="hx-stats"><${Stat} v=${num(sum(keys.filter(d => d >= from).map(d => mins.get(d) || 0)))} t="minutes"/><${Stat} v=${num(week.length)} t=${week.length === 1 ? 'workout' : 'workouts'}/><${Stat} v=${num(prior)} t="min last week"/>${week.some(w => w.calories) && html`<${Stat} v=${num(sum(week.map(w => w.calories || 0)))} t="calories"/>`}</div>
+      <div class="hx-strip">${Array.from({ length: 7 }, (_, i) => addDays(from, i)).map(d => { const w = all.filter(x => x.day === d); return html`<div class=${d === day ? 'now' : ''} role="group" aria-label=${`${dayDate(d)}: ${w.map(x => x.type).join(', ') || (mins.get(d) ? num(mins.get(d)) + ' min' : 'no workouts')}`}><small>${letter(d)}</small><span>${(w.length > 0 || mins.get(d) > 0) && html`<${Icon} n=${w.length ? typeOf(w[0].type)[1] : 'person-simple-run'} fill size=${22}/>`}</span><small>${w.length > 1 ? `+${w.length - 1}` : ''}</small></div>`; })}</div>
+      ${mins.size > 0 && html`<${Bars} label="Exercise minutes a day by type, last 14 days, line at 30" format=${v => `${num(v)} min`} goal=${30} bars=${keys.map(d => ({ label: letter(d), full: `${dayDate(d)} ${all.filter(w => w.day === d).map(w => w.type).join(', ')}`, value: mins.get(d) ?? null, hi: d === day, parts: parts(d) }))}/><div class="legend"><span>Line: 30 min</span></div>`}
       ${shown.length ? shown.map(w => html`<div class="row" key=${w.id}><span class="dot"><${Icon} n=${typeOf(w.type)[1]} fill/></span><div><b>${w.type}, ${dayDate(w.day)}</b><small>${details(w)}</small></div></div>`) : html`<p class="quiet">From Apple Health</p>`}${all.length > 3 && html`<button class="link" onClick=${() => { buzz(); setEvery(!every); }}>${every ? 'Show fewer' : `Show all ${Math.min(all.length, 60)}`}</button>`}</${Card}>
     <${Card} half title="By type, 30 days" icon="chart-donut" c="lime">${byType.length ? html`<${Donut} size=${126} parts=${byType} center=${num(sum(byType.map(p => p.value)))} sub="minutes" format=${v => `${num(v)}`} label="Minutes by exercise type, last 30 days"/><div class="legend hx-center">${byType.map(p => html`<span><i style=${`background:${p.color}`}></i>${p.label}</span>`)}</div>` : html`<p class="quiet">No workouts yet</p>`}</${Card}>
     <${Card} half title="Active days" icon="fire" c="lime"><${Heat} cells=${cells} label="Last 13 weeks"/><${Facts} items=${[[`${cells.filter(c => c.level > 0).length}/${cells.filter(c => c.level != null).length}`, 'days active']]}/></${Card}>`;
@@ -138,6 +147,7 @@ const BODY = [['restingHr', 'Resting', 'bpm', 0], ['hrv', 'HRV', 'ms', 0, 'HRV i
 /** One card per group, one chart at a time: daily totals as bars, readings as lines. */
 function Metrics({ day, kind, list: fields, daily, title, icon, c }) {
   const [pick, setPick] = useState(null), by = byDay(rows(kind, day)), month = lastDays(day, 30), keys = daily ? lastDays(day, 14) : month;
+  if (fields === MOVING) for (const [d, exerciseMin] of minutes()) if (d <= day) by.set(d, { ...by.get(d), exerciseMin });
   const have = fields.filter(([key]) => month.some(d => by.get(d)?.[key] != null));
   if (!have.length) return null;
   const [key, name, unit, dp, info] = have.find(f => f[0] === pick) || have[0], val = d => by.get(d)?.[key] ?? null, f = v => `${num(v, dp)} ${unit}`, avg = mean(keys.map(val)), label = `${name}, last ${keys.length} days`;
@@ -179,6 +189,26 @@ function Manage({ onOpen }) {
   return html`<section class="card wide"><div class="chips">${[['buttons', 'drop', 'Water buttons'], ['goals', 'target', 'Goals']].map(([key, i, t]) => html`<button class="chip" onClick=${() => { buzz(); onOpen(key); }}><${Icon} n=${i} fill size=${16}/>${t}</button>`)}</div></section>`;
 }
 
+function BodyHistory() {
+  const items = bodyHistory(list('checkin'));
+  if (!items.length) return null;
+  const gone = item => item.points.at(-1).rating == null;
+  const when = p => dayDate(p.day) + ' · ' + p.part.toUpperCase();
+  const score = p => p.rating == null ? 'Gone' : html`<${Ratio} v=${p.rating.toFixed(1) + '/10'}/>`;
+  return html`<${Card} title="Body check-ins" icon="heartbeat" c="lime" cls="wide">
+    ${items.sort((a, b) => gone(a) - gone(b)).map(({ id, name, points }) => {
+      const last = points.at(-1), ratings = points.filter(p => p.rating != null);
+      const summary = html`<div><b>${name}</b><small>${when(last)}</small></div><span class="end">${score(last)}</span>`;
+      if (points.length === 1) return html`<div class="row" key=${id}>${summary}</div>`;
+      return html`<details key=${id}>
+        <summary class="row" style="min-height:44px;cursor:pointer" onClick=${() => buzz()}>${summary}<${Icon} n="caret-down" size=${14}/></summary>
+        ${ratings.length > 1 && html`<${LineChart} label=${name + ' intensity'} height=${70} axis=${false} format=${v => v.toFixed(1)} points=${ratings.map(p => ({ x: when(p), y: p.rating }))}/>`}
+        ${points.slice(0, -1).reverse().map(p => html`<div class="row" key=${p.day + p.part}><div><small>${when(p)}</small></div><span class="end">${score(p)}</span></div>`)}
+      </details>`;
+    })}
+  </${Card}>`;
+}
+
 export default function Health() {
   useStore(); const day = dayKey(), [sheet, setSheet] = useState(null), close = () => setSheet(null);
   const found = findings(gather(), day).find(f => /^(sleep|water|run|workout|steps|weight|bedtime|food)/.test(f.id) && f.text.length <= 45);
@@ -187,6 +217,7 @@ export default function Health() {
   return html`<${Page} title="Health" editable synced=${syncedOldest('shortcut_1', 'shortcut_2')} sub=${found?.text}>
     <${Manage} onOpen=${setSheet}/><${Summary} day=${day} oz=${oz} hours=${hours} onGoal=${setSheet}/>
     ${!linked && html`<button class="card wide hx-link" onClick=${() => go('settings/health')}><${Icon} n="link" size=${16}/><span>Connect Apple Health</span><${Icon} n="caret-right" size=${13}/></button>`}
+    <${BodyHistory}/>
     <${Water} day=${day} onGoal=${setSheet}/><${Sleep} day=${day}/><${Steps} day=${day} onGoal=${setSheet}/><${Exercise} day=${day}/><${Weight} day=${day} onGoal=${setSheet}/><${Food} day=${day} onGoal=${setSheet}/>
     <${Running} day=${day}/><${WaterCharts} day=${day}/>
     <${Metrics} day=${day} kind="nutrition" list=${FOOD} daily title="Food" icon="bowl-food" c="orange"/><${Metrics} day=${day} kind="steps" list=${MOVING} daily title="Movement" icon="person-simple-walk" c="lime"/><${Metrics} day=${day} kind="steps" list=${BODY} title="Heart" icon="heartbeat" c="red"/>

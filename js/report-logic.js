@@ -45,7 +45,7 @@ export const RETIRED = [
 ];
 export const TITLES = {
   am: { brief: 'Good morning', follow: 'From yesterday', rest: 'Your night', body: 'Right now', today: 'Top 3', ahead: 'Looking forward', ideas: 'Quick ideas', journal: 'Anything on your mind?' },
-  pm: { rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Looking ahead', ideas: 'Quick ideas', journal: 'Anything else?' },
+  pm: { body: 'Body check-in', rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Looking ahead', ideas: 'Quick ideas', journal: 'Anything else?' },
 };
 /** One per turn. An odd count over 31, so asking every other day still visits them all. */
 export const DEEP = ['What did you avoid today, and why?', 'What are you getting better at?', 'What did you want but not say?', 'What would you tell a friend with your day?', 'What surprised you?', 'What did you do just for you?', 'What do people get wrong about you?', 'When were you patient?', 'What do you want to be known for?', 'What did you change your mind about?', 'Where did you show courage?', 'Which habit is helping most?', 'What do you want more of?', 'What do you want less of?', 'What are you curious about?', 'When did you feel calm?', 'What would 10-year-old you think of you?', 'Who did you show up for?', 'What would last year’s you think?', 'What felt easy that used to be hard?', 'What did you learn?', 'Any dream lately?', 'Which rule of yours is worth keeping?', 'Whose opinion matters most right now?', 'What would you do with a free Saturday?', 'What skill do you wish you had?', 'What rule do you live by?', 'What belief are you testing?', 'What are you saving for?', 'What makes you lose track of time?', 'Who do you admire lately?', 'Which fear is smaller than it was?', 'What song fits this week?', 'What do people come to you for?', 'What would you make with free time?'];
@@ -56,13 +56,13 @@ const askedOn = (part, theme, due) => { const qs = QUESTIONS.filter(q => q.part 
 /** Which screens to show. Ones with nothing to ask about are left out. `due`: ids asked today, all when not given. */
 export const stepsFor = (part, s = {}) => (part === 'am'
   ? ['brief', s.follow && 'follow', 'rest', 'body', 'today', 'ahead', s.ideas && 'ideas', 'journal']
-  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', (s.top3 || s.reach) && 'check', 'day', 'social', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', s.ideas && 'ideas', 'journal'])
-  .filter(id => id && askedOn(part, id, s.due));
+  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', (s.top3 || s.reach) && 'check', s.body && 'body', 'day', 'social', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', s.ideas && 'ideas', 'journal'])
+  .filter(id => id && ((id === 'body' && s.body) || askedOn(part, id, s.due)));
 
 export const filled = v => typeof v === 'string' ? !!v.trim() : Array.isArray(v) ? v.some(filled) : v != null && (typeof v !== 'object' || filled(v.a));
 const OWN = { rating: ['rating'], exam: ['exams'], journal: ['journal'] };
 /** Whether any question on this screen has an answer in the checkin doc. */
-export const stepAnswered = (part, step, doc) => (OWN[step] || QUESTIONS.filter(q => q.part === part && q.theme === step).map(q => q.id)).some(id => filled(doc?.[id]));
+export const stepAnswered = (part, step, doc) => (step === 'body' && !!(doc?.bodyAsked || doc?.symptoms?.length)) || (OWN[step] || QUESTIONS.filter(q => q.part === part && q.theme === step).map(q => q.id)).some(id => filled(doc?.[id]));
 /** Index to open at; steps.length is the finished report. `saved` is the step last on screen. */
 export function resumeStep(steps, doc, saved, part = doc?.part || 'am') {
   if (doc?.doneAt || saved === 'report') return steps.length;
@@ -82,25 +82,25 @@ const fmt = n => (Math.round(n * 10) / 10).toLocaleString('en-US'), cash = n => 
 export function nudges(facts, usualDay = {}, goals = {}) {
   const f = facts, so = !!f.soFar, misses = [], wins = [];
   const tile = (key, icon, n, label, next) => ({ key, icon, n, label, ...(next ? { next } : {}) }), miss = (...a) => misses.push(tile(...a)), win = (...a) => wins.push(tile(...a)), has = v => v != null;
-  const sleep = goals.sleepHours || 7, move = goals.exerciseMin || 30, goal = (v, g) => `${fmt(v)}/${fmt(g)}`, far = t => so ? `${t} so far` : t;
-  if (has(f.hours)) Math.round(f.hours * 10) / 10 < sleep ? miss('sleep', 'moon-stars', `${goal(f.hours, sleep)} h`, 'sleep', 'Earlier bedtime') : win('sleep', 'moon-stars', `${fmt(f.hours)} h`, 'sleep');
+  const sleep = goals.sleepHours || 8, move = goals.exerciseMin || 30, goal = (v, g) => `${fmt(v)}/${fmt(g)}`, far = t => so ? `${t} so far` : t;
+  if (has(f.hours)) Math.round(f.hours * 10) / 10 < sleep ? miss('sleep', 'moon-stars', `${goal(f.hours, sleep)} h`, 'sleep', 'Go to bed earlier') : win('sleep', 'moon-stars', `${fmt(f.hours)} h`, 'sleep');
   if (has(f.steps) && goals.stepGoal) f.steps < goals.stepGoal ? miss('steps', 'person-simple-walk', goal(f.steps, goals.stepGoal), far('steps'), '+15 min walk') : win('steps', 'person-simple-walk', fmt(f.steps), 'steps');
   if (has(f.spent) && has(usualDay.spent)) {
     if (f.spent >= usualDay.spent * 2 && f.spent - usualDay.spent >= 20) miss('spent', 'credit-card', cash(f.spent), `usual ${cash(usualDay.spent)}`, 'Wait on extras');
     else if (!so && f.spent <= usualDay.spent) win('spent', 'credit-card', cash(f.spent), 'under usual');
   }
-  if (has(f.oz) && goals.waterGoal) f.oz < goals.waterGoal ? miss('water', 'drop', `${goal(f.oz, goals.waterGoal)} oz`, far('water'), 'Fill a bottle') : win('water', 'drop', `${goal(f.oz, goals.waterGoal)} oz`, 'water');
+  if (has(f.oz) && goals.waterGoal) f.oz < goals.waterGoal ? miss('water', 'drop', `${goal(f.oz, goals.waterGoal)} oz`, far('water'), 'Drink more water') : win('water', 'drop', `${goal(f.oz, goals.waterGoal)} oz`, 'water');
   if (f.streak >= 3) win('streak', 'fire', `${f.streak}-day`, 'streak');
-  if (has(f.exercise)) f.exercise < move ? miss('exercise', 'person-simple-run', `${goal(f.exercise, move)} min`, far('exercise'), 'Short walk') : win('exercise', 'person-simple-run', `${fmt(f.exercise)} min`, 'exercise');
+  if (has(f.exercise)) f.exercise < move ? miss('exercise', 'person-simple-run', `${goal(f.exercise, move)} min`, far('exercise'), 'Plan a workout') : win('exercise', 'person-simple-run', `${fmt(f.exercise)} min`, 'exercise');
   if (has(f.calories) && goals.calorieGoal) {
     const r = f.calories / goals.calorieGoal, n = goal(f.calories, goals.calorieGoal);
-    if (r > 1.3) miss('calories', 'bowl-food', n, far('calories'), 'Lighter next meal');
-    else if (!so && r < .6) miss('calories', 'bowl-food', n, 'calories', 'One real meal');
+    if (r > 1.3) miss('calories', 'bowl-food', n, far('calories'), 'Plan a lighter meal');
+    else if (!so && r < .6) miss('calories', 'bowl-food', n, 'calories', 'Check your food log');
     else if (!so && r >= .9 && r <= 1.1) win('calories', 'bowl-food', n, 'calories');
   }
   if (has(f.protein) && goals.proteinGoal) f.protein < goals.proteinGoal * (so ? 1 : .8) ? miss('protein', 'bowl-food', `${goal(f.protein, goals.proteinGoal)} g`, far('protein'), 'Add eggs') : win('protein', 'bowl-food', `${fmt(f.protein)} g`, 'protein');
-  if (f.sugar > 90) miss('sugar', 'bowl-food', `${fmt(f.sugar)} g`, far('sugar'), 'Water over soda');
-  if (f.sodium > 3500) miss('sodium', 'bowl-food', `${fmt(f.sodium)} mg`, far('sodium'), 'Less salt');
+  if (f.sugar > 90) miss('sugar', 'bowl-food', `${fmt(f.sugar)} g`, far('sugar'), 'Swap soda for water');
+  if (f.sodium > 3500) miss('sodium', 'bowl-food', `${fmt(f.sodium)} mg`, far('sodium'), 'Use less salt');
   return { misses: misses.slice(0, 3), wins: wins.slice(0, 3) };
 }
 
@@ -222,7 +222,13 @@ export function feedDays(checkins, moments, today, { q = '', filter = 'all' } = 
   const by = new Map(), at = d => by.get(d) || by.set(d, { day: d, am: null, pm: null, moments: [] }).get(d), words = q.trim().toLowerCase();
   for (const c of checkins) if (c.day <= today && c.part) at(c.day)[c.part] = c;
   for (const m of [...moments].sort((a, b) => a.at < b.at ? -1 : 1)) if (m.day <= today && (filter === 'all' || !!m.good === (filter === 'good'))) at(m.day).moments.push(m);
-  return [...by.values()].filter(x => (filter === 'all' || x.moments.length) && (!words || (filter === 'all' ? textsOf(x) : x.moments.map(m => m.text)).some(t => t.toLowerCase().includes(words)))).sort((a, b) => a.day < b.day ? 1 : -1);
+  const matches = text => text.toLowerCase().includes(words);
+  return [...by.values()].filter(x => {
+    if (filter !== 'all' && !x.moments.length) return false;
+    if (!words) return true;
+    const texts = filter === 'all' ? textsOf(x) : x.moments.map(m => m.text);
+    return texts.some(matches) || x.moments.some(m => m.updates?.some(u => matches(u.text)));
+  }).sort((a, b) => a.day < b.day ? 1 : -1);
 }
 export const yearBack = day => `${day.slice(0, 4) - 1}${day.endsWith('02-29') ? '-02-28' : day.slice(4)}`;
 /** Something he wrote before, to ask how he feels about it now: after 3 days, then 7 days after that, then 30. Skipped once, it is let go. */
@@ -236,4 +242,30 @@ export function echoFor(moments, checkins, day) {
     due.push(m);
   }
   return due.sort((a, b) => (b.updates?.length || 0) - (a.updates?.length || 0) || !!a.good - !!b.good || (a.day < b.day ? -1 : 1))[0] || null;
+}
+
+// Keep an episode's ratings on their own reports. Editing an old day never pulls in future answers.
+export function bodyHistory(checkins) {
+  const groups = new Map();
+  for (const { day, part, symptoms } of checkins) for (const { id, name, rating } of symptoms || []) {
+    if (!groups.has(id)) groups.set(id, { id, name, points: [] });
+    groups.get(id).points.push({ day, part, rating });
+  }
+  const order = (a, b) => a.day.localeCompare(b.day) || a.part.localeCompare(b.part);
+  const all = [...groups.values()];
+  for (const item of all) item.points.sort(order);
+  return all.sort((a, b) => order(b.points.at(-1), a.points.at(-1)));
+}
+
+export function bodyFor(checkins, day, part) {
+  const earlier = checkins.filter(c => c.day < day || (c.day === day && c.part < part));
+  const open = bodyHistory(earlier).filter(x => x.points.at(-1).rating != null);
+  const ask = !checkins.some(c => c.day === day && c.part !== part && (c.bodyAsked || c.symptoms?.some(x => x.newIssue)));
+  return { open, ask };
+}
+
+export function moralFor(values, day, part) {
+  if (!values.length) return;
+  const sorted = [...values].sort((a, b) => a.id.localeCompare(b.id));
+  return sorted[(spot(day, sorted.length) * 2 + (part === 'pm' ? 1 : 0)) % sorted.length].title;
 }

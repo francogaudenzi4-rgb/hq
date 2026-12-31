@@ -111,6 +111,14 @@ export function tenScale(kind, d) {
   return out;
 }
 
+/** Watch exercise includes workouts. Use the higher total each day, never add the two. */
+export function exerciseMinutes(workouts = [], steps = []) {
+  const totals = new Map();
+  for (const { day, minutes } of workouts) if (day && minutes != null) totals.set(day, (totals.get(day) || 0) + minutes);
+  for (const { day, exerciseMin } of steps) if (day && exerciseMin != null) totals.set(day, Math.max(totals.get(day) || 0, exerciseMin));
+  return totals;
+}
+
 export const sum = a => a.reduce((x, y) => x + y, 0);
 export const avg = a => a.length ? sum(a) / a.length : 0;
 /** Our own estimate using Apple's published weights: duration 50, bedtime 30, interruptions 20. */

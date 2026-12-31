@@ -2,7 +2,7 @@
 // Everything is indexed once into Maps, so per-day loops never scan a list.
 import { counted as countedRows, dailySpend, isSpend, monthSpend, netWorthSeries, spentIn } from './finance.js';
 import { TAGS } from './report-logic.js';
-import { addDays, daysBetween, weekday, lastDays, toDate, checkId, habitStats, dayProgress, compare, sum, avg } from './logic.js';
+import { exerciseMinutes, addDays, daysBetween, weekday, lastDays, toDate, checkId, habitStats, dayProgress, compare, sum, avg } from './logic.js';
 
 export const KINDS = ['habit', 'check', 'water', 'sleep', 'workout', 'weight', 'checkin', 'nutrition', 'steps', 'readlog'];
 export const isRun = w => /run/i.test(w.type || '');
@@ -107,7 +107,7 @@ function record(map, today, min = 7) {
 /** Ranked [{id, icon, text, detail, strength}]. Comparisons describe what happened together, not causes. */
 export function findings(raw, today) {
   const data = counted(raw, today), out = [], add = (id, icon, text, detail, strength) => out.push({ id, icon, text, detail, strength });
-  const water = sumBy(data.water, w => w.oz), sleep = sumBy(data.sleep, s => s.hours), steps = sumBy(data.steps, s => s.steps), moved = sumBy(data.workout, w => w.minutes);
+  const water = sumBy(data.water, w => w.oz), sleep = sumBy(data.sleep, s => s.hours), steps = sumBy(data.steps, s => s.steps), moved = exerciseMinutes(data.workout, data.steps);
   const am = (data.checkin || []).filter(c => c.part === 'am'), night = (data.checkin || []).filter(c => c.part === 'pm');
   const rec = (id, icon, map, text, detail) => { const r = record(map, today); if (r) add(id, icon, text(r.n), detail(r), .5 + Math.min(r.n, 90) / 180); };
   rec('water-record', 'drop', water, n => `Most water in ${n} days`, r => `${fmt(r.v)} oz ${r.when}`);
@@ -173,11 +173,11 @@ export function findings(raw, today) {
   const rated = (id, icon, has, when, known = () => true) => compared(id, icon, compare([...rating.keys()].filter(known), has, d => rating.get(d)), 4,
     c => `${when}: days rate ${fmt(c.withIt)}, not ${fmt(c.without)}.`);
   rated('sleep-rating', 'star', d => sleep.get(d) >= 7.5, '7.5+ h sleep', d => sleep.has(d));
-  rated('workout-rating', 'star', d => moved.has(d), 'Exercise days');
+  rated('workout-rating', 'star', d => moved.get(d) > 0, 'Exercise days');
   const need = data.settings?.waterGoal; if (need) rated('water-rating', 'star', d => water.get(d) >= need, 'Water goal days', d => water.has(d));
   const calm = (id, has, when, known = () => true) => compared(id, 'brain', compare([...stress.keys()].filter(known), has, d => stress.get(d)), .8,
     c => `${when}: stress ${fmt(c.withIt, 1)}/10, not ${fmt(c.without, 1)}.`);
-  calm('workout-stress', d => moved.has(d), 'Exercise days');
+  calm('workout-stress', d => moved.get(d) > 0, 'Exercise days');
   calm('sleep-stress', d => sleep.get(d) >= 7.5, '7.5+ h sleep', d => sleep.has(d));
   versus('rating-week', 'star', rating, 4, (g, up) => `Day ratings ${up ? 'up' : 'down'} ${fmt(g)}`);
   versus('energy-week', 'lightning', energy, .8, (g, up) => `Energy ${up ? 'up' : 'down'} ${fmt(g, 1)}`);
@@ -221,7 +221,7 @@ export function daySeries(raw, today) {
   // A tracked day with no workout or purchase is a real zero, once that kind of thing has been logged at all.
   const zeros = m => { if (m.size) for (const d of tracked) if (!m.has(d)) m.set(d, 0); return m; };
   return {
-    sleep: sumBy(data.sleep, s => s.hours), water: sumBy(data.water, w => w.oz), exercise: zeros(sumBy(data.workout, w => w.minutes)),
+    sleep: sumBy(data.sleep, s => s.hours), water: sumBy(data.water, w => w.oz), exercise: zeros(exerciseMinutes(data.workout, data.steps)),
     calories: sumBy(data.nutrition, n => n.calories), rating: sumBy(pms, c => c.rating), energy: meanBy(data.checkin, c => c.energy),
     stress: sumBy(pms, c => c.stress), habits: sumBy(data.check, () => 1), spending: zeros(dailySpend(data.txn || [])),
     steps: sumBy(data.steps, s => s.steps),
@@ -303,7 +303,7 @@ export function lifeBalance(raw, today) {
       average('Sleep', v.sleep, 8, a => `${fmt(a, 1)}/8 h`),
       goalPart('Water', v.water, set.waterGoal, 'oz'),
       goalPart('Steps', v.steps, set.stepGoal, 'steps'),
-      (data.workout || []).length ? part('Exercise', sumOf(v.exercise) / (30 * week.length), `${fmt(sumOf(v.exercise))}/${30 * week.length} min, ${span}`) : null,
+      v.exercise.size ? part('Exercise', sumOf(v.exercise) / (30 * week.length), `${fmt(sumOf(v.exercise))}/${30 * week.length} min, ${span}`) : null,
       rating('Body feel', 'body', (data.checkin || []).filter(c => c.part === 'am'))]],
     ['Mind', [
       average('Day rating', v.rating, 100, a => `${fmt(a)}/100`),

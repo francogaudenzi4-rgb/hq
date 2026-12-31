@@ -2,6 +2,7 @@ import { QuoteLine } from '../parts.js';
 import { LifeCards, Lifts } from '../life.js';
 import { html, useState, Icon, Card, Page, Bars, LineChart, Radar, Heat, Meter, Facts, Ratio, buzz, num, shortDate, dayDate } from '../ui.js';
 import { useStore, list } from '../store.js';
+import { bodyHistory } from '../report-logic.js';
 import { Trends } from '../trends.js';
 import { dayKey, weekday, addDays, lastDays, daysBetween, toDate, sum, avg } from '../logic.js';
 import { counted, findings, dailyCompletion, byWeekday, habitTable, trackedDays, daySeries, goodDays, habitPairs, finishHours, lifeBalance, isRun } from '../insights.js';
@@ -122,11 +123,13 @@ export default function Stats() {
   const from = first > addDays(day, -59) ? first : addDays(day, -59), keys = lastDays(day, daysBetween(from, day) + 1);
   const shown = completion.slice(-365), pad = shown.length ? weekday(shown[0].day) : 0;
   const cells = [...Array.from({ length: pad }, (_, i) => ({ key: addDays(shown[0].day, i - pad), level: null })), ...shown.map(c => ({ key: c.day, level: c.pct == null ? null : c.pct / 100 }))];
+  const issues = bodyHistory(data.checkin), active = issues.filter(x => x.points.at(-1).rating != null).length;
   const wall = records(data, v, completion, table), st = startInfo(day);
   return html`<${Page} title="Stats" back="more" sub=${st.before ? `Resets ${shortDate(st.start)}` : `${days} ${days === 1 ? 'day' : 'days'} recorded`}>
     <${Balance} data=${{ ...raw, balance: list('balance') }} day=${day}/><${Findings} data=${data} day=${day}/><${Rating} v=${v} day=${day} keys=${keys}/><${Lifts} checkins=${data.checkin}/><${GoodDay} data=${data} day=${day}/>
     ${days > 0 && cells.length > 0 && html`<${Card} title="Habits, daily" icon="squares-four" c="gold" cls="wide"><${Heat} cells=${cells} label="Brighter: more done" format=${c => c.level == null ? 'No habits due' : `${Math.round(c.level * 100)}% of habits done`}/></${Card}>`}
     <${Habits} data=${data} day=${day}/><${Trends} title="Report answers"/>
+    ${issues.length > 0 && html`<${Card} title="Body check-ins" icon="heartbeat" c="lime" to="health"><${Facts} items=${[[active, "Active"], [issues.length - active, "Gone"]]}/></${Card}>`}
     ${days > 0 && html`<${Weekdays} v=${v} completion=${completion} day=${day}/>`}<${Hours} data=${data} day=${day}/><${Plans} data=${data}/>
     ${wall.length > 0 && html`<${Card} title="Records" icon="trophy" c="gold" cls="wide"><div class="hx-wall">${wall.map(([n, t, s]) => html`<${Stat} v=${n} t=${t} s=${s}/>`)}</div></${Card}>`}
     <${LifeCards}/><${Totals} data=${data} day=${day}/><${Months} data=${data} v=${v} completion=${completion} day=${day}/><${Pace} data=${data} day=${day} first=${first} days=${days}/><${Unlocks} v=${v} days=${days}/>
