@@ -64,7 +64,7 @@ function gap(a, b, key) {
 // ---- what HQ has learned ----
 const on = (key, test) => r => known(r[key]) ? test(r[key], r) : null;
 const WHEN = {
-  sleep: ['7.5+ h sleep', on('hours', v => v >= 7.5)], early: ['Asleep by midnight', on('bed', v => v <= 720)], phone: ['No phone in bed', on('phone', v => v === 'none')],
+  sleep: ['8+ h sleep', on('hours', v => v >= 8)], early: ['Asleep by midnight', on('bed', v => v <= 720)], phone: ['No phone in bed', on('phone', v => v === 'none')],
   caffeine: ['200+ mg caffeine', on('caffeine', v => v >= 200)], move: ['Exercise', on('exercise', v => v > 0)], steps: ['Step goal days', on('steps', (v, r) => r.stepGoal ? v >= r.stepGoal : null)],
   people: ['Time with people', on('people', v => v > 0)], scroll: ['Little scrolling', on('scroll', v => v <= 4)],
   fun: ['A fun day', on('fun', v => v > 0)], weekend: ['A weekend', r => [0, 6].includes(weekday(r.day))],

@@ -82,7 +82,7 @@ const fmt = n => (Math.round(n * 10) / 10).toLocaleString('en-US'), cash = n => 
 export function nudges(facts, usualDay = {}, goals = {}) {
   const f = facts, so = !!f.soFar, misses = [], wins = [];
   const tile = (key, icon, n, label, next) => ({ key, icon, n, label, ...(next ? { next } : {}) }), miss = (...a) => misses.push(tile(...a)), win = (...a) => wins.push(tile(...a)), has = v => v != null;
-  const sleep = goals.sleepHours || 8, move = goals.exerciseMin || 30, goal = (v, g) => `${fmt(v)}/${fmt(g)}`, far = t => so ? `${t} so far` : t;
+  const sleep = 8, move = goals.exerciseMin || 30, goal = (v, g) => `${fmt(v)}/${fmt(g)}`, far = t => so ? `${t} so far` : t;
   if (has(f.hours)) Math.round(f.hours * 10) / 10 < sleep ? miss('sleep', 'moon-stars', `${goal(f.hours, sleep)} h`, 'sleep', 'Go to bed earlier') : win('sleep', 'moon-stars', `${fmt(f.hours)} h`, 'sleep');
   if (has(f.steps) && goals.stepGoal) f.steps < goals.stepGoal ? miss('steps', 'person-simple-walk', goal(f.steps, goals.stepGoal), far('steps'), '+15 min walk') : win('steps', 'person-simple-walk', fmt(f.steps), 'steps');
   if (has(f.spent) && has(usualDay.spent)) {
@@ -123,7 +123,7 @@ export function pickSurprise(list, shown, day) {
 
 /** What went with his better days: only with 5 rated days both with and without it, and a gap worth mentioning. */
 export function betterDays(rows, min = 5) {
-  const F = [['7+ h sleep', r => r.hours != null ? r.hours >= 7 : null], ['Step goal', r => r.steps != null ? r.steps >= r.stepGoal : null], ['30+ min exercise', r => r.exercise != null ? r.exercise >= 30 : null], ['Water goal', r => r.oz != null ? r.oz >= r.waterGoal : null], ['No phone in bed', r => r.phoneBed ? r.phoneBed === 'none' : null], ['Little scrolling', r => r.scroll != null ? r.scroll <= 4 : null], ['Time with someone', r => r.with ? r.with.length > 0 : null], ['1+ h study', r => r.studyHours != null ? r.studyHours >= 1 : null]];
+  const F = [['8+ h sleep', r => r.hours != null ? r.hours >= 8 : null], ['Step goal', r => r.steps != null ? r.steps >= r.stepGoal : null], ['30+ min exercise', r => r.exercise != null ? r.exercise >= 30 : null], ['Water goal', r => r.oz != null ? r.oz >= r.waterGoal : null], ['No phone in bed', r => r.phoneBed ? r.phoneBed === 'none' : null], ['Little scrolling', r => r.scroll != null ? r.scroll <= 4 : null], ['Time with someone', r => r.with ? r.with.length > 0 : null], ['1+ h study', r => r.studyHours != null ? r.studyHours >= 1 : null]];
   return F.map(([t, has]) => { const c = compare(rows.filter(r => r.rating != null && has(r) != null), has, r => r.rating, min); return c && { text: t, withIt: c.withIt, without: c.without }; }).filter(c => c && c.withIt - c.without >= 4).sort((a, b) => (b.withIt - b.without) - (a.withIt - a.without)).slice(0, 4);
 }
 

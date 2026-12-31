@@ -124,8 +124,8 @@ export function findings(raw, today) {
   const days = [...trackedDays(data, today)];
   const compared = (id, icon, c, min, text) => { if (c && Math.abs(c.withIt - c.without) >= min) add(id, icon, text(c), `${c.n} days`, .4 + Math.min(.4, Math.abs(c.withIt - c.without) / min / 10)); };
   const energy = meanBy(data.checkin, c => c.energy), pair = (a, b) => `${a}/10, not ${b}.`;
-  compared('sleep-energy', 'lightning', compare(days, d => sleep.get(d) >= 7.5, d => sleep.has(d) ? energy.get(d) : null), .8,
-    c => `7.5+ h sleep: energy ${pair(fmt(c.withIt, 1), fmt(c.without, 1))}`);
+  compared('sleep-energy', 'lightning', compare(days, d => sleep.get(d) >= 8, d => sleep.has(d) ? energy.get(d) : null), .8,
+    c => `8+ h sleep: energy ${pair(fmt(c.withIt, 1), fmt(c.without, 1))}`);
 
   // Ratings from the morning and night reports. Each side needs 5 answered days.
   const paired = (id, icon, rows, key, yes, known, text) => { const m = meanBy(rows, c => c[key]); compared(id, icon, compare([...m.keys()].filter(known), yes, d => m.get(d)), .8, c => text(pair(fmt(c.withIt, 1), fmt(c.without, 1)))); };
@@ -172,13 +172,13 @@ export function findings(raw, today) {
   const pms = (data.checkin || []).filter(c => c.part === 'pm'), rating = sumBy(pms, c => c.rating), stress = sumBy(pms, c => c.stress);
   const rated = (id, icon, has, when, known = () => true) => compared(id, icon, compare([...rating.keys()].filter(known), has, d => rating.get(d)), 4,
     c => `${when}: days rate ${fmt(c.withIt)}, not ${fmt(c.without)}.`);
-  rated('sleep-rating', 'star', d => sleep.get(d) >= 7.5, '7.5+ h sleep', d => sleep.has(d));
+  rated('sleep-rating', 'star', d => sleep.get(d) >= 8, '8+ h sleep', d => sleep.has(d));
   rated('workout-rating', 'star', d => moved.get(d) > 0, 'Exercise days');
   const need = data.settings?.waterGoal; if (need) rated('water-rating', 'star', d => water.get(d) >= need, 'Water goal days', d => water.has(d));
   const calm = (id, has, when, known = () => true) => compared(id, 'brain', compare([...stress.keys()].filter(known), has, d => stress.get(d)), .8,
     c => `${when}: stress ${fmt(c.withIt, 1)}/10, not ${fmt(c.without, 1)}.`);
   calm('workout-stress', d => moved.get(d) > 0, 'Exercise days');
-  calm('sleep-stress', d => sleep.get(d) >= 7.5, '7.5+ h sleep', d => sleep.has(d));
+  calm('sleep-stress', d => sleep.get(d) >= 8, '8+ h sleep', d => sleep.has(d));
   versus('rating-week', 'star', rating, 4, (g, up) => `Day ratings ${up ? 'up' : 'down'} ${fmt(g)}`);
   versus('energy-week', 'lightning', energy, .8, (g, up) => `Energy ${up ? 'up' : 'down'} ${fmt(g, 1)}`);
   versus('stress-week', 'brain', stress, .8, (g, up) => `Stress ${up ? 'up' : 'down'} ${fmt(g, 1)}`);
@@ -232,7 +232,7 @@ export function daySeries(raw, today) {
 export function goodDays(raw, today) {
   const data = counted(raw, today), v = daySeries(data, today), done = doneFn(data), days = [...v.rating.keys()].filter(d => d <= today), out = [];
   const test = (id, label, has, known = () => true) => { const c = compare(days.filter(known), has, d => v.rating.get(d)); if (c) out.push({ id, label, ...c, diff: c.withIt - c.without }); };
-  test('sleep', '7.5 hours of sleep or more', d => v.sleep.get(d) >= 7.5, d => v.sleep.has(d));
+  test('sleep', '8 hours of sleep or more', d => v.sleep.get(d) >= 8, d => v.sleep.has(d));
   const goal = data.settings?.waterGoal; if (goal) test('water', 'Water goal reached', d => v.water.get(d) >= goal, d => v.water.has(d));
   for (const h of data.habit || []) if (!h.archived) test(h.id, h.name, d => done(d, h.id), d => !h.start || d >= h.start || preview(data, today));
   return out.sort((a, b) => b.diff - a.diff);
