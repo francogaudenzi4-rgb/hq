@@ -1,6 +1,6 @@
 // Music: the sums behind the page, calls to the `spotify` server function, and the player shared by Home and the Music page.
-import { html, useState, useEffect, Icon, Card, Empty, Sheet, Field, toast, ago, buzz, dayDate, useEditing } from './ui.js';
-import { sb, demo, sync, list, feed } from './store.js';
+import { html, useState, useEffect, Icon, Card, Empty, Sheet, Field, Synced, toast, buzz, dayDate, useEditing } from './ui.js';
+import { sb, demo, sync, list, feed, syncedAt } from './store.js';
 import { addDays, dayKey, lastDays } from './logic.js';
 import { startInfo } from './data.js'; import { weekStart } from './insights.js'; import { SUPABASE_URL } from './config.js';
 // Spotify's own white logo, unchanged. Their rules want it wherever their songs and covers are shown.
@@ -83,17 +83,17 @@ export const SongName = ({ s, kind = 'track' }) => html`<a class="mu-name" href=
 /** Shown when his Spotify app is asleep. Nothing plays until he taps play in the frame. */
 export function NoDevice() {
   const p = usePlayer(), s = p.ask; if (!s) return null; const where = DEVICE === 'Smartphone' ? 'phone' : 'computer';
-  return html`<${Sheet} title="Open Spotify first" onClose=${() => setP({ ask: null })}><p>HQ plays through your Spotify app, and it is not open on this ${where}.</p>
+  return html`<${Sheet} title="Open Spotify first" onClose=${() => setP({ ask: null })}><p>Spotify is not open on this ${where}.</p>
     <a class="btn wide mu-out" href=${s.id ? linkTo(s.kind || 'track', s.id) : 'https://open.spotify.com'} target="_blank" rel="noopener" onClick=${() => { buzz(); setP({ ask: null }); }}><${Icon} n="arrow-square-out" size=${18}/>${s.id ? 'Play on Spotify' : 'Open Spotify'}</a>
-    <p class="quiet">Start any song there, then come back. After that HQ can play, pause and skip.</p>
-    ${s.id && html`<iframe class="mu-embed" title=${`Spotify player: ${s.name}`} src=${`https://open.spotify.com/embed/${s.kind || 'track'}/${s.id}`} height="152" loading="lazy" allow="encrypted-media; clipboard-write; fullscreen; picture-in-picture"></iframe><p class="quiet">Or press play above. It may be a short preview if this browser is not signed in to Spotify.</p>`}</${Sheet}>`;
+    <p class="quiet">Start a song there, then come back.</p>
+    ${s.id && html`<iframe class="mu-embed" title=${`Spotify player: ${s.name}`} src=${`https://open.spotify.com/embed/${s.kind || 'track'}/${s.id}`} height="152" loading="lazy" allow="encrypted-media; clipboard-write; fullscreen; picture-in-picture"></iframe><p class="quiet">Or play above (maybe a preview).</p>`}</${Sheet}>`;
 }
 /** Small card for Home. Shows nothing until Spotify is connected. */
 export function MusicCard() {
   const p = usePlayer(), f = feed('spotify'), today = dayKey(); if (!f?.data) return null;
   const s = weekPick(f.data.top, today);
-  return html`<${Card} half title="Song of the week" icon="music-notes" c="violet">${s ? html`<div class="mu-row"><${Cover} s=${s} size=${48}/><${SongName} s=${s}/></div>` : html`<p class="quiet">Shows up once Spotify knows your favorites.</p>`}
-    <a class="mu-open" href="#/music" onClick=${buzz}><b>Music</b><small>From your favorites</small><${Icon} n="caret-right" size=${13}/></a><div class="mu-foot"><${SpotifyLogo}/>${s && html`<button class="mu-btn" aria-label=${`Play ${s.name}`} disabled=${!!p.busy} onClick=${() => playSongs([s])}><${Glyph} n="play"/></button>`}</div>
+  return html`<${Card} half title="Song of the week" icon="music-notes" c="violet">${s ? html`<div class="mu-row"><${Cover} s=${s} size=${48}/><${SongName} s=${s}/></div>` : html`<p class="quiet">No favorites yet</p>`}
+    <a class="mu-open" href="#/music" onClick=${buzz}><b>Music</b><small></small><${Icon} n="caret-right" size=${13}/></a><div class="mu-foot"><${SpotifyLogo}/>${s && html`<button class="mu-btn" aria-label=${`Play ${s.name}`} disabled=${!!p.busy} onClick=${() => playSongs([s])}><${Glyph} n="play"/></button>`}</div>
     ${(p.err || f.error) && html`<p class="down mu-err" role="alert">${p.err || f.error}</p>`}<${NoDevice}/></${Card}>`;
 }
 
@@ -121,7 +121,7 @@ export function SpotifySetup() {
   const save = e => { e.preventDefault(); run(async () => { await call('saveApp', { clientId: id }); setId(''); setChange(false); await load(); toast('Client ID saved. Now sign in.'); }); };
   return html`<${Card} cls="wide" title=${st.connected ? 'Spotify is connected' : st.hasApp ? 'Now sign in to Spotify' : 'Connect Spotify'} icon="music-notes" c="violet"><div class="form">
     ${st.error && html`<p class="down" role="alert">${st.error}</p>`}
-    ${st.connected && html`<p class="quiet">${st.syncedAt ? `New songs checked ${ago(st.syncedAt)}.` : 'No songs checked yet.'}${st.endsAt ? ` Spotify asks for a new sign-in on ${dayDate(st.endsAt.slice(0, 10))}.` : ''}</p>`}
+    ${st.connected && html`<p class="quiet"><${Synced} at=${syncedAt('spotify')}/>${st.endsAt ? ` Sign-in ends ${dayDate(st.endsAt.slice(0, 10))}` : ''}</p>`}
     ${(!st.hasApp || change) && html`<ol class="mu-steps">${STEPS.map(s => html`<li><b>${s.t}</b>${s.d.map(d => html`<small>${d}</small>`)}${s.link && html`<a class="mu-copy" href=${s.link} target="_blank" rel="noopener" onClick=${buzz}><span>${s.link}</span><i>Open</i></a>`}${s.copy && html`<button class="mu-copy" type="button" onClick=${() => copy(s.copy)}><span>${s.copy}</span><i>Copy</i></button>`}</li>`)}</ol>
       <form class="form" onSubmit=${save}><${Field} label="Client ID"><input required autocomplete="off" autocapitalize="off" spellcheck="false" value=${id} onInput=${e => setId(e.target.value)}/></${Field}><button class="btn" disabled=${demo || busy}>${busy ? 'One moment' : 'Save client ID'}</button></form>`}
     ${st.hasApp && !change && html`${url ? html`<a class="btn mu-out" href=${url} target="_blank" rel="noopener" onClick=${buzz}>Open Spotify's sign-in page</a><p class="quiet">Press Agree there. When it says Done, come back to HQ.</p>` : html`<button class=${'btn' + (fresh ? ' soft' : '')} disabled=${demo || busy} onClick=${() => run(async () => setUrl((await call('connect')).url))}>${busy ? 'One moment' : st.connected || st.problem ? 'Sign in again' : 'Connect'}</button>`}

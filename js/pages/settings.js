@@ -1,8 +1,8 @@
-import { html, useState, useEffect, Empty, Password, Icon, Card, Field, Page, Donut, Meter, toast, ago, num, money, go, buzz, burst, useEditing } from '../ui.js';
+import { html, useState, useEffect, Empty, Password, Icon, Card, Field, Page, Donut, Meter, Facts, Synced, toast, ago, num, money, go, buzz, burst, useEditing } from '../ui.js';
 import { useStore, sb, demo, status, sync, feed, conn, setConn, get, list, settings, saveSettings, exportAll, currentUser, notify } from '../store.js';
 import { SUPABASE_URL } from '../config.js';
 import { cleanConnection } from '../people-logic.js';
-import { needsInstall, pushState, enablePush, disablePush, sendTest, saveTimeZone } from '../push.js';
+import { needsInstall, pushState, enablePush, disablePush, saveTimeZone } from '../push.js';
 import { GUIDES, PROVIDERS } from '../guides.js';
 import { SpotifySetup } from '../music.js';
 import { lockAvailable, lockEnabled, enableLock, disableLock } from '../lock.js';
@@ -52,7 +52,7 @@ function LockSwitch() {
   // The switch moves at once and goes back if Face ID is not finished. Nothing may be awaited before enableLock.
   const tap = () => run(async () => { if (on) { disableLock(); return setOn(false); } setOn(true); try { await enableLock(); } catch (e) { setOn(false); throw e; } });
   return html`<${Switch} icon="lock-key" c="cyan" title="Face ID lock" on=${on} busy=${busy} err=${err} disabled=${demo || (!on && !can)} onTap=${tap}
-    sub=${demo ? 'Off in the preview' : can === false && !on ? 'This browser has no Face ID' : 'Locks after 5 minutes away'}/>`;
+    sub=${demo ? 'Off in the preview' : can === false && !on ? 'No Face ID here' : 'Locks after 5 min away'}/>`;
 }
 /** The switch on this device is not enough: the server must hold this device's row too. */
 const registered = async () => { try { const s = await (await navigator.serviceWorker.getRegistration()).pushManager.getSubscription(); const { data, error } = await sb.from('push_subs').select('endpoint').eq('endpoint', s.endpoint); return !!error || data.length > 0; } catch { return true; } };
@@ -61,25 +61,21 @@ function Notifications() {
   const check = async () => { let s = await pushState().catch(() => 'unsupported'); if (s === 'on' && !await registered()) s = 'off'; setState(s); };
   useEffect(() => { check(); }, []);
   // enablePush is the first thing awaited: iPhones only ask for permission straight from a tap.
-  const turnOn = () => run(async () => { let timer; try { await Promise.race([enablePush(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('It took too long. Close HQ, open it again and retry.')), 30000); })]); saveSettings({ reminders: true }); } catch (e) { throw new Error(`Notifications are still off. ${e.message}`); } finally { clearTimeout(timer); await check(); } });
-  const where = onPhone() ? 'phone' : 'computer';
-  const why = install ? 'Open HQ from its Home Screen icon first. In Safari tap Share, then "Add to Home Screen", then open the new icon.' : { demo: 'Off in the preview.', denied: onPhone() ? 'They are blocked. Open the iPhone Settings app, tap Notifications, tap HQ, turn on "Allow Notifications".' : 'They are blocked. Allow notifications for this site in the browser.', unsupported: 'This browser cannot show notifications.' }[state];
-  return html`<${Card} cls="wide" title="Notifications" icon="bell"><p class="big-state" role="status">${state ? `Notifications are ${on ? 'on' : 'off'} on this ${where}` : 'Checking notifications'}</p>
-    <p class="quiet">${why || 'A nudge when a habit is still not checked off, and for water, to-dos and birthdays.'}</p>${!install && onPhone() && html`<p class="quiet">iPhone only allows this when HQ is opened from its Home Screen icon.</p>`}
-    <div class="form">${!on && !install && state === 'off' && html`<button class="btn" disabled=${busy} onClick=${turnOn}>${busy ? 'Turning on' : 'Turn on notifications'}</button>`}
-      ${on && html`<button class="btn soft" disabled=${busy} onClick=${() => run(async () => { await sendTest(); toast('Test sent'); })}>Send a test</button><button class="btn soft" disabled=${busy} onClick=${() => run(async () => { try { await disablePush(); } finally { await check(); } })}>Turn off</button>`}<${Err} text=${err}/></div></${Card}>`;
+  const turnOn = async () => { let timer; try { await Promise.race([enablePush(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('It took too long. Close HQ, open it again and retry.')), 30000); })]); saveSettings({ reminders: true }); } catch (e) { throw new Error(`Still off. ${e.message}`); } finally { clearTimeout(timer); await check(); } };
+  const turnOff = async () => { try { await disablePush(); } finally { await check(); } };
+  const why = install ? 'First: Safari, Share, "Add to Home Screen", then open that icon.' : { demo: 'Off in the preview', denied: onPhone() ? 'Blocked. iPhone Settings, Notifications, HQ, Allow.' : 'Blocked. Allow them in the browser.', unsupported: 'Not possible in this browser' }[state];
+  return html`<${Switch} icon="bell" c="gold" title="Notifications" on=${on} busy=${busy} err=${err} disabled=${!on && (install || state !== 'off')} onTap=${() => run(on ? turnOff : turnOn)}
+    sub=${why || (state ? (on ? 'On' : 'Off') : 'Checking')}/>`;
 }
 
 function Main() {
   const all = connections(), done = all.filter(c => c.ok), todo = all.filter(c => !c.ok), s = settings(), here = onPhone() ? 'phone' : 'laptop';
-  const next = todo.find(c => !c.on || c.on === here) || todo[0];
+  const next = todo.find(c => !c.on || c.on === here) || todo[0], count = `${done.length}/${all.length} connected`;
   return html`<${Page} title="Settings" back="more">
-    <${Notifications}/>
-    <${Card} cls="wide" title=${`${done.length} of ${all.length} connected`} icon="link">${next ? html`<a class="btn soft next" href=${'#/settings/' + next.id} onClick=${buzz}>Next: ${next.title}</a>` : html`<p class="quiet">Everything is set up.</p>`}<${Row} to="byhand" icon="note-pencil" title="Add by hand" sub="What cannot connect"/></${Card}>
-    <div class="wide set-cols"><${Card} title="This device" icon="device-mobile"><${LockSwitch}/></${Card}>
-    ${todo.length > 0 && html`<${Card} title="To connect, easiest first" icon="link">${todo.map(c => html`<${Row} key=${c.id} to=${c.id} icon=${c.icon} c=${c.c} title=${c.title} sub=${c.gives} end=${c === next ? 'Next' : c.on && c.on !== here ? `On your ${c.on}` : ''}/>`)}</${Card}>`}
-    ${done.length > 0 && html`<${Card} title="Connected" icon="check-circle">${done.map(c => html`<${Row} key=${c.id} to=${c.id} icon=${c.icon} c=${c.c} title=${c.title} sub=${c.gives} end="Done" ok/>`)}</${Card}>`}
-    <${Card} title="App" icon="gear"><${Row} to="goals" icon="target" c="orange" title="Goals and profile" sub=${`${s.waterGoal} oz water, ${num(s.calorieGoal)} calories`}/><${Row} to="data" icon="cloud-check" c="blue" title="Your data" sub="Backup, password, sign out"/></${Card}></div>
+    <div class="wide set-cols"><${Card} title="This device" icon="device-mobile"><${Notifications}/><${LockSwitch}/></${Card}>
+    <${Card} title="App" icon="gear"><${Row} to="goals" icon="target" c="orange" title="Goals and profile" sub=${`${num(s.waterGoal)} oz, ${num(s.calorieGoal)} cal`}/><${Row} to="byhand" icon="note-pencil" title="Add by hand"/><${Row} to="data" icon="cloud-check" c="blue" title="Your data" sub="Backup, password, sign out"/></${Card}>
+    ${todo.length > 0 && html`<${Card} title=${count} icon="link">${todo.map(c => html`<${Row} key=${c.id} to=${c.id} icon=${c.icon} c=${c.c} title=${c.title} end=${c === next ? 'Next' : c.on && c.on !== here ? `On your ${c.on}` : ''}/>`)}</${Card}>`}
+    ${done.length > 0 && html`<${Card} title=${todo.length ? 'Connected' : count} icon="check-circle">${done.map(c => html`<${Row} key=${c.id} to=${c.id} icon=${c.icon} c=${c.c} title=${c.title} end="Done" ok/>`)}</${Card}>`}</div>
   </${Page}>`;
 }
 
@@ -111,8 +107,8 @@ function Address({ manage }) {
     const { error } = await sb.from('ingest_tokens').delete().neq('token_hash', await print(address)); if (error) throw new Error('Could not turn off the old addresses. Try again.');
     await loadAddress(); toast('Old addresses are off');
   }); };
-  return html`<div class="address">${address ? html`<code class="token">${address}</code><button class="btn soft" onClick=${() => copy(address)}>Copy address</button><p class="quiet">Private. Use this same one everywhere.</p>`
-    : html`${others > 0 && html`<p class="quiet">You made one before, and it still works. Adding another does not change it.</p>`}<button class="btn soft" disabled=${demo || busy || !known} onClick=${make}>${others ? 'Add an address' : 'Make my address'}</button>`}
+  return html`<div class="address">${address ? html`<code class="token">${address}</code><button class="btn soft" onClick=${() => copy(address)}>Copy address</button><p class="quiet">Keep it private</p>`
+    : html`${others > 0 && html`<p class="quiet">Your old one still works</p>`}<button class="btn soft" disabled=${demo || busy || !known} onClick=${make}>${others ? 'Add an address' : 'Make my address'}</button>`}
     ${manage && address && others > 0 && html`<button class="btn bad" disabled=${busy} onClick=${drop}>Turn off old addresses (${others})</button>`}
     <${Err} text=${err}/></div>`;
 }
@@ -126,7 +122,7 @@ function Steps({ id }) {
       <button class="num" aria-pressed=${!!done[k]} aria-label=${`Step ${i + 1} done`} onClick=${e => tick(k, e.currentTarget)}>${done[k] ? html`<${Icon} n="check"/>` : i + 1}</button>
       <div><h3>${s.t}</h3>${s.d.map(l => html`<p>${l}</p>`)}${s.address && (id === 'google' && address ? html`<p>The script you copied above already has it.</p>` : html`<${Address}/>`)}${s.copy && html`<div class="chips">${s.copy.map(c => html`<button class="chip mono" aria-label=${c.length > 90 ? null : `Copy ${c}`} onClick=${() => copy(c)}>${c.length > 90 ? 'Copy this text' : c}</button>`)}</div>`}</div></li>`; })}</ol>`;
   const table = rows => html`<table class="lines"><thead><tr><th>Line</th><th>Box</th><th>Pick</th></tr></thead><tbody>${rows.map(([line, box, pick = 'Value']) => html`<tr key=${line}><td>${line}:</td><td>${box}</td><td>${pick}</td></tr>`)}</tbody></table><p class="quiet">A "?" means the name is not checked: pick the closest one.</p>`;
-  const count = (steps, key) => `${steps.filter((_, i) => done[`${key}:${i}`]).length} of ${steps.length} done`;
+  const count = (steps, key) => `${steps.filter((_, i) => done[`${key}:${i}`]).length}/${steps.length} done`;
   if (g.parts) return parts.map(p => { const key = `${id}:${p.title}`; return html`<details class="card wide fold" key=${key} open=${p.open}><summary>${p.title}${p.steps && html`<small>${count(p.steps, key)}</small>`}</summary>${p.steps ? list(p.steps, key) : table(p.table)}</details>`; });
   const body = html`<${Meter} value=${g.steps.filter((_, i) => done[`${id}:${i}`]).length} max=${g.steps.length} label="Steps done"/>${list(g.steps, id)}`;
   // A long guide for something already connected stays closed until asked for.
@@ -174,7 +170,7 @@ function GoogleSetup({ id }) {
   useEffect(() => { run(load, true); if (demo) return; const i = setInterval(() => !document.hidden && sync(), 15000); return () => clearInterval(i); }, []);
   return html`${onPhone() && html`<${Laptop}>Google's script page needs a computer. Open HQ there and come back to this screen.</${Laptop}>`}
     <${Live} at=${f?.data && !f.error ? f.fetched_at : null} waiting=${f?.error || 'Waiting for the first data...'}/>
-    <${Card} cls="wide" title="Your script" icon="cloud-check" c="cyan"><p class="quiet">${address ? 'Your private address is already filled in.' : 'Make your address first and it is filled in for you.'}</p><${Address}/>
+    <${Card} cls="wide" title="Your script" icon="cloud-check" c="cyan"><p class="quiet">${address ? 'Address filled in' : 'Make your address first'}</p><${Address}/>
       <button class="btn wide" disabled=${busy} onClick=${() => script ? copy(script.replace(BLANK, () => address || BLANK)) : run(load)}>${script || busy ? 'Copy the script' : 'Load the script'}</button><${Err} text=${err}/></${Card}>
     <${Steps} id=${id}/><${Stuck} text=${GUIDES[id]?.stuck}/>`;
 }
@@ -201,7 +197,7 @@ function PhoneSetup({ id }) {
   const ask = () => run(async () => { setRes('checking'); try { setRes(await check() || 'none'); } catch (e) { setRes(''); throw e; } });
   useEffect(() => { const f = () => !document.hidden && check().catch(() => {}); f(); const i = setInterval(f, 10000); return () => clearInterval(i); }, [id]);
   const g = GUIDES[id];
-  return html`${!onPhone() && html`<p class="quiet wide">This one is built on the iPhone. Open HQ there and follow along.</p>`}
+  return html`${!onPhone() && html`<p class="quiet wide">Set this up on your iPhone.</p>`}
     <${Live} at=${at || here}/>
     ${id === 'health' && html`<${LastSent}/>`}
     <${Steps} id=${id}/>
@@ -257,8 +253,8 @@ function Provider({ p, s, reload, editing }) {
   const full = p.id === 'plaid' && s && s.used >= s.max;
   return html`<${Card} cls="wide" title=${p.title} icon=${p.icon} c="green">
     ${s?.error && html`<p class="trouble" role="alert"><${Icon} n="warning" fill size=${18}/>${s.error}</p>`}
-    ${p.id === 'plaid' && s?.hasKeys && html`<p class="quiet">${s.used} of ${s.max} free bank links used. Removing one does not give it back.</p><${Meter} value=${s.used} max=${s.max} label="Bank links used"/>`}
-    ${links.map(l => html`<div class="linked" key=${l.id}><div class="row"><div><b>${l.name}</b><small>${l.updatedAt ? `Updated ${ago(l.updatedAt)}` : 'Not updated yet'}</small></div>${l.error && p.button && html`<button class="chip c-gold" disabled=${busy} onClick=${() => open(l.id)}>Repair</button>`}${editing && html`<button class="chip" disabled=${busy} onClick=${() => { if (confirm(`Disconnect ${l.name}? History stays.${p.id === 'plaid' ? ' The free link is not given back.' : ''}`)) run(async () => { const r = await (await bank()).disconnect(l.id); toast(r?.message || 'Disconnected'); await reload(); }); }}>Disconnect</button>`}</div>
+    ${p.id === 'plaid' && s?.hasKeys && html`<p class="quiet">${s.used}/${s.max} free links used</p><${Meter} value=${s.used} max=${s.max} label="Bank links used"/>`}
+    ${links.map(l => html`<div class="linked" key=${l.id}><div class="row"><div><b>${l.name}</b>${l.updatedAt ? html`<${Synced} at=${l.updatedAt}/>` : html`<small>Not synced yet</small>`}</div>${l.error && p.button && html`<button class="chip c-gold" disabled=${busy} onClick=${() => open(l.id)}>Repair</button>`}${editing && html`<button class="chip" disabled=${busy} onClick=${() => { if (confirm(`Disconnect ${l.name}? History stays.${p.id === 'plaid' ? ' The free link is not given back.' : ''}`)) run(async () => { const r = await (await bank()).disconnect(l.id); toast(r?.message || 'Disconnected'); await reload(); }); }}>Disconnect</button>`}</div>
       ${l.error ? html`<p class="trouble" role="alert"><${Icon} n="warning" fill size=${18}/>${l.error}</p>` : !l.accounts?.length && html`<p class="trouble">Linked, but no accounts have come back.</p>`}${l.note && html`<p class="quiet">${l.note}</p>`}
       ${(l.accounts || []).map(a => html`<div class="row acct" key=${a.id}><div><small>${a.name}${a.mask ? ` ••${a.mask}` : ''}</small></div><span class="end">${money(a.amount)}</span></div>`)}</div>`)}
     ${s?.hasKeys && html`<div class="form">${p.button && (url ? html`<a class="btn" href=${url} onClick=${buzz}>Open the secure sign-in page</a>` : html`<button class="btn" disabled=${busy || full} onClick=${() => open()}>${busy ? 'One moment' : full ? 'All free links used' : p.button}</button>`)}
@@ -277,7 +273,7 @@ function Banks({ id }) {
     await (await import('../banks.js')).syncNow(); const now = await load(), all = shown.map(p => outcome(now[p.id]));
     if (all.some(o => o.error)) throw new Error('Some accounts did not update. The reason is shown above.'); if (!all.some(o => o.accounts)) throw new Error('No accounts came back.'); toast('Updated');
   });
-  return html`<p class="quiet wide">${busy && !s ? 'Checking your links' : `${counted(total)} linked. All of this is free: if a page asks for a card, close it.`}</p>
+  return html`<p class="quiet wide">${busy && !s ? 'Checking your links' : `${counted(total)} linked. Free: never enter a card.`}</p>
     ${onPhone() && !linked && id !== 'polymarket' && html`<${Laptop}>Sign-in pages are less reliable from the iPhone home screen.</${Laptop}>`}
     ${shown.map(p => html`<${Provider} key=${p.id} p=${p} s=${s?.[p.id]} reload=${load} editing=${editing}/>`)}
     ${linked && html`<button class="btn soft wide" disabled=${busy} onClick=${update}>Update balances now</button>`}
@@ -293,10 +289,6 @@ function Goals() {
   const save = e => { e.preventDefault(); buzz(); saveSettings(Object.fromEntries(PROFILE.map(([k]) => [k, k === 'name' ? f[k].trim() : f[k] === '' ? null : +f[k]]).filter(([, v]) => v != null))); toast('Saved'); };
   return html`<${Card} cls="wide" title="Goals and profile" icon="target" c="orange"><form class="form" onSubmit=${save}>${PROFILE.map(([k, l]) => html`<${Field} key=${k} label=${l}><input type=${k === 'name' ? 'text' : 'number'} inputmode=${k === 'name' ? 'text' : 'decimal'} min="1" step="any" value=${f[k]} onInput=${e => set({ ...f, [k]: e.target.value })}/></${Field}>`)}<button class="btn">Save</button></form></${Card}>`;
 }
-
-// ---- what nothing can send ----
-const BY_HAND = [['school/grades', 'graduation-cap', 'Grades and GPA', 'Canvas sends due dates only'], ['today', 'drop', 'Water and habits', 'One tap each day'], ['money', 'wallet', 'Cash and accounts that cannot link', 'Balances you type'], ['fun', 'guitar', 'Books and pages read', 'Films can come from Letterboxd'], ['report', 'note-pencil', 'Morning and night', 'How you feel and how the day went']];
-const ByHand = () => html`<${Card} cls="wide" title="Nothing sends these, so enter them here" icon="note-pencil">${BY_HAND.map(([to, icon, title, why]) => html`<a class="row set" key=${title} href=${'#/' + to} onClick=${buzz}><span class="dot"><${Icon} n=${icon} fill/></span><div><b>${title}</b><small>${why}</small></div><${Icon} n="caret-right" size=${13}/></a>`)}</${Card}>`;
 
 // ---- your data ----
 const AREAS = [['Habits', ['habit', 'check'], 'gold'], ['Water', ['water', 'waterbtn'], 'cyan'], ['Body', ['weight', 'sleep', 'workout', 'nutrition', 'steps'], 'lime'], ['Journal', ['checkin', 'moment'], 'violet'], ['Money', ['account', 'balance', 'txn', 'job'], 'green'], ['People', ['person', 'contact', 'stranger', 'relation', 'photo'], 'pink'], ['Plans and school', ['todo', 'goal', 'course', 'laundry'], 'blue'], ['Fun', ['fun', 'movie', 'book', 'readlog'], 'orange']];
@@ -318,8 +310,8 @@ function Data() {
     const warn = status.pending ? `${status.pending} changes are not saved online yet. They stay on this device and are sent the next time you sign in here. ` : '';
     if (confirm(warn + 'Sign out? You will need your email and password to get back in.')) run(async () => { await disablePush().catch(() => {}); const { error } = await sb.auth.signOut({ scope: 'local' }); if (error) throw error; localStorage.removeItem(addressKey()); disableLock(); location.reload(); });
   };
-  const saved = demo ? 'This is sample data, so nothing is sent.' : status.error ? `Not saved online yet: ${status.error}` : !status.online ? 'You are offline. Changes wait on this device.' : status.pending ? `${status.pending} changes waiting to be sent.` : `Everything you log is saved online and backed up every night.${status.lastSync ? ` Last saved ${ago(status.lastSync)}.` : ''}`;
-  return html`<${Card} cls="wide" title="Saved" icon="cloud-check"><p>${saved}</p></${Card}>
+  const problem = demo ? 'Sample data, nothing is sent' : status.error ? `Not saved online yet: ${status.error}` : !status.online ? 'Offline. Changes wait here.' : status.pending ? `${status.pending} changes waiting` : '';
+  return html`<${Card} cls="wide" title="Saved" icon="cloud-check">${problem ? html`<p>${problem}</p>` : html`<${Facts} items=${[[status.lastSync ? ago(status.lastSync) : 'Online', 'last saved'], ['Nightly', 'backup']]}/>`}</${Card}>
     <${Card} cls="wide" title="What you have logged" icon="chart-donut"><div class="logged"><${Donut} parts=${parts} center=${num(total)} sub="entries" label="Entries by area"/><div>${parts.map(p => html`<div class="mini" key=${p.label}><span><i style=${`background:${p.color}`}></i>${p.label}</span><b>${num(p.value)}</b></div>`)}</div></div></${Card}>
     <${Card} cls="wide" title="Private address for shortcuts" icon="link"><${Address} manage/></${Card}>
     <div class="form wide"><button class="btn soft" onClick=${() => { buzz(); exportAll(); }}><${Icon} n="download-simple" size=${18}/>Download a copy</button>
@@ -327,6 +319,8 @@ function Data() {
       <p class="quiet">Signed in as ${demo ? 'preview' : email}</p><${ChangePassword} email=${email}/><button class="btn bad" disabled=${demo || busy} onClick=${out}><${Icon} n="sign-out" size=${18}/>Sign out</button><${Err} text=${err}/></div>`;
 }
 
+const BY_HAND = [['school/grades', 'graduation-cap', 'Grades and GPA'], ['today', 'drop', 'Water and habits'], ['fun', 'guitar', 'Books and pages read'], ['report', 'note-pencil', 'Morning and night']];
+const ByHand = () => html`<${Card} cls="wide" title="Only you can add these" icon="note-pencil">${BY_HAND.map(([to, icon, title]) => html`<a class="row set" key=${title} href=${'#/' + to} onClick=${buzz}><span class="dot"><${Icon} n=${icon} fill/></span><div><b>${title}</b></div><${Icon} n="caret-right" size=${13}/></a>`)}</${Card}>`;
 const SCREENS = { calendar: ['Google Calendar', FeedSetup], canvas: ['Canvas', FeedSetup], sleeper: ['Sleeper', FeedSetup], letterboxd: ['Letterboxd', FeedSetup], health: ['Apple Health', PhoneSetup], photos: ['Photos', PhoneSetup], notes: ['Apple Notes', PhoneSetup], byhand: ['Add by hand', ByHand], google: ['Google Drive and Gmail', GoogleSetup], spotify: ['Spotify', SpotifySetup], laptop: ['Claude', LaptopSetup], banks: ['Banks', Banks], investing: ['Investing', Banks], polymarket: ['Polymarket', Banks], goals: ['Goals and profile', Goals], data: ['Your data', Data] };
 export default function Settings({ arg }) {
   useStore();

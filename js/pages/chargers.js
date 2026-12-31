@@ -1,8 +1,7 @@
-import { html, useState, useEffect, Icon, Card, Empty, Seg, Page, Bars, LineChart, Gauge, Count, go, buzz, num, ago } from '../ui.js';
-import { useStore, feed, sb, demo, sync, settings, saveSettings } from '../store.js';
+import { html, useState, useEffect, Icon, Card, Empty, Seg, Page, Bars, LineChart, Gauge, Count, Synced, Facts, go, buzz, num, ago } from '../ui.js';
+import { useStore, feed, syncedAt, sb, demo, sync, settings, saveSettings } from '../store.js';
 import { loadNfl } from '../nfl.js';
 import { https, splits } from '../school-logic.js';
-import { updated } from './calendar.js';
 
 const US = 'LAC', WEST = ['LAC', 'KC', 'DEN', 'LV'];
 const day = iso => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -36,7 +35,7 @@ const Refresh = () => { const [busy, set] = useState(false); return html`<button
 
 function Matchup({ d }) {
   const g = d.live || d.next, live = d.live, team = d.team || {};
-  if (!g) return html`<section class="nfl-hero wide"><${Refresh}/><div class="nfl-in"><${Logo} src=${team.logo} size=${72}/><b class="nfl-abbr">${team.eliminated ? 'Off-season' : 'No game set'}</b><p>${team.record ? `Finished ${team.record}${team.standing ? `, ${team.standing}` : ''}.` : ''} The next game shows up when the schedule is out.</p></div></section>`;
+  if (!g) return html`<section class="nfl-hero wide"><${Refresh}/><div class="nfl-in"><${Logo} src=${team.logo} size=${72}/><b class="nfl-abbr">${team.eliminated ? 'Off-season' : 'No game set'}</b><p>${team.record ? `Finished ${team.record}${team.standing ? `, ${team.standing}` : ''}` : 'Schedule not out yet'}</p></div></section>`;
   const side = (abbr, rec, logo, score, where) => html`<div class="nfl-side"><${Logo} src=${logo} size=${64}/><b class="nfl-abbr">${abbr || '--'}</b><small>${[rec, where].filter(Boolean).join(', ')}</small>${score != null && html`<strong class="nfl-score"><${Count} value=${score}/></strong>`}</div>`;
   const us = side(US, team.record, team.logo, live ? live.us : null, g.home ? 'home' : 'away');
   const them = side(g.oppAbbr, g.oppRecord, g.oppLogo, live ? live.them : null, g.home ? 'away' : 'home');
@@ -60,13 +59,13 @@ function Chance({ d }) {
   const m = o?.game?.includes(g.oppAbbr) ? o : null;
   const rows = [['Kalshi', m?.kalshi?.pct, m?.kalshi?.url], ['Polymarket', m?.polymarket?.pct, m?.polymarket?.url], ['ESPN model', g.model, null]].filter(r => r[1] != null);
   if (!rows.length) return null;
-  return html`<${Card} title="Chance to win the next game" icon="chart-bar">${rows.map(([n, p, u]) => html`<${SplitBar} key=${n} name=${n} pct=${p} opp=${g.oppAbbr} url=${u}/>`)}<p class="quiet">Market and model estimates, for information only.</p></${Card}>`;
+  return html`<${Card} title="Next game win chance" icon="chart-bar">${rows.map(([n, p, u]) => html`<${SplitBar} key=${n} name=${n} pct=${p} opp=${g.oppAbbr} url=${u}/>`)}</${Card}>`;
 }
 const gameBar = (g, value) => ({ label: g.round ? `P${g.week ?? ''}` : String(g.week ?? ''), full: `${weekOf(g)} ${g.home ? 'vs' : 'at'} ${g.oppAbbr}, ${res(g)} ${g.us}-${g.them}`, value, color: tone(res(g)) });
 function Season({ d, games }) {
   if (!games.length) return d.team?.record ? html`<${Card} title="Season" icon="football" cls="wide"><div class="big">${d.team.record}<small> ${d.team.standing || ''}</small></div></${Card}>` : null;
   let run = 0; const running = games.map(g => ({ x: weekOf(g), y: run += g.us - g.them }));
-  return html`<${Card} title="Point difference by game" icon="chart-bar" cls="wide"><div class="nfl-head"><div class="big">${d.team?.record || '--'}<small> ${d.team?.standing || ''}</small></div><div class=${'big ' + (run >= 0 ? 'up' : 'down')}>${signed(run)}<small> points on the season</small></div></div>
+  return html`<${Card} title="Point difference by game" icon="chart-bar" cls="wide"><div class="nfl-head"><div class="big">${d.team?.record || '--'}<small> ${d.team?.standing || ''}</small></div><div class=${'big ' + (run >= 0 ? 'up' : 'down')}>${signed(run)}<small> points</small></div></div>
     <${Bars} label="Point difference by game, green wins, red losses" bars=${games.map(g => gameBar(g, Math.abs(g.us - g.them)))} format=${v => `by ${num(v)}`} height=${84}/>
     <${LineChart} label="Running point difference" points=${running} goal=${0} goalLabel="even" format=${signed} height=${80}/>
     <div class="legend"><span><i style="background:var(--good)"></i>Won</span><span><i style="background:var(--bad)"></i>Lost</span>${d.bye != null && html`<span>Bye week ${d.bye}</span>`}</div></${Card}>`;
@@ -76,17 +75,17 @@ function Scoring({ d, games }) {
   return [['Points scored per game', 'us', d.ranks?.pf, 'var(--c)'], ['Points allowed per game', 'them', d.ranks?.pa, 'var(--orange)']].map(([t, k, r, c]) => {
     const per = r?.per ?? games.reduce((a, g) => a + g[k], 0) / games.length;
     return html`<${Card} key=${k} title=${t} icon="target" half><div class="big">${num(per, 1)}<small> a game</small></div>
-      <p class="quiet">${r ? `${nth(r.rank)} of ${r.of}. League ${num(r.avg, 1)}` : `${games.length} games`}</p>
+      <${Facts} items=${r ? [[`${r.rank}/${r.of}`, 'rank'], [num(r.avg, 1), 'league avg']] : [[games.length, 'games']]}/>
       ${r && html`<div class="nfl-rank" role="img" aria-label=${`Rank ${r.rank} of ${r.of}`}><i style=${`left:${(r.of - r.rank) / Math.max(1, r.of - 1) * 100}%`}></i></div><div class="nfl-ends"><small>${nth(r.of)}</small><small>1st in league</small></div>`}
-      <${Bars} label=${`${t}, one bar for each game`} height=${64} format=${v => `${num(v)} points`} bars=${games.map(g => ({ ...gameBar(g, g[k]), color: c }))}/><p class="quiet">One bar a game, by week. Tap one.</p></${Card}>`; });
+      <${Bars} label=${`${t}, one bar for each game`} height=${64} format=${v => `${num(v)} points`} bars=${games.map(g => ({ ...gameBar(g, g[k]), color: c }))}/></${Card}>`; });
 }
 function Splits({ games }) {
   if (!games.length) return null;
-  return html`<${Card} title="Wins and losses by place" icon="chart-donut" half>${splits(games, WEST.filter(a => a !== US)).map(([n, r]) => { const all = r.w + r.l + r.t; return html`<div key=${n} class="nfl-stat"><span>${n}</span><b>${all ? record(r) : '--'}</b><div class="nfl-wl" role="img" aria-label=${`${n}: ${r.w} wins, ${r.l} losses`}><i style=${`flex:${r.w};background:var(--good)`}></i><i style=${`flex:${r.l};background:var(--bad)`}></i></div></div>`; })}</${Card}>`;
+  return html`<${Card} title="Home, road, division" icon="chart-donut" half>${splits(games, WEST.filter(a => a !== US)).map(([n, r]) => { const all = r.w + r.l + r.t; return html`<div key=${n} class="nfl-stat"><span>${n}</span><b>${all ? record(r) : '--'}</b><div class="nfl-wl" role="img" aria-label=${`${n}: ${r.w} wins, ${r.l} losses`}><i style=${`flex:${r.w};background:var(--good)`}></i><i style=${`flex:${r.l};background:var(--bad)`}></i></div></div>`; })}</${Card}>`;
 }
 function Form({ games }) {
   const last = games.slice(-5); if (!last.length) return null; const wins = last.filter(g => res(g) === 'W').length;
-  return html`<${Card} title="Last five games" icon="fire" half><div class="big">${wins}<small> of ${last.length} won</small></div>
+  return html`<${Card} title="Last five games" icon="fire" half><div class="big">${wins}/${last.length}<small> won</small></div>
     <div class="nfl-form">${last.map((g, i) => html`<span key=${g.id || i} style=${`--t:${tone(res(g))}`} aria-label=${`${res(g)} ${g.oppAbbr} ${g.us} to ${g.them}`}><b>${res(g)}</b><small>${g.oppAbbr}</small><small>${g.us}-${g.them}</small></span>`)}</div></${Card}>`;
 }
 function Leaders({ list }) {
@@ -99,9 +98,8 @@ function Division({ d }) {
 }
 function Eliminated({ d }) {
   if (!d.team?.eliminated) return null; const p = d.draft;
-  return html`<${Card} title="Draft position" icon="flag" c="gold"><p class="nfl-out-of">Out of the playoff race. Next up is the draft.</p>
-    ${p && html`<${Gauge} value=${33 - p.from} max=${32} size=${150} label="Draft position, earlier is fuller"><b>${p.from === p.to ? nth(p.from) : `${p.from}-${p.to}`}</b><span>pick</span></${Gauge}>
-    <p class="quiet">Estimate from records today. Tiebreakers are not included.</p>`}</${Card}>`;
+  return html`<${Card} title="Draft position" icon="flag" c="gold"><p class="nfl-out-of">Out of playoff race</p>
+    ${p && html`<${Gauge} value=${33 - p.from} max=${32} size=${150} label="Draft position, earlier is fuller"><b>${p.from === p.to ? nth(p.from) : `${p.from}-${p.to}`}</b><span>pick, estimated</span></${Gauge}>`}</${Card}>`;
 }
 function Playoffs({ p }) {
   const [conf, set] = useState('afc'); if (!p?.afc?.length && !p?.nfc?.length) return null;
@@ -114,7 +112,7 @@ function Coming({ games }) {
 }
 function Injuries({ list }) {
   if (!list) return null;
-  return html`<${Card} title="Chargers injury list" icon="cross" c="red">${list.length ? list.map(p => html`<div key=${p.name} class="row"><div><b>${p.name}</b><small>${[p.pos, p.detail].filter(Boolean).join(', ')}</small></div><span class=${'end ' + (/out|reserve|doubtful/i.test(p.status) ? 'down' : '')}>${p.status}</span></div>`) : html`<p class="quiet">No injuries listed for the next game.</p>`}</${Card}>`;
+  return html`<${Card} title="Chargers injury list" icon="cross" c="red">${list.length ? list.map(p => html`<div key=${p.name} class="row"><div><b>${p.name}</b><small>${[p.pos, p.detail].filter(Boolean).join(', ')}</small></div><span class=${'end ' + (/out|reserve|doubtful/i.test(p.status) ? 'down' : '')}>${p.status}</span></div>`) : html`<p class="quiet">None listed</p>`}</${Card}>`;
 }
 function News({ news }) {
   if (!news?.length) return null;
@@ -130,20 +128,20 @@ function LeaguePick({ x }) {
   const [busy, setBusy] = useState(false), [note, setNote] = useState('');
   if (!(x.leagues?.length > 1)) return null;
   const pick = async id => { buzz(); saveSettings({ sleeperLeague: id }); if (demo) return; setBusy(true); setNote('');
-    try { await sync(); const { error } = await sb.functions.invoke('refresh'); if (error) throw error; await sync(); } catch { setNote('Saved. The matchup changes at the next update.'); } finally { setBusy(false); } };
+    try { await sync(); const { error } = await sb.functions.invoke('refresh'); if (error) throw error; await sync(); } catch { setNote('Saved. Shows at next update'); } finally { setBusy(false); } };
   const chosen = settings().sleeperLeague || x.leagues.find(l => l.name === x.league)?.id;
   return html`<label class="field"><span>Which team</span><select value=${chosen} disabled=${busy} onChange=${e => pick(e.target.value)}>${x.leagues.map(l => html`<option key=${l.id} value=${l.id} selected=${l.id === chosen}>${l.team ? `${l.team}, ${l.name}` : l.name}</option>`)}</select></label>
     ${(busy || note) && html`<p class="quiet" role="status">${busy ? 'Loading that team' : note}</p>`}`;
 }
 function Fantasy() {
   const f = feed('fantasy'), x = f?.data;
-  if (!x?.league) return html`<${Card} title="Fantasy" icon="users" c="pink"><p class="quiet">${x ? 'No Sleeper league found for this season.' : f?.error ? 'Sleeper could not be read. Check the username in Settings.' : 'Not connected yet. Add your Sleeper username to see your matchup.'}</p><button class="btn soft sch-gap" onClick=${() => { buzz(); go('settings'); }}>Open Settings</button></${Card}>`;
+  if (!x?.league) return html`<${Card} title="Fantasy" icon="users" c="pink"><p class="quiet">${x ? 'No league this season' : f?.error ? 'Check your Sleeper username' : 'Add your Sleeper username'}</p><button class="btn soft sch-gap" onClick=${() => { buzz(); go('settings'); }}>Open Settings</button></${Card}>`;
   const max = Math.max(1, x.us?.points || 0, x.them?.points || 0);
   const side = (t, c) => t && html`<div class="nfl-stat"><span>${t.name}</span><b>${t.points == null ? '--' : num(t.points, 1)}</b><div class="meter"><i style=${`width:${(t.points || 0) / max * 100}%;background:${c}`}></i></div></div>`;
-  return html`<${Card} title="Fantasy matchup" icon="users" c="pink"><${LeaguePick} x=${x}/><p class="quiet">${[x.league, x.week && `${x.final ? 'final, ' : ''}week ${x.week}`, x.record, x.rank && `${nth(x.rank)} place`].filter(Boolean).join(', ')}</p>
-      ${x.us ? html`${side(x.us, 'var(--c)')}${side(x.them, 'var(--ink-3)')}${x.them && x.us.points != null && x.them.points != null && html`<p class=${x.us.points >= x.them.points ? 'up' : 'down'}>${x.us.points === x.them.points ? 'Tied' : `${x.us.points > x.them.points ? x.final ? 'Won' : 'Ahead' : x.final ? 'Lost' : 'Behind'} by ${num(Math.abs(x.us.points - x.them.points), 1)}`}</p>`}` : html`<p class="quiet">No matchup this week.</p>`}
-      <p class="quiet">${updated(f)}</p></${Card}>
-    ${x.players?.length > 0 && html`<${Card} title="Your fantasy starters, points this week" icon="user" c="pink"><${Bars} label="Points by starter" bars=${x.players.map(p => ({ label: p.pos, full: p.name, value: p.points == null ? null : Math.max(0, p.points) }))} format=${v => `${num(v, 1)} pts`}/>${x.players.map((p, i) => html`<div key=${i} class="row nfl-tight"><div><b>${p.name}</b></div><small>${p.pos}</small><span class="end">${p.points == null ? '--' : num(p.points, 1)}</span></div>`)}</${Card}>`}
+  return html`<${Card} title="Fantasy matchup" icon="users" c="pink"><${LeaguePick} x=${x}/><${Facts} items=${[[x.week || null, x.final ? 'week, final' : 'week'], [x.record || null, 'record'], [x.rank ? nth(x.rank) : null, 'place']]}/>
+      ${x.us ? html`${side(x.us, 'var(--c)')}${side(x.them, 'var(--ink-3)')}${x.them && x.us.points != null && x.them.points != null && html`<p class=${x.us.points >= x.them.points ? 'up' : 'down'}>${x.us.points === x.them.points ? 'Tied' : `${x.us.points > x.them.points ? x.final ? 'Won' : 'Ahead' : x.final ? 'Lost' : 'Behind'} by ${num(Math.abs(x.us.points - x.them.points), 1)}`}</p>`}` : html`<p class="quiet">No matchup this week</p>`}
+      <${Synced} at=${syncedAt('fantasy')}/></${Card}>
+    ${x.players?.length > 0 && html`<${Card} title="Starter points this week" icon="user" c="pink"><${Bars} label="Points by starter" bars=${x.players.map(p => ({ label: p.pos, full: p.name, value: p.points == null ? null : Math.max(0, p.points) }))} format=${v => `${num(v, 1)} pts`}/>${x.players.map((p, i) => html`<div key=${i} class="row nfl-tight"><div><b>${p.name}</b></div><small>${p.pos}</small><span class="end">${p.points == null ? '--' : num(p.points, 1)}</span></div>`)}</${Card}>`}
     ${x.standings?.length > 0 && html`<${Card} title="Fantasy standings" icon="trophy" c="pink"><table class="nfl-table"><thead><tr><th>Team</th><th>W-L</th><th>Points</th></tr></thead><tbody>${x.standings.map((s, i) => html`<tr key=${i} class=${s.me ? 'me' : ''}><td><em>${i + 1}</em>${s.name}</td><td>${s.w}-${s.l}</td><td>${num(s.pts)}</td></tr>`)}</tbody></table></${Card}>`}`;
 }
 export default function Chargers() {
@@ -151,7 +149,7 @@ export default function Chargers() {
   // loadNfl throttles itself: every minute while a game is live, else every ten.
   useEffect(() => { loadNfl(); const t = setInterval(() => loadNfl(), 30000); return () => clearInterval(t); }, []);
   const games = (d?.results || [...(d?.last || [])].reverse()).filter(g => g.us != null && g.them != null);
-  return html`<${Page} title="Chargers" back="more" sub=${updated(f)}>
+  return html`<${Page} title="Chargers" back="more" sub=${d && f.error ? 'Last refresh failed' : null} synced=${syncedAt('nfl')}>
     ${d ? html`<${Matchup} d=${d}/><${Chance} d=${d}/><${Eliminated} d=${d}/><${Season} d=${d} games=${games}/><${Scoring} d=${d} games=${games}/><${Splits} games=${games}/><${Form} games=${games}/><${Leaders} list=${d.leaders}/><${Division} d=${d}/><${Playoffs} p=${d.playoffs}/><${Coming} games=${d.schedule}/><${Injuries} list=${d.injuries}/><${News} news=${d.news}/><${Scores} games=${d.scoreboard} week=${d.week}/>`
       : html`<div class="wide"><${Empty} icon="football" text=${f?.error ? 'Scores could not be loaded. Check your connection, then try again.' : 'Loading scores. They appear here once your phone is online.'} action="Try again" onAction=${() => { buzz(); loadNfl(true); }}/></div>`}
     <${Fantasy}/></${Page}>`;

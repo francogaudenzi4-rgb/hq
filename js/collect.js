@@ -1,0 +1,69 @@
+// One screen in the reports with a few rotating questions. Each answer is saved where it belongs.
+import { html, useState, useEffect, useRef, Icon, toast, buzz } from './ui.js';
+import { useStore, list, get, add, put, patch, remove, feed, settings } from './store.js';
+import { dayKey, addDays } from './logic.js';
+import { habits, streakOf } from './data.js';
+import { washDays } from './laundry-logic.js';
+import { laundryFromPurchases, subscriptions, sameFilm, funPage } from './life.js';
+import { schoolOn } from './report-logic.js';
+import { COLLECT, pickCollect, planSave, askText, optionsOf } from './collect-logic.js';
+
+let cache = null; globalThis.addEventListener?.('hq-change', () => { cache = null; });
+/** Everything the questions look at, collected once per change. */
+function context(day) {
+  if (cache?.day === day) return cache;
+  const txns = list('txn'), seen = {};
+  for (const c of list('checkin')) for (const p of c.with || []) if (!seen[p] || c.day > seen[p]) seen[p] = c.day;
+  return cache = { day, seen, sameFilm, todos: list('todo'), movies: list('movie'), books: list('book'), readlogs: list('readlog'), people: list('person'), courses: list('course'), capsules: list('capsule'),
+    funs: list('fun').map(f => ({ ...f, list: funPage(f.title)?.list })), habits: habits().map(h => { const { kept, total } = streakOf(h, day); return { ...h, kept, total }; }),
+    washDays: washDays(list('laundry'), laundryFromPurchases(txns), day), gradesDay: settings().gradesDay, startDay: settings().startDay, schoolOn: schoolOn(day, feed('calendar')?.data?.events, feed('canvas')?.data?.events),
+    subs: subscriptions(txns, day).items.map(s => ({ id: s.name, name: s.name })) };
+}
+const docId = (day, part) => `checkin:${part}:${day}`;
+const history = () => list('checkin').filter(c => c.collectAsked).map(c => ({ day: c.day, part: c.part, asked: c.collectAsked, skipped: c.collectAsked.filter(id => !c.collectDone?.includes(id)) }));
+/** Once shown, a day keeps its questions. A past day without any gets none. */
+function picks(day, part) {
+  const doc = get(docId(day, part));
+  if (doc?.collectAsked) return doc.collectAsked.flatMap(id => { const q = COLLECT.find(x => x.id === id), about = doc.collectAbout?.[id] || null; return q && (about || !q.pool) ? [{ ...q, about }] : []; });
+  return day === dayKey() ? pickCollect(context(day), history(), day, part) : [];
+}
+export const collectCount = (day, part) => picks(day, part).length;
+export const collectAnswered = (day, part) => !!get(docId(day, part))?.collectDone?.length;
+
+const dropLast = (all, same) => { const i = all.findLastIndex(same); return i < 0 ? all : all.filter((_, j) => j !== i); };
+/** Writes one step and returns how to take exactly that back. */
+function write({ op, kind, id, data, field, item, line }) {
+  if (op === 'add') { const made = add(kind, data); return () => remove(made); }
+  if (op === 'put') { put(kind, id, data); return () => remove(id); }
+  if (op === 'remove') return remove(id);
+  if (op === 'push') { patch(id, { [field]: [...(get(id)?.[field] || []), item] }, kind); return () => get(id) && patch(id, { [field]: dropLast(get(id)[field] || [], x => x.t === item.t) }); }
+  if (op === 'line') { patch(id, { [field]: [get(id)?.[field], line].filter(Boolean).join('\n') }, kind); return () => get(id) && patch(id, { [field]: dropLast((get(id)[field] || '').split('\n'), x => x === line).join('\n') }); }
+  const was = get(id) || {}, old = Object.fromEntries(Object.keys(data).map(k => [k, was[k] ?? null])); patch(id, data, kind); return () => patch(id, old, kind);
+}
+function setDone(day, part, id, on) { const had = get(docId(day, part))?.collectDone || []; patch(docId(day, part), { day, part, collectDone: on ? [...new Set([...had, id])] : had.filter(x => x !== id) }, 'checkin'); }
+
+function Ask({ q, day, part, type }) {
+  const [text, setText] = useState(''), [added, setAdded] = useState([]), s = useRef({ v: '', mine: [] }).current;
+  const label = askText(q, q.about), done = !!get(docId(day, part))?.collectDone?.includes(q.id), many = q.type === 'text', options = optionsOf(q, context(day));
+  const show = () => setAdded([...s.mine]), typed = v => { s.v = v; setText(v); type?.(v); };
+  const answer = (value, name = value) => {
+    const plan = planSave(q, value, context(day)); if (plan.bad) { toast(plan.bad); return false; }
+    const before = done && !s.mine.length, undo = plan.ops.map(write), one = { t: name }; setDone(day, part, q.id, true); s.mine.push(one); show(); buzz();
+    const back = () => { undo.reverse().forEach(f => f()); s.mine = s.mine.filter(x => x !== one); if (!s.mine.length && !before) setDone(day, part, q.id, false); show(); };
+    if (plan.dup) toast('Already there'); else if (plan.said) toast(plan.said, back); return true;
+  };
+  const commit = () => { const v = s.v.trim(); if (v && answer(v)) typed(''); };
+  s.commit = commit;
+  // Typed words are kept when he moves on or the phone locks without pressing Enter.
+  useEffect(() => { const keep = () => s.commit(), hide = () => document.hidden && keep(); document.addEventListener('visibilitychange', hide); addEventListener('pagehide', keep); return () => { document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', keep); keep(); }; }, []);
+  return html`<div class="rp-q cl-q"><p>${label}</p>
+    ${(added.length > 0 || done) && html`<ul class="cl-added">${(added.length ? added : [{ t: 'Saved' }]).map((x, i) => html`<li key=${i}><${Icon} n="check-circle" fill size=${16}/>${x.t}</li>`)}</ul>`}
+    ${done && !many ? null : options ? html`<div class="chips" role="group" aria-label=${label}>${options.map(([v, t]) => html`<button type="button" class="chip" key=${v} onClick=${() => answer(v, t)}>${t}</button>`)}</div>`
+      : html`<form class="cl-add" onSubmit=${e => { e.preventDefault(); commit(); }}><input type=${many ? 'text' : q.type} inputmode=${q.type === 'number' ? 'decimal' : null} step=${q.type === 'number' ? 'any' : null} max=${q.type === 'date' ? day : null} maxlength=${many ? 200 : null} enterkeyhint="done" aria-label=${label} placeholder=${done ? '+ another' : q.place} value=${text} onInput=${e => typed(e.target.value)} onBlur=${commit}/><button class="icon-btn" aria-label="Add" disabled=${!text.trim()}><${Icon} n="plus"/></button></form>`}</div>`;
+}
+/** `type` tells the report that something is being typed, so its button says Next. */
+export function CollectStep({ day, part, type }) {
+  useStore(); const [rows] = useState(() => picks(day, part));
+  useEffect(() => { if (rows.length && !get(docId(day, part))?.collectAsked) patch(docId(day, part), { day, part, collectAsked: rows.map(q => q.id), collectAbout: Object.fromEntries(rows.filter(q => q.about).map(q => [q.id, q.about])) }, 'checkin'); }, []);
+  return rows.map(q => html`<${Ask} key=${q.id} q=${q} day=${day} part=${part} type=${type}/>`);
+}

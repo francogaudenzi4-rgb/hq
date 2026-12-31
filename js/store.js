@@ -48,6 +48,10 @@ export const has = id => { const r = docs.get(id); return !!r && shown(r); };
 export const list = kind => { const today = dayKey(); return [...(byKind.get(kind)?.values() || [])].filter(r => shown(r, today)).map(view); };
 export const hasDay = (kind, day) => { const key = kind + dayKey(); if (!dayCache.has(key)) dayCache.set(key, new Set(list(kind).map(d => d.day))); return dayCache.get(key).has(day); };
 export const feed = key => feeds.get(key) || null;           // { data, error, fetched_at }
+/** When the phone last sent health data or notes. */
+export const syncedAt = (...keys) => keys.map(k => feeds.get(k)?.fetched_at).filter(Boolean).sort().pop() || null;
+/** The older of several, so one that stopped is not hidden by one that works. */
+export const syncedOldest = (...keys) => keys.map(k => feeds.get(k)?.fetched_at).filter(Boolean).sort()[0] || null;
 export const conn = key => conns.get(key) || '';
 export const settings = () => ({ name: '', waterGoal: 128, stepGoal: 10000, calorieGoal: 2300, weightGoal: 150, scene: 'ridge', reminders: true, ...(get('settings') || {}) });
 export const currentUser = () => user;

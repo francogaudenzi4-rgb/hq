@@ -1,14 +1,12 @@
 /* Health and stats pages (hx- so nothing leaks into other pages) */
-.hx-sum{display:flex;align-items:center;gap:14px}.hx-sum>.donut{margin:0;flex:none}.hx-sum>div:last-child{flex:1;min-width:0;display:grid;gap:6px}.hx-sum small{font-weight:700}.hx-sum b,.hx-sum .hx-goal{font:680 17px/1.2 var(--num)}.hx-sum b{display:block}.hx-sum small{display:block}
+.hx-sum{display:flex;align-items:center;gap:14px}.hx-sum>.donut{margin:0;flex:none}.hx-sum>div:last-child{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 6px}.hx-sum small{font-weight:700}.hx-sum b,.hx-sum .hx-goal{font:680 17px/1.2 var(--num)}.hx-sum b{display:block}.hx-sum small{display:block}
 .hx-water{display:flex;gap:12px;align-items:flex-start}.hx-water>.bottle{flex:none}.hx-water>div{flex:1;min-width:0}
 .hx-quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px;margin-top:8px}.hx-quick button{display:flex;align-items:center;gap:6px;min-height:46px;padding:4px 8px;border-radius:12px;background:color-mix(in oklab,var(--c) 22%,var(--surface-2));text-align:left;font-weight:650;font-size:12.5px;line-height:1.15}.hx-quick small{display:block;font:600 11px var(--num)}.hx-quick .ic{color:var(--c)}
 .hx-add{display:flex;gap:8px;margin:9px 0}.hx-add input{min-width:0}
-.hx-pills{display:flex;flex-wrap:wrap;gap:8px 5px}.hx-pills button{position:relative;min-height:30px;padding:0 9px;border-radius:15px;background:var(--surface-2);font:600 12.5px var(--num);white-space:nowrap}.hx-pills button::after{content:"";position:absolute;inset:-7px 0}.hx-pills small{color:var(--ink-2)}
-.hx-cap{margin:4px 0 7px}.hx-none{padding:0 4px}
+.hx-pills{display:flex;flex-wrap:wrap;gap:8px 5px}.hx-pills button{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 9px;border-radius:15px;background:var(--surface-2);font:600 12.5px var(--num);white-space:nowrap}.hx-pills button::after{content:"";position:absolute;inset:-7px 0}.hx-pills small{color:var(--ink-2)}
 .hx-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.hx-head>.donut{margin:0;flex:none}
 .card .stages{margin:10px 0 5px;height:26px}.stages button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #fff}
 .card .stages+.quiet{margin-bottom:10px}
-.hx-line{margin-top:10px;padding-top:8px;box-shadow:0 -.5px 0 #ffffff1f}.hx-line b{display:block;font:700 19px var(--num)}.hx-line small{display:block}
 .hx-stats{display:flex;justify-content:space-between;gap:8px;margin-bottom:9px}
 .hx-stat{min-width:0}.hx-stat b{display:block;font:700 20px/1.15 var(--num)}.hx-stat small{display:block;line-height:1.25}
 .hx-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hx-grid b{overflow-wrap:anywhere}
@@ -20,7 +18,7 @@
 .hx-colors{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:9px}.hx-colors i{aspect-ratio:1;border-radius:4px}
 .hx-table{width:100%;border-collapse:collapse;font:600 12.5px var(--num)}.hx-table th,.hx-table td{padding:8px 0 8px 3px;text-align:right}.hx-table th:first-child{text-align:left;padding-left:0}.hx-table thead th{font-size:11px;color:var(--ink-2)}.hx-table tbody tr{border-top:1px solid var(--line)}
 .row .end small{display:block}.row .meter{margin-top:4px}.row .icon-btn:disabled{opacity:.35;cursor:default}
-.hx-goal{display:inline-flex;align-items:center;min-height:44px;margin:-8px 0;font:inherit;color:var(--powder);text-decoration:underline dotted;text-underline-offset:3px;text-align:left}
+.hx-goal{display:inline-flex;align-items:center;min-height:44px;margin:-8px 0;font:inherit;color:var(--powder);text-align:left}
 .hx-goal.hx-stat{display:block;margin:0;color:inherit}.hx-goal.hx-stat small{color:var(--powder)}.hx-top{margin-top:10px}
 /* calendar: a dot marks a day with events, the picked day is filled and bold */
 .cal-month button:has(span)::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--powder)}

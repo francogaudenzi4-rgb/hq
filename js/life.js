@@ -1,8 +1,9 @@
 // Facts about everyday life worked out from purchases that are already here. Rules are generic: no names, no places.
-import { html, useState, Card, Bars, LineChart, Donut, Heat, Meter, money, num, shortDate, dayDate, buzz } from './ui.js';
+import { html, useState, Card, Bars, LineChart, Donut, Heat, Meter, Facts, money, num, shortDate, dayDate, buzz } from './ui.js';
 import { list } from './store.js';
 import { dayKey, addDays, daysBetween, lastDays, weekday, sum } from './logic.js';
 import { startInfo } from './data.js';
+import { liftStats } from './insights.js';
 import { counted, merchantOf, merchants, recurring } from './finance.js';
 
 const cents = xs => Math.round(xs.reduce((a, x) => a + Math.round(x * 100), 0)) / 100;
@@ -59,40 +60,43 @@ export function cardNights(txns) {
 }
 
 // ---- screens ----
-const SRC = 'from your purchases', since = (day, today) => { const n = daysBetween(day, today); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; }, inDays = (day, today) => { const n = daysBetween(today, day); return n <= 0 ? 'due now' : n === 1 ? 'tomorrow' : `in ${n} days`; };
+const since = (day, today) => { const n = daysBetween(day, today); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; }, inDays = (day, today) => { const n = daysBetween(today, day); return n <= 0 ? 'due now' : n === 1 ? 'tomorrow' : `in ${n} days`; };
 const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + money(Math.abs(n), !Number.isInteger(n)), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const purchases = () => { const s = startInfo(); return counted(list('txn'), s.start, s.before).filter(t => t.day && Number.isFinite(t.amount)); };
 const FOOD = [['eat', 'Meals out', 'var(--orange)'], ['coffee', 'Coffee', 'var(--gold)'], ['vending', 'Vending', 'var(--pink)'], ['grocery', 'Groceries', 'var(--green)']];
 const Mini = ({ a, b, cls }) => html`<div class="mini"><b>${a}</b><span class=${cls || ''}>${b}</span></div>`;
 
 function Food({ txns, today }) { const parts = FOOD.map(([k, label, color]) => ({ k, label, color, ...activity(txns, [k], today) })), n = sum(parts.map(p => p.count)); if (!n) return null; const total = cents(parts.map(p => p.spent));
-  return html`<${Card} title="Food spending, last 30 days" icon="fork-knife" c="orange"><div class="lf-side"><${Donut} label="Food spending" size=${112} center=${money(total)} sub="30 days" format=${v => money(v)} parts=${parts.map(p => ({ label: p.label, value: p.spent, color: p.color }))}/><div>${parts.filter(p => p.count).map(p => html`<${Mini} a=${html`<i class="lf-dot" style=${`background:${p.color}`}></i>${p.label}`} b=${`bought ${p.count} times, ${money(p.spent / p.count, true)} each`}/>`)}</div></div></${Card}>`; }
+  return html`<${Card} title="Food spending, 30 days" icon="fork-knife" c="orange"><div class="lf-side"><${Donut} label="Food spending" size=${112} center=${money(total)} sub="30 days" format=${v => money(v)} parts=${parts.map(p => ({ label: p.label, value: p.spent, color: p.color }))}/><div>${parts.filter(p => p.count).map(p => html`<${Mini} a=${html`<i class="lf-dot" style=${`background:${p.color}`}></i>${p.label}`} b=${`${p.count}x, ${money(p.spent / p.count, true)} each`}/>`)}</div></div></${Card}>`; }
 function EatingHeat({ txns, today }) { const by = new Map(), first = txns.map(t => t.day).sort()[0]; for (const t of only(txns, ['eat', 'coffee', 'vending'])) if (t.amount > 0) by.set(t.day, (by.get(t.day) || 0) + t.amount); if (!by.size) return null;
   const from = addDays(today, -63 - weekday(today)), keys = lastDays(today, daysBetween(from, today) + 1), top = Math.max(...keys.map(k => by.get(k) || 0), 1), free = keys.filter(k => k >= first && !by.has(k)).length;
-  return html`<${Card} half title="Days you bought food out" icon="calendar-blank" c="orange"><div class="big">${keys.filter(k => by.has(k)).length}<small> days in the last 10 weeks</small></div><${Heat} label=${`Tap a day. ${plural(free, 'day')} with no food bought`} format=${c => c.text} cells=${keys.map(k => ({ key: k, level: k < first ? null : (by.get(k) || 0) / top, text: k < first ? 'No records' : by.has(k) ? money(by.get(k), true) : 'Nothing bought' }))}/></${Card}>`; }
-function Laundry({ txns, today }) { const days = laundryFromPurchases(txns); if (!days.length) return null; const gaps = days.slice(1).map((d, i) => ({ day: d, n: daysBetween(days[i], d) })).slice(-8), usual = gaps.length ? sum(gaps.map(g => g.n)) / gaps.length : null, n = daysBetween(days.at(-1), today), a = activity(txns, ['laundry'], today, 30, true);
-  return html`<${Card} half title="Laundry" icon="washing-machine" c="cyan"><div class="big">${n}<small> ${n === 1 ? 'day' : 'days'} since your last laundry</small></div><p class="quiet">${usual ? `Usually every ${num(usual)} days` : `${money(a.spent, true)} on laundry in 30 days`}</p>
-    ${gaps.length > 0 ? html`<${Bars} label="Days between washes" rest="Days between washes" height=${76} format=${v => `${v} days`} bars=${gaps.map(g => ({ label: g.day.slice(8).replace(/^0/, ''), full: `before ${dayDate(g.day)}`, value: g.n }))}/>` : html`<${Meter} value=${n} max=${10} label="Days since laundry"/>`}</${Card}>`; }
+  return html`<${Card} half title="Food out, 10 weeks" icon="calendar-blank" c="orange"><div class="big">${keys.filter(k => by.has(k)).length}<small> days</small></div><${Heat} label=${`${plural(free, 'day')} without`} format=${c => c.text} cells=${keys.map(k => ({ key: k, level: k < first ? null : (by.get(k) || 0) / top, text: k < first ? 'No records' : by.has(k) ? money(by.get(k), true) : 'Nothing bought' }))}/></${Card}>`; }
+function Laundry({ days, today }) { if (!days.length) return null; const n = daysBetween(days.at(-1), today);
+  return html`<${Card} half title="Laundry" icon="washing-machine" c="cyan" to="laundry"><div class="big">${n}<small> ${n === 1 ? 'day' : 'days'} ago</small></div></${Card}>`; }
 function Movies({ txns, today }) { const a = activity(txns, ['movie'], today, 90, true); if (!a.all) return null; const days = [...new Set(only(txns, ['movie']).filter(t => t.amount > 0).map(t => t.day))].sort().reverse(), each = days.length ? Math.max(0, cents(only(txns, ['movie']).map(t => t.amount))) / days.length : 0;
-  return html`<${Card} half title="Trips to the movie theater" icon="film-slate" c="pink"><div class="big">${a.count}<small> ${a.count === 1 ? 'trip' : 'trips'} in the last 90 days</small></div><p class="quiet">About ${money(each, true)} a trip</p>${days.slice(0, 3).map(d => html`<${Mini} a=${shortDate(d)} b=${since(d, today)}/>`)}</${Card}>`; }
+  return html`<${Card} half title="Theater, 90 days" icon="film-slate" c="pink"><div class="big">${a.count}<small> ${a.count === 1 ? 'trip' : 'trips'}</small></div><${Facts} items=${[[money(each, true), 'per trip']]}/>${days.slice(0, 3).map(d => html`<${Mini} a=${shortDate(d)} b=${since(d, today)}/>`)}</${Card}>`; }
 function Places({ txns, today }) { const [all, set] = useState(false), p = places(txns, today); if (!p.length) return null;
-  return html`<${Card} title="Where you buy most often" icon="map-pin" c="green" action=${p.length > 5 ? (all ? 'Less' : 'More') : null} onAction=${() => { buzz(); set(!all); }}>${p.slice(0, all ? 15 : 5).map((m, i) => html`<div class="lf-bar" key=${m.name}><p><b>${i + 1}. ${m.name}</b><span>bought ${m.count} times, ${money(m.total)}</span></p><${Meter} value=${m.count} max=${p[0].count} label=${m.name}/></div>`)}<p class="quiet">Purchases in the last 90 days</p></${Card}>`; }
+  return html`<${Card} title="Top places, 90 days" icon="map-pin" c="green" action=${p.length > 5 ? (all ? 'Less' : 'More') : null} onAction=${() => { buzz(); set(!all); }}>${p.slice(0, all ? 15 : 5).map((m, i) => html`<div class="lf-bar" key=${m.name}><p><b>${i + 1}. ${m.name}</b><span>${m.count}x, ${money(m.total)}</span></p><${Meter} value=${m.count} max=${p[0].count} label=${m.name}/></div>`)}</${Card}>`; }
 function Subs({ txns, today }) { const { items, perMonth } = subscriptions(txns, today); if (!items.length) return null;
-  return html`<${Card} half title="Subscriptions" icon="arrows-clockwise" c="violet" to="money"><div class="big">${money(perMonth)}<small> a month</small></div><p class="quiet">${money(perMonth * 12)} a year if they all continue</p>${items.slice(0, 4).map(s => html`<${Mini} key=${s.name} a=${s.name} b=${`${money(s.amount, true)}, ${inDays(s.next, today)}`}/>`)}</${Card}>`; }
-function Cards({ txns }) { const c = cardNights(txns); if (!c.nights.length) return null; const last = c.nights.at(-1), how = n => n > 0 ? `won ${money(n, !Number.isInteger(n))}` : n < 0 ? `lost ${money(-n, !Number.isInteger(n))}` : 'broke even';
-  return html`<${Card} half title="Poker and card games" icon="users" c="red"><div class="big">${signed(c.net)}<small> ${c.net < 0 ? 'lost' : 'won'} overall</small></div><p class="quiet">${plural(c.nights.length, 'game night')}. Last, ${shortDate(last.day)}: ${how(last.net)}</p><${LineChart} label="Total won or lost after each game night" height=${72} format=${signed} rest="Total after each game night" points=${c.nights.map(n => ({ x: dayDate(n.day), y: n.total }))}/></${Card}>`; }
-function Settle({ txns, today }) { const s = settleUps(txns); if (!s.length) return null; const top = s[0];
-  return html`<${Card} half title="Money with friends" icon="handshake" c="pink"><div class="big">${sum(s.map(x => x.count))}<small> payments with ${s.length} ${s.length === 1 ? 'friend' : 'friends'}</small></div><p class="quiet">Most with ${top.who}, ${since(top.last, today)}</p>${s.slice(0, 4).map(x => html`<${Mini} key=${x.who} a=${x.who} b=${`${plural(x.count, 'payment')}, ${x.net > 0 ? `you got ${money(x.net)} more` : x.net < 0 ? `you sent ${money(-x.net)} more` : 'even'}`} cls=${x.net > 0 ? 'up' : ''}/>`)}</${Card}>`; }
+  return html`<${Card} half title="Subscriptions" icon="arrows-clockwise" c="violet" to="money"><div class="big">${money(perMonth)}<small> a month</small></div><${Facts} items=${[[money(perMonth * 12), 'a year']]}/>${items.slice(0, 4).map(s => html`<${Mini} key=${s.name} a=${s.name} b=${`${money(s.amount, true)}, ${inDays(s.next, today)}`}/>`)}</${Card}>`; }
+function Cards({ txns }) { const c = cardNights(txns); if (!c.nights.length) return null;
+  return html`<${Card} half title="Card games" icon="users" c="red"><div class="big">${signed(c.net)}</div><${Facts} items=${[[String(c.nights.length), 'game nights']]}/><${LineChart} label="Total won or lost after each game night" height=${72} format=${signed} rest="Running total" points=${c.nights.map(n => ({ x: dayDate(n.day), y: n.total }))}/></${Card}>`; }
+function Settle({ txns }) { const s = settleUps(txns); if (!s.length) return null;
+  return html`<${Card} half title="Money with friends" icon="handshake" c="pink"><${Facts} items=${[[String(sum(s.map(x => x.count))), 'payments'], [String(s.length), s.length === 1 ? 'friend' : 'friends']]}/>${s.slice(0, 4).map(x => html`<${Mini} key=${x.who} a=${x.who} b=${x.net > 0 ? `got ${money(x.net)}` : x.net < 0 ? `sent ${money(-x.net)}` : 'even'} cls=${x.net > 0 ? 'up' : ''}/>`)}</${Card}>`; }
+
+/** "What lifts your days": how often each chip dragged (left) or lifted (right), and the average rating of those days. */
+export function Lifts({ checkins, cls = 'wide' }) { const rows = liftStats(checkins); if (!rows.length) return null; const top = Math.max(...rows.flatMap(r => [r.up, r.down]));
+  return html`<${Card} title="What lifts your days" icon="trend-up" c="green" cls=${cls}><div class="lf-lift lf-lift-h" aria-hidden="true"><span></span><span>dragged</span><span>lifted</span><span>day</span></div>${rows.map(r => html`<div class="lf-lift" key=${r.key} role="img" aria-label=${`${r.label}: lifted ${r.up}, dragged ${r.down}${r.rating == null ? '' : `, days rate ${num(r.rating)}`}`}><span>${r.label}</span><i class="down"><em>${r.down || ''}</em><b style=${`width:${r.down / top * 80}%`}></b></i><i><b style=${`width:${r.up / top * 80}%`}></b><em>${r.up || ''}</em></i><strong>${r.rating == null ? '' : num(r.rating)}</strong></div>`)}</${Card}>`; }
 
 /** Cards for the Stats page. Put it inside <Page> or .stack. Each one hides until there is something to show. */
-export function LifeCards() { const txns = purchases(), today = dayKey(), p = { txns, today };
-  if (!txns.some(t => kindOf(t) || friendOf(t))) return null;
-  return html`<div class="wide lf-h"><h2>Everyday life</h2><small>Counted ${SRC}</small></div><${Laundry} ...${p}/><${Food} ...${p}/><${Subs} ...${p}/><${Settle} ...${p}/><${Places} ...${p}/><${EatingHeat} ...${p}/><${Movies} ...${p}/><${Cards} ...${p}/>`; }
+export function LifeCards() { const txns = purchases(), today = dayKey(), p = { txns, today }, wash = [...new Set([...list('laundry').map(l => l.day), ...laundryFromPurchases(txns)])].sort();
+  if (!wash.length && !txns.some(t => kindOf(t) || friendOf(t))) return null;
+  return html`<div class="wide lf-h"><h2>Everyday life</h2></div><${Laundry} days=${wash} today=${today}/><${Food} ...${p}/><${Subs} ...${p}/><${Settle} ...${p}/><${Places} ...${p}/><${EatingHeat} ...${p}/><${Movies} ...${p}/><${Cards} ...${p}/>`; }
 
 /** One compact Home card: up to four facts side by side. */
 export function LifeStrip() {
   const txns = purchases(), today = dayKey(), e = activity(txns, ['eat', 'coffee', 'vending'], today, 7);
-  return e.all ? html`<${Card} half title="Food you bought, last 7 days" icon="receipt" c="green" to="stats"><div class="big">${e.count}<small> ${e.count === 1 ? 'buy' : 'buys'}</small></div><p class="quiet">${money(e.spent)}</p><p class="quiet lf-src">${SRC}</p></${Card}>` : null;
+  return e.all ? html`<${Card} half title="Food, 7 days" icon="receipt" c="green" to="stats"><div class="big">${e.count}<small> ${e.count === 1 ? 'buy' : 'buys'}</small></div><${Facts} items=${[[money(e.spent), 'spent']]}/></${Card}>` : null;
 }
 
 // ---- fun ideas that have their own page ----

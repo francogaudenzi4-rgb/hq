@@ -24,11 +24,15 @@ button.grow{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-ali
 .pp-row{display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 0}
 .pp-work{display:block;width:100%;min-height:52px;padding:6px 0;text-align:left}.pp-work b{display:block;font-size:13.5px;font-weight:600}.pp-work small{display:block}.pp-work+.pp-work,.pp-row+.pp-row{box-shadow:0 -.5px 0 #ffffff1f}
 .pp-cookie{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none}
-.pp-who{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:48px;text-align:left}.pp-who>div:nth-child(2){flex:1;min-width:0}.pp-who b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pp-who small{display:block}.pp-time{display:block;color:var(--ink-2)}
+.pp-who{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:48px;text-align:left}.pp-who>div:nth-child(2){flex:1;min-width:0}.pp-who b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pp-who small{display:block}.pp-time{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;width:100%;min-height:44px;align-content:center;text-align:left;font-size:13.5px}.pp-time .meter{grid-column:1/-1}
 .pp-face{display:block;width:56px;height:56px;border-radius:6px;flex:none}.pp-face p{display:none}
 .pp-who .pp-initials{width:56px;height:56px}
 .pp-partner{display:grid;justify-items:center;gap:6px;text-align:center}.pp-partner h2{font-size:24px}.pp-partner .pp-head{margin:0;flex-wrap:wrap;justify-content:center}.pp-partner .pp-score{font-size:22px}
-.pp-partner .pp-face{width:100%;height:280px}.pp-partner .pp-initials{width:112px;height:112px;font-size:36px}
+.pp-partner .pp-face{width:100%;height:200px}.pp-partner .pp-initials{width:112px;height:112px;font-size:36px}
+.pp-trend{width:56px;flex:none}.pp-head .facts{margin:0}
+.pp-web{display:block;width:100%;max-width:460px;margin:auto;overflow:visible}.pp-web g{cursor:pointer}.pp-web text{font:600 13px var(--num);fill:var(--ink-2)}.pp-web text.on{font-weight:760;font-size:15px;fill:#fff}.pp-web g:focus-visible text{text-decoration:underline}
+.pp-pick{width:100%;margin-top:6px}
+.pp-few{display:flex;justify-content:space-around;gap:12px}.pp-few button{display:grid;justify-items:center;gap:6px;min-width:0}
 .pp-hero{text-align:center}.pp-days{font:800 64px/1 var(--num);letter-spacing:-.02em}
 .pp-add{display:flex;gap:8px;margin-top:8px}.pp-add input{flex:1;min-width:0}.pp-done{opacity:.55;text-decoration:line-through}
 /* Settings in More stays plain, apart from the colored sections. */

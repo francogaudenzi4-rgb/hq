@@ -34,7 +34,7 @@ export function Photo({ photo, cls = '' }) {
 export const photoOfHour = (photos, now = new Date()) => { if (!photos.length) return null; const n = photos.length, h = Math.floor(now / 36e5), step = [7, 11, 13, 17, 19, 23].find(s => n % s) || 1; return photos[(h * step + Math.floor(h / n)) % n]; };
 export function Memory() {
   useStore(); const all = list('photo').sort((a, b) => a.id < b.id ? -1 : 1), p = photoOfHour(all);
-  if (!p) return html`<${Card} title="Memories" icon="images"><p class="quiet" style="margin-bottom:12px">Pick favorites from your camera roll. A different one shows up here every hour.</p><${AddPhotos}/></${Card}>`;
+  if (!p) return html`<${Card} title="Memories" icon="images"><p class="quiet" style="margin-bottom:12px">Add favorites. A new one every hour.</p><${AddPhotos}/></${Card}>`;
   return html`<section class="card memory"><${Photo} photo=${p}/><div class="memory-b"><button class="link" onClick=${() => toast('Hidden from memories', remove(p.id))}>Hide this one</button><${AddPhotos} label="Add"/></div></section>`;
 }
 export function PersonPhotos({ person }) { const all = list('photo').filter(p => p.person === person); return html`<${Card} title="Photos" icon="images">${all.length > 0 && html`<div class="photo-grid">${all.map(p => html`<${Photo} key=${p.id} photo=${p}/>`)}</div>`}<${AddPhotos} person=${person}/></${Card}>`; }

@@ -36,7 +36,6 @@ export async function enablePush() {
   if (error) { await sub.unsubscribe(); throw new Error('This device could not be saved. Try again.'); }
   await saveTimeZone();
 }
-export async function sendTest() { if (!demo) await call('test'); }
 export async function disablePush() {
   if (demo || !supported()) return;
   const sub = await subscription(); if (!sub) return;

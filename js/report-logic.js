@@ -9,66 +9,56 @@ export function parseArg(arg = '', today) {
   return { part: p === 'pm' ? 'pm' : 'am', day: real ? d : today, edit: real && e === 'edit' };
 }
 
-const SLEPT = ['Terrible', 'Badly', 'Okay', 'Well', 'Great'], LEVEL = ['Very low', 'Low', 'Okay', 'High', 'Very high'], MOOD = ['Rough', 'Low', 'Okay', 'Good', 'Great'], AMOUNT = ['None', 'A little', 'Some', 'A lot', 'Way too much'];
-const Q = (part, theme, id, type, label, short, x) => ({ part, theme, id, type, label, short, ...x });
-const scale = (part, theme, id, label, short, words, x) => Q(part, theme, id, 'scale', label, short, { words, ...x }), text = (part, theme, id, label, short, place) => Q(part, theme, id, 'text', label, short, { place });
-/** Every question, in the order asked. Add a row here to ask more. `worse` means a higher number is worse. */
+const SLEPT = ['Terrible', 'Badly', 'Okay', 'Well', 'Great'], LEVEL = ['Zero', 'Low', 'Okay', 'High', 'Max'], MOOD = ['Sick', 'Sore', 'Okay', 'Good', 'Great'], AMOUNT = ['None', 'A little', 'Some', 'A lot', 'Nonstop'];
+const Q = (part, theme, id, type, label, short, every, x) => ({ part, theme, id, type, label, short, every, ...x });
+const scale = (part, theme, id, label, short, words, every, x) => Q(part, theme, id, 'scale', label, short, every, { words, ...x }), text = (part, theme, id, label, short, every, place) => Q(part, theme, id, 'text', label, short, every, { place });
+export const TAGS = ['People', 'School', 'Work', 'Sleep', 'Exercise', 'Food', 'Money', 'Phone', 'Weather', 'Health', 'Time alone', 'Fun'].map(t => [t.toLowerCase(), t]);
+/** Every question, in the order asked. `every` = days between asks. `worse` means a higher number is worse. */
 export const QUESTIONS = [
-  Q('am', 'rest', 'hours', 'hours', 'Hours slept (optional)', 'Hours slept'),
-  scale('am', 'rest', 'feel', 'How well did you sleep?', 'Sleep quality', SLEPT),
-  Q('am', 'rest', 'phoneBed', 'choice', 'Phone in bed last night?', 'Phone in bed', { options: [['none', 'None'], ['some', 'Some'], ['a lot', 'A lot']] }),
-  text('am', 'rest', 'dream', 'Any dream you remember?', 'Dream', 'Skip if nothing comes back'),
-  scale('am', 'body', 'energy', 'How much energy does your body have?', 'Morning energy', ['Drained', 'Tired', 'Steady', 'Fresh', 'Charged']),
-  scale('am', 'body', 'body', 'How does your body feel?', 'Morning body', MOOD),
-  scale('am', 'mind', 'mood', 'How happy do you feel this morning?', 'Morning mood', MOOD),
-  scale('am', 'mind', 'nerves', 'How worried are you about today?', 'Worry', ['Calm', 'A little', 'Some', 'Worried', 'Very worried'], { worse: true }),
-  scale('am', 'mind', 'confidence', 'How confident do you feel?', 'Confidence', LEVEL),
-  scale('am', 'mind', 'motivation', 'How ready are you to get things done?', 'Motivation', ['Not at all', 'A little', 'Somewhat', 'Ready', 'Fired up']),
-  Q('am', 'today', 'plan', 'plan', 'What do you want to do today?', 'Plan'),
-  Q('am', 'today', 'top3', 'top3', 'Top 3 for today', 'Top 3'),
-  text('am', 'today', 'great', 'What would make today great?', 'Would make today great', 'One thing'),
-  text('am', 'ahead', 'excited', 'What are you excited for?', 'Excited for', 'Big or small, today or later'),
-  Q('am', 'ahead', 'reach', 'person', 'Someone to talk to today', 'Wanted to talk to'),
-  Q('pm', 'check', 'planDone', 'look', 'Did your plan happen?', 'Plan happened'),
-  text('pm', 'check', 'note', 'How was what you were excited for?', 'How it went', 'How was it?'),
-  Q('pm', 'check', 'top3Done', 'top3done', 'Mark what happened', 'Top 3 done'),
-  Q('pm', 'check', 'reached', 'reached', 'Did you talk to them?', 'Talked to them'),
-  scale('pm', 'feel', 'energy', 'How much energy is left?', 'Night energy', ['Drained', 'Tired', 'Steady', 'Fresh', 'Charged']),
-  scale('pm', 'feel', 'mood', 'How happy do you feel tonight?', 'Night mood', MOOD),
-  scale('pm', 'feel', 'stress', 'How stressed did today feel?', 'Stress', ['Calm', 'A little', 'Some', 'Stressed', 'Overloaded'], { worse: true }),
-  scale('pm', 'feel', 'fun', 'How much fun was today?', 'Fun', LEVEL),
-  scale('pm', 'feel', 'proud', 'How proud are you of today?', 'Proud', LEVEL),
-  scale('pm', 'focus', 'focus', 'How well could you focus?', 'Focus', LEVEL),
-  Q('pm', 'focus', 'studyHours', 'number', 'Hours studied', 'Study hours', { min: 0, max: 12, step: .5 }),
-  scale('pm', 'focus', 'scroll', 'How much mindless scrolling?', 'Scrolling', AMOUNT, { worse: true }),
-  scale('pm', 'health', 'body', 'How does your body feel tonight?', 'Night body', MOOD),
-  scale('pm', 'health', 'eating', 'How well did you eat?', 'Eating', ['Badly', 'Not great', 'Okay', 'Well', 'Great']),
-  Q('pm', 'health', 'caffeine', 'choice', 'Caffeine drinks today', 'Caffeine drinks', { options: [0, 1, 2, 3, 4, 5, 6].map(n => [n, n === 6 ? '6 or more' : String(n)]), worse: true }),
-  Q('pm', 'health', 'outside', 'choice', 'Time outside', 'Time outside', { options: [['none', 'None'], ['a little', 'A little'], ['a lot', 'A lot']] }),
-  scale('pm', 'social', 'outgoing', 'How outgoing did you feel?', 'Outgoing', ['Kept to myself', 'A bit quiet', 'In between', 'Outgoing', 'Very outgoing']),
-  scale('pm', 'social', 'social', 'How good was your time with people?', 'Time with people', MOOD),
-  Q('pm', 'social', 'with', 'people', 'Who did you spend time with?', 'Spent time with'),
-  Q('pm', 'social', 'newPeople', 'met', 'Did you meet or talk to someone new?', 'Someone new'),
-  text('pm', 'words', 'best', 'The best part, in a line', 'Best part', 'Optional'),
-  text('pm', 'words', 'hard', 'The hardest part', 'Hardest part', 'Optional'),
-  text('pm', 'words', 'learned', 'Something you learned', 'Learned', 'Optional'),
-  text('pm', 'words', 'thanks', 'Something you are thankful for', 'Thankful for', 'Optional'),
-  text('pm', 'better', 'better', 'What would make tomorrow better?', 'What would make tomorrow better', 'You will see this in the morning'),
-  Q('pm', 'better', 'deep', 'deep', 'One deeper question', 'Deeper question'),
+  scale('am', 'rest', 'feel', 'How did you sleep?', 'Sleep quality', SLEPT, 1),
+  scale('am', 'rest', 'energy', 'How\'s your energy?', 'Morning energy', ['Drained', 'Tired', 'Steady', 'Fresh', 'Charged'], 1),
+  scale('am', 'body', 'body', 'How does your body feel?', 'Morning body', MOOD, 2),
+  scale('am', 'body', 'nerves', 'How worried are you about today?', 'Worry', ['Calm', 'A little', 'Some', 'Worried', 'Anxious'], 2, { worse: true }),
+  Q('am', 'body', 'phoneBed', 'choice', 'Phone in bed last night?', 'Phone in bed', 2, { options: [['none', 'None'], ['some', 'Some'], ['a lot', 'A lot']] }),
+  Q('am', 'today', 'top3', 'top3', 'What do you want to get done?', 'Top 3', 1),
+  text('am', 'ahead', 'excited', 'Excited for anything?', 'Excited for', 2, 'Big or small'),
+  Q('am', 'ahead', 'reach', 'person', 'Anyone you want to talk to?', 'Wanted to talk to', 2),
+  Q('pm', 'lift', 'up', 'tags', 'What made it better?', 'Lifted it', 1),
+  Q('pm', 'lift', 'down', 'tags', 'What made it worse?', 'Dragged it down', 1),
+  Q('pm', 'check', 'top3Done', 'top3done', 'Did you get these done?', 'Top 3 done', 1),
+  Q('pm', 'check', 'reached', 'reached', 'Did you talk to them?', 'Talked to them', 1),
+  scale('pm', 'day', 'stress', 'How stressed were you?', 'Stress', ['Calm', 'A little', 'Some', 'Stressed', 'Overloaded'], 1, { worse: true }),
+  Q('pm', 'day', 'studyHours', 'choice', 'Did you study?', 'Study hours', 1, { options: [[0, 'No'], [1, '1 h'], [2, '2 h'], [3, '3 h'], [4, '4 h+']] }),
+  scale('pm', 'day', 'focus', 'How focused were you?', 'Focus', LEVEL, 1),
+  scale('pm', 'day', 'scroll', 'How much mindless scrolling?', 'Scrolling', AMOUNT, 1, { worse: true }),
+  Q('pm', 'day', 'caffeine', 'choice', 'Any caffeine?', 'Caffeine drinks', 2, { options: [0, 1, 2, 3, 4, 5, 6].map(n => [n, n === 6 ? '6+' : String(n)]), worse: true }),
+  Q('pm', 'social', 'with', 'people', 'Who were you with?', 'Spent time with', 1),
+  Q('pm', 'social', 'newPeople', 'met', 'Meet anyone new?', 'Someone new', 2),
+  scale('pm', 'social', 'outgoing', 'How outgoing were you?', 'Outgoing', ['Quiet', 'Reserved', 'Between', 'Outgoing', 'Social'], 3),
+  Q('pm', 'social', 'scores', 'scores', 'How close do you feel?', 'Relationship scores', 3),
+  text('pm', 'better', 'better', 'What would make tomorrow better?', 'What would make tomorrow better', 2, 'One change'),
+  Q('pm', 'better', 'deep', 'deep', 'One deeper question', 'Deeper question', 2),
+];
+/** No longer asked. Kept so past days still show their answers. */
+export const RETIRED = [
+  Q('am', '', 'hours', 'hours', '', 'Hours slept'), Q('am', '', 'mood', 'ten', '', 'Morning mood'), Q('am', '', 'motivation', 'ten', '', 'Motivation'), Q('am', '', 'confidence', 'ten', '', 'Confidence'),
+  Q('pm', '', 'energy', 'ten', '', 'Night energy'), Q('pm', '', 'mood', 'ten', '', 'Night mood'), Q('pm', '', 'fun', 'ten', '', 'Fun'), Q('pm', '', 'proud', 'ten', '', 'Proud'), Q('pm', '', 'body', 'ten', '', 'Night body'), Q('pm', '', 'eating', 'ten', '', 'Eating'), Q('pm', '', 'social', 'ten', '', 'Time with people'), Q('pm', '', 'outside', 'word', '', 'Time outside'),
 ];
 export const TITLES = {
-  am: { brief: 'Good morning', follow: 'From yesterday', rest: 'Your night', body: 'Your body', mind: 'Your head', people: 'How are things with your people?', today: 'Today', ahead: 'Looking forward', journal: 'Anything you want to write?' },
-  pm: { rating: 'How good was today?', exam: 'About your exam', follow: 'Things from today', check: 'Think back to this morning', feel: 'How today felt', focus: 'Focus and screens', health: 'Your body today', social: 'People', habits: 'How did these go today?', more: 'Anything else you did?', good: 'What was the best moment?', bad: 'Anything that went wrong?', words: 'Today in words', better: 'Looking ahead', journal: 'Anything you want to remember?' },
+  am: { brief: 'Good morning', follow: 'From yesterday', rest: 'Your night', body: 'Right now', today: 'Top 3', ahead: 'Looking forward', ideas: 'Quick ideas', journal: 'Anything on your mind?' },
+  pm: { rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', better: 'Looking ahead', ideas: 'Quick ideas', journal: 'Anything else?' },
 };
-/** One per day in turn. More than 31 of them, so none repeats within a month. */
-export const DEEP = ['What did you avoid today, and why?', 'When did you feel most like yourself?', 'What are you putting off that would take ten minutes?', 'Who made your day easier?', 'What would you do again tomorrow?', 'What took more energy than it should have?', 'What are you getting better at?', 'What did you want that you did not say?', 'When did time go by fastest?', 'What would you tell a friend who had your day?', 'What surprised you?', 'Who have you been meaning to thank?', 'What felt like a waste of time?', 'What did you do just for you?', 'What is taking up space in your head?', 'When were you patient today?', 'What would you like to be known for?', 'What small thing made you happy?', 'What did you change your mind about?', 'What are you looking forward to this month?', 'Where did you show courage?', 'What habit is helping you most right now?', 'What do you want more of?', 'What do you want less of?', 'Who do you want to see soon?', 'What did you finish that you are glad about?', 'What would make this week feel like a win?', 'What are you curious about lately?', 'When did you feel calm today?', 'What did you do well that nobody saw?', 'What is one thing you would like to try?', 'What did today teach you about yourself?', 'What are you carrying that can wait?', 'Who did you show up for?', 'What would the you of a year ago think of today?', 'What felt easy that used to be hard?'];
+/** One per turn. An odd count over 31, so asking every other day still visits them all. */
+export const DEEP = ['What did you avoid today, and why?', 'What are you getting better at?', 'What did you want but not say?', 'What would you tell a friend with your day?', 'What surprised you?', 'What did you do just for you?', 'What do people get wrong about you?', 'When were you patient?', 'What do you want to be known for?', 'What did you change your mind about?', 'Where did you show courage?', 'Which habit is helping most?', 'What do you want more of?', 'What do you want less of?', 'What are you curious about?', 'When did you feel calm?', 'What would 10-year-old you think of you?', 'Who did you show up for?', 'What would last year’s you think?', 'What felt easy that used to be hard?', 'What did you learn?', 'Any dream lately?', 'Which rule of yours is worth keeping?', 'Whose opinion matters most right now?', 'What would you do with a free Saturday?', 'What skill do you wish you had?', 'What rule do you live by?', 'What belief are you testing?', 'What are you saving for?', 'What makes you lose track of time?', 'Who do you admire lately?', 'Which fear is smaller than it was?', 'What song fits this week?', 'What do people come to you for?', 'What would you make with free time?'];
 const spot = (day, n) => ((daysBetween('2027-01-01', day) % n) + n) % n;
 export const deepFor = day => DEEP[spot(day, DEEP.length)];
 
-/** Which screens to show. Ones with nothing to ask about are left out. */
+const askedOn = (part, theme, due) => { const qs = QUESTIONS.filter(q => q.part === part && q.theme === theme); return !due || !qs.length || qs.some(q => due.includes(q.id)); };
+/** Which screens to show. Ones with nothing to ask about are left out. `due`: ids asked today, all when not given. */
 export const stepsFor = (part, s = {}) => (part === 'am'
-  ? ['brief', s.follow && 'follow', 'rest', 'body', 'mind', s.people && 'people', 'today', 'ahead', 'journal']
-  : ['rating', s.exam && 'exam', s.follow && 'follow', (s.plan || s.excited || s.top3 || s.reach) && 'check', 'feel', 'focus', 'health', 'social', s.end && 'habits', s.open && 'more', 'good', 'bad', 'words', 'better', 'journal']).filter(Boolean);
+  ? ['brief', s.follow && 'follow', 'rest', 'body', 'today', 'ahead', s.ideas && 'ideas', 'journal']
+  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', (s.top3 || s.reach) && 'check', 'day', 'social', (s.end || s.open) && 'habits', 'better', s.ideas && 'ideas', 'journal'])
+  .filter(id => id && askedOn(part, id, s.due));
 
 export const filled = v => typeof v === 'string' ? !!v.trim() : Array.isArray(v) ? v.some(filled) : v != null && (typeof v !== 'object' || filled(v.a));
 const OWN = { rating: ['rating'], exam: ['exams'], journal: ['journal'] };
@@ -89,37 +79,52 @@ const median = v => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1;
 export const usualSpend = values => { const v = values.filter(x => x != null); return v.length >= 7 ? median(v) : null; };
 
 const fmt = n => (Math.round(n * 10) / 10).toLocaleString('en-US'), cash = n => '$' + Math.round(n).toLocaleString('en-US');
-/** What fell short (most important first, at most 4) and what went well. A missing number is never a miss. `facts.soFar` while the day is still going. */
+/** Tiles for what fell short (most important first, at most 3) and what went well. Only automatic numbers, never something asked tonight. A missing number is never a miss. `facts.soFar` while the day is still going. */
 export function nudges(facts, usualDay = {}, goals = {}) {
-  const f = facts, so = !!f.soFar, far = so ? ' so far' : '', misses = [], wins = [];
-  const miss = (key, t, next) => misses.push({ key, text: t, next }), win = t => wins.push(t), has = v => v != null;
-  const sleep = goals.sleepHours || 7, move = goals.exerciseMin || 30;
-  if (has(f.hours)) f.hours < sleep ? miss('sleep', `You slept ${fmt(f.hours)} hours, ${fmt(sleep)} or more is the mark.`, 'Try getting to bed a little earlier.') : win(`You slept ${fmt(f.hours)} hours.`);
-  if (has(f.steps) && goals.stepGoal) f.steps < goals.stepGoal ? miss('steps', `You ${so ? 'have' : 'got'} ${fmt(f.steps)} steps${far}, your goal is ${fmt(goals.stepGoal)}.`, 'A 15 minute walk adds about 1,500.') : win(`${fmt(f.steps)} steps, goal met.`);
+  const f = facts, so = !!f.soFar, misses = [], wins = [];
+  const tile = (key, icon, n, label, next) => ({ key, icon, n, label, ...(next ? { next } : {}) }), miss = (...a) => misses.push(tile(...a)), win = (...a) => wins.push(tile(...a)), has = v => v != null;
+  const sleep = goals.sleepHours || 7, move = goals.exerciseMin || 30, goal = (v, g) => `${fmt(v)}/${fmt(g)}`, far = t => so ? `${t} so far` : t;
+  if (has(f.hours)) Math.round(f.hours * 10) / 10 < sleep ? miss('sleep', 'moon-stars', `${goal(f.hours, sleep)} h`, 'sleep', 'Earlier bedtime') : win('sleep', 'moon-stars', `${fmt(f.hours)} h`, 'sleep');
+  if (has(f.steps) && goals.stepGoal) f.steps < goals.stepGoal ? miss('steps', 'person-simple-walk', goal(f.steps, goals.stepGoal), far('steps'), '+15 min walk') : win('steps', 'person-simple-walk', fmt(f.steps), 'steps');
   if (has(f.spent) && has(usualDay.spent)) {
-    if (f.spent >= usualDay.spent * 2 && f.spent - usualDay.spent >= 20) miss('spent', `You ${so ? 'have spent' : 'spent'} ${cash(f.spent)}${so ? ' so far' : f.when ? ` ${f.when}` : ''}, your usual day is ${cash(usualDay.spent)}.`, 'Give the next extra buy a day to think.');
-    else if (!so && f.spent <= usualDay.spent) win(`Spent ${cash(f.spent)}, at or under your usual day.`);
+    if (f.spent >= usualDay.spent * 2 && f.spent - usualDay.spent >= 20) miss('spent', 'credit-card', cash(f.spent), `usual ${cash(usualDay.spent)}`, 'Wait on extras');
+    else if (!so && f.spent <= usualDay.spent) win('spent', 'credit-card', cash(f.spent), 'under usual');
   }
-  if (has(f.oz) && goals.waterGoal) f.oz < goals.waterGoal ? miss('water', `You ${so ? 'have had' : 'drank'} ${fmt(f.oz)} oz of water${far}, your goal is ${fmt(goals.waterGoal)}.`, 'Fill a bottle and keep it in reach.') : win(`Water goal met with ${fmt(f.oz)} oz.`);
-  const open = f.missed || [], names = open.slice(0, 2).join(', ') + (open.length > 2 ? ` and ${open.length - 2} more` : '');
-  if (open.length) miss('habits', `${so ? 'Still open' : 'Missed'}: ${names}.`, `${so ? 'Do' : 'Next time start with'} ${open[0]}${so ? ' first' : ''}.`);
-  if (f.done) win(open.length ? `${f.done} ${f.done === 1 ? 'habit' : 'habits'} done.` : `Every habit done, all ${f.done}.`);
-  if (has(f.exercise)) f.exercise < move ? miss('exercise', `You ${so ? 'have' : 'got'} ${fmt(f.exercise)} minutes of exercise${far}, the goal is ${move}.`, 'A short walk still counts.') : win(`${fmt(f.exercise)} minutes of exercise.`);
+  if (has(f.oz) && goals.waterGoal) f.oz < goals.waterGoal ? miss('water', 'drop', `${goal(f.oz, goals.waterGoal)} oz`, far('water'), 'Fill a bottle') : win('water', 'drop', `${goal(f.oz, goals.waterGoal)} oz`, 'water');
+  if (f.streak >= 3) win('streak', 'fire', `${f.streak}-day`, 'streak');
+  if (has(f.exercise)) f.exercise < move ? miss('exercise', 'person-simple-run', `${goal(f.exercise, move)} min`, far('exercise'), 'Short walk') : win('exercise', 'person-simple-run', `${fmt(f.exercise)} min`, 'exercise');
   if (has(f.calories) && goals.calorieGoal) {
-    const r = f.calories / goals.calorieGoal;
-    if (r > 1.3) miss('calories', `You ate ${fmt(f.calories)} calories${far}, far over your ${fmt(goals.calorieGoal)}.`, 'Make the next meal a lighter one.');
-    else if (!so && r < .6) miss('calories', `You ate ${fmt(f.calories)} calories, far under your ${fmt(goals.calorieGoal)}.`, 'Add one real meal tomorrow.');
-    else if (!so && r >= .9 && r <= 1.1) win('Calories right around your goal.');
+    const r = f.calories / goals.calorieGoal, n = goal(f.calories, goals.calorieGoal);
+    if (r > 1.3) miss('calories', 'bowl-food', n, far('calories'), 'Lighter next meal');
+    else if (!so && r < .6) miss('calories', 'bowl-food', n, 'calories', 'One real meal');
+    else if (!so && r >= .9 && r <= 1.1) win('calories', 'bowl-food', n, 'calories');
   }
-  if (has(f.protein) && goals.proteinGoal) f.protein < goals.proteinGoal * (so ? 1 : .8) ? miss('protein', `You ${so ? 'have had' : 'had'} ${fmt(f.protein)} g of protein${far}, your goal is ${fmt(goals.proteinGoal)}.`, 'Add eggs, yogurt or chicken to the next meal.') : win(`${fmt(f.protein)} g of protein.`);
-  if (f.sugar > 90) miss('sugar', `Sugar was high at ${fmt(f.sugar)} g${far}.`, 'Swap one sweet drink for water.');
-  if (f.sodium > 3500) miss('sodium', `Sodium was high at ${fmt(f.sodium)} mg${far}.`, 'Go easier on salty food next.');
-  return { misses: misses.slice(0, 4), wins };
+  if (has(f.protein) && goals.proteinGoal) f.protein < goals.proteinGoal * (so ? 1 : .8) ? miss('protein', 'bowl-food', `${goal(f.protein, goals.proteinGoal)} g`, far('protein'), 'Add eggs') : win('protein', 'bowl-food', `${fmt(f.protein)} g`, 'protein');
+  if (f.sugar > 90) miss('sugar', 'bowl-food', `${fmt(f.sugar)} g`, far('sugar'), 'Water over soda');
+  if (f.sodium > 3500) miss('sodium', 'bowl-food', `${fmt(f.sodium)} mg`, far('sodium'), 'Less salt');
+  return { misses: misses.slice(0, 3), wins: wins.slice(0, 3) };
+}
+
+const MARKS = [7, 14, 21, 30, 50, 75, 100, 150, 200, 365];
+/** Things he cannot know from tonight's answers, as short tiles. Each has a stable id so it can rest for a week. */
+export function surprises({ day, found = [], better = [], rank = null, ratings = new Map(), steps = 0, streaks = [] }) {
+  const out = found.filter(f => !/^(rating|energy|stress)-week$/.test(f.id)).map(f => ({ id: f.id, icon: f.icon, text: f.text }));
+  for (const b of better.slice(0, 2)) out.push({ id: 'better:' + b.text, icon: 'sparkle', text: `${b.text}: days rate ${fmt(b.withIt)}, not ${fmt(b.without)}.` });
+  if (rank) out.push({ id: 'rank', icon: 'trophy', text: rank });
+  for (const x of streaks) { const m = MARKS.find(m => m > x.streak); if (m && m - x.streak <= 3) out.push({ id: 'mark:' + x.name, icon: 'fire', n: String(m - x.streak), label: `to ${m}-day streak` }); }
+  if (steps >= 1576) out.push({ id: 'climbs', icon: 'trophy', n: fmt(Math.floor(steps / 1576)), label: 'Empire State climbs' });
+  for (const [id, label, d] of [['week-ago', 'your rating a week ago', addDays(day, -7)], ['month-ago', 'your rating a month ago', monthBack(day)]]) if (ratings.has(d)) out.push({ id, icon: 'star', n: `${ratings.get(d)}/100`, label });
+  return out;
+}
+/** One a day, never one shown in the last 6 days. `shown` is [{day, id}]. null when everything is resting. */
+export function pickSurprise(list, shown, day) {
+  const rest = new Set(shown.filter(s => s.day <= day && daysBetween(s.day, day) < 7).map(s => s.id)), fresh = list.filter(x => !rest.has(x.id));
+  return fresh.length ? fresh[spot(day, fresh.length)] : null;
 }
 
 /** What went with his better days: only with 5 rated days both with and without it, and a gap worth mentioning. */
 export function betterDays(rows, min = 5) {
-  const F = [['Slept 7 hours or more', r => r.hours != null ? r.hours >= 7 : null], ['Got your step goal', r => r.steps != null ? r.steps >= r.stepGoal : null], ['Exercised 30 minutes or more', r => r.exercise != null ? r.exercise >= 30 : null], ['Met your water goal', r => r.oz != null ? r.oz >= r.waterGoal : null], ['Spent a lot of time outside', r => r.outside ? r.outside === 'a lot' : null], ['Kept the phone out of bed', r => r.phoneBed ? r.phoneBed === 'none' : null], ['Scrolled very little', r => r.scroll != null ? r.scroll <= 4 : null], ['Spent time with someone', r => r.with ? r.with.length > 0 : null], ['Studied an hour or more', r => r.studyHours != null ? r.studyHours >= 1 : null]];
+  const F = [['7+ h sleep', r => r.hours != null ? r.hours >= 7 : null], ['Step goal', r => r.steps != null ? r.steps >= r.stepGoal : null], ['30+ min exercise', r => r.exercise != null ? r.exercise >= 30 : null], ['Water goal', r => r.oz != null ? r.oz >= r.waterGoal : null], ['No phone in bed', r => r.phoneBed ? r.phoneBed === 'none' : null], ['Little scrolling', r => r.scroll != null ? r.scroll <= 4 : null], ['Time with someone', r => r.with ? r.with.length > 0 : null], ['1+ h study', r => r.studyHours != null ? r.studyHours >= 1 : null]];
   return F.map(([t, has]) => { const c = compare(rows.filter(r => r.rating != null && has(r) != null), has, r => r.rating, min); return c && { text: t, withIt: c.withIt, without: c.without }; }).filter(c => c && c.withIt - c.without >= 4).sort((a, b) => (b.withIt - b.without) - (a.withIt - a.without)).slice(0, 4);
 }
 
@@ -129,15 +134,15 @@ const buys = t => t.amount > 0 && !['Transfer', 'Pay', 'Friends'].includes(t.cat
 /** Everything from `day` worth a 1 to 10, most meaningful first. `value` is null until rated. */
 export function rateable({ books = [], movies = [], events = [], workouts = [], txns = [], funlogs = [], funs = [], checkins = [] } = {}, day, now = new Date()) {
   const item = (kind, id, title, ask, value, thoughts) => ({ key: `${kind}:${id}`, kind, id, title, ask, value: value ?? null, thoughts: thoughts || '' }), out = [];
-  for (const b of books) if (b.doneDay === day) out.push(item('book', b.id, b.title, 'You finished it. How good was it?', b.rating, b.thoughts));
-  for (const m of movies) if (m.seenDay === day) out.push(item('movie', m.id, m.title, 'How good was the movie?', m.stars ? m.stars * 2 : null, m.thoughts));
+  for (const b of books) if (b.doneDay === day) out.push(item('book', b.id, b.title, 'How good?', b.rating, b.thoughts));
+  for (const m of movies) if (m.seenDay === day) out.push(item('movie', m.id, m.title, 'How good?', m.stars ? m.stars * 2 : null, m.thoughts));
   const told = checkins.find(c => c.part === 'pm' && c.day === day)?.events || [], times = new Map(); for (const e of events) times.set(e.title, (times.get(e.title) || 0) + 1);
   // Notable: timed, already over, ends that day and is in the calendar only once, so not a class or a weekly thing. Exams have their own question.
   for (const e of events.filter(e => e.title && times.get(e.title) === 1 && !isExam(e.title) && !REMINDER.test(e.title) && !e.allDay && new Date(e.end) <= now && eventDays(e).at(-1) === day).slice(0, 2)) out.push(item('event', e.title, e.title, 'How was it?', told.find(x => x.title === e.title)?.rating));
   for (const w of workouts) if (w.day === day) out.push(item('workout', w.id, `${w.type || 'Workout'}${w.minutes ? `, ${Math.round(w.minutes)} min` : ''}`, 'How did it feel?', w.feel));
   const past = txns.filter(t => buys(t) && t.day < day && daysBetween(t.day, day) <= 30).map(t => t.amount);
   if (past.length >= 7) { const big = txns.filter(t => t.day === day && buys(t) && t.amount >= Math.max(50, 3 * median(past))).sort((a, b) => b.amount - a.amount)[0]; if (big) out.push(item('txn', big.id, `${cash(big.amount)} ${big.note || big.category || 'purchase'}`, 'Was it worth it?', big.worth)); }
-  for (const l of funlogs) if (l.day === day) out.push(item('fun', l.id, funs.find(x => x.id === l.fun)?.title || 'Something fun', 'How fun was it?', l.rating));
+  for (const l of funlogs) if (l.day === day) out.push(item('fun', l.id, funs.find(x => x.id === l.fun)?.title || 'Something fun', 'How fun?', l.rating));
   return out;
 }
 /** Tonight's questions about what happened: the unrated ones, at most 5. */
@@ -154,13 +159,14 @@ export function examsFor(day, canvas, calendar, checkins = []) {
   return schoolItems(canvas, calendar, addDays(day, -1)).filter(x => x.exam && x.day <= day && !told.has(x.name)).map(x => ({ title: x.name, day: x.day }));
 }
 /** A warm line about an exam for the night recap. */
-export const examReply = e => e.feel == null ? `${e.title} is behind you. Good job showing up.` : e.feel >= 6.5 ? `Great work on ${e.title}. Enjoy that feeling.` : e.feel >= 4.5 ? `${e.title} is done. That took real effort.` : `${e.title} was a hard one. It is one test, not the whole story. Be kind to yourself tonight.`;
-/** Once a week (Fridays) while school is on: from the calendar's semester, else canvas work due within two weeks. */
-export function gradesDue(day, calendar, canvas) {
-  if (weekday(day) !== 5) return false;
+export const examReply = e => e.feel == null ? `${e.title} done. Good job.` : e.feel >= 6.5 ? `Great work on ${e.title}.` : e.feel >= 4.5 ? `${e.title} done. Real effort.` : `Hard one. Be kind to yourself.`;
+/** Whether classes are running: the calendar's semester, else canvas work due within two weeks. */
+export function schoolOn(day, calendar, canvas) {
   const s = semester(calendar, day); if (s && s.start <= day && day <= s.end) return true;
   return (canvas || []).some(c => { const d = new Date(c.due); return !!c.due && !Number.isNaN(+d) && Math.abs(daysBetween(day, keyOf(d))) <= 14; });
 }
+/** Once a week (Fridays) while school is on. */
+export const gradesDue = (day, calendar, canvas) => weekday(day) === 5 && schoolOn(day, calendar, canvas);
 /** The cookie lineup, on Mondays only. */
 export const crumblFor = (day, data) => weekday(day) === 1 && data?.cookies?.length ? data : null;
 /** What he wrote a week, a month and a year before `day`. */
@@ -183,8 +189,8 @@ export function rankIn(ratings, day) {
 }
 export function rankText(r, when = 'this month') {
   if (!r) return null; if (r.last && r.rank === 1) return `Level with every day ${when}`;
-  if (r.last) return `The toughest day ${when} so far`;
-  if (r.rank > 3 && r.rank > r.of / 2) return `${nth(r.rank)} of ${r.of} rated days ${when}`;
+  if (r.last) return `Toughest day ${when}`;
+  if (r.rank > 3 && r.rank > r.of / 2) return `Ranked ${r.rank}/${r.of} ${when}`;
   return `${r.tied ? 'Tied for ' : ''}${r.rank === 1 ? 'best' : nth(r.rank) + ' best'} day ${when}`.replace(/^./, c => c.toUpperCase());
 }
 /** Longest run of rated days in a row at or above `min`. A day without a rating ends the run. */
@@ -211,7 +217,7 @@ export const yearGrid = year => Array.from({ length: 12 }, (_, m) => {
   return { m, lead: weekday(first), days: lastDays(end, Number(end.slice(8))) };
 });
 
-export const textsOf = x => [x.am?.journal, x.pm?.journal, x.am?.plan, x.am?.excited, x.am?.note, x.pm?.better, x.pm?.look, x.pm?.note, x.pm?.newPeopleNote, x.am?.dream, x.am?.great, ...(x.am?.top3 || []), x.pm?.best, x.pm?.hard, x.pm?.learned, x.pm?.thanks, x.pm?.deep?.a, ...(x.pm?.exams || []).map(e => e.note), ...x.moments.map(m => m.text)].filter(filled);
+export const textsOf = x => [...new Set([x.am?.journal, x.pm?.journal, x.am?.plan, x.am?.excited, x.am?.note, x.pm?.better, x.pm?.look, x.pm?.note, x.pm?.newPeopleNote, x.am?.dream, x.am?.great, ...(x.am?.top3 || []), x.pm?.best, x.pm?.hard, x.pm?.learned, x.pm?.thanks, x.pm?.deep?.a, ...(x.pm?.exams || []).map(e => e.note), ...x.moments.map(m => m.text)].filter(filled))];
 /** Days with something to read, newest first. filter: all, good or bad. */
 export function feedDays(checkins, moments, today, { q = '', filter = 'all' } = {}) {
   const by = new Map(), at = d => by.get(d) || by.set(d, { day: d, am: null, pm: null, moments: [] }).get(d), words = q.trim().toLowerCase();

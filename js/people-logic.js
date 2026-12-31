@@ -87,18 +87,18 @@ export function mentions(moments, name, today, n = 30) {
   return { good: hit.filter(m => m.good).length, bad: hit.filter(m => !m.good).length };
 }
 export const IDEAS = [
-  'Invite them to one thing this week.',
-  'Play a board game with them.',
-  'Cook or order a meal together.',
-  'Send a photo that made you think of them.',
-  'Ask what they are looking forward to.',
-  'Go for a walk together.',
-  'Call them while you are on the way somewhere.',
-  'Watch a game or a movie together.',
-  'Bring up a memory you both share.',
-  'Tell them one thing you appreciate about them.',
+  'Invite them out this week.',
+  'Play a board game.',
+  'Share a meal.',
+  'Send them a photo.',
+  'Ask what excites them.',
+  'Go for a walk.',
+  'Call on your way somewhere.',
+  'Watch a game or movie.',
+  'Bring up a shared memory.',
+  'Say what you appreciate.',
 ];
-/** Who to put some time into, with ideas to read. Nothing here is ticked off. */
+/** Who to put some time into, with one idea each. Nothing here is ticked off. */
 export function workOn({ people, scores, moments, today, limit = 3 }) {
   const out = [], turn = Math.round(toDate(today).getTime() / 864e5);
   people.forEach((p, i) => {
@@ -106,14 +106,14 @@ export function workOn({ people, scores, moments, today, limit = 3 }) {
     for (const [date, label] of [[p.birthday, 'Birthday'], [p.since, 'Anniversary']]) {
       if (!date || date > today) continue;
       const { left } = nextAnniversary(date, today, 12);
-      if (left <= 14) add(100 - left, left ? `${label} in ${left} ${left === 1 ? 'day' : 'days'}` : `${label} is today`);
+      if (left <= 14) add(100 - left, left ? `${label} in ${left} ${left === 1 ? 'day' : 'days'}` : `${label} today`);
     }
     const c = closeness(scores, p.id, today);
-    if (c.trend != null && c.trend <= -1) add(60 - c.trend * 5, `Relationship score went from ${c.was.toFixed(1)} to ${c.now.toFixed(1)}`);
-    if (c.now != null && c.now < 7) add(40 + (7 - c.now) * 5, `Relationship score is ${c.now.toFixed(1)} of 10`);
+    if (c.trend != null && c.trend <= -1) add(60 - c.trend * 5, `Down ${c.was.toFixed(1)} to ${c.now.toFixed(1)}`);
+    if (c.now != null && c.now < 7) add(40 + (7 - c.now) * 5, `${c.now.toFixed(1)}/10`);
     const m = mentions(moments, p.name, today);
-    if (m.bad > m.good) add(45, 'More bad than good journal entries name them, last 30 days');
-    if (why.length) out.push({ person: p, ...why.sort((a, b) => b.priority - a.priority)[0], ideas: [0, 1].map(k => IDEAS[(turn + i * 3 + k) % IDEAS.length]) });
+    if (m.bad > m.good) add(45, 'More bad than good notes');
+    if (why.length) out.push({ person: p, ...why.sort((a, b) => b.priority - a.priority)[0], idea: IDEAS[(turn + i * 3) % IDEAS.length] });
   });
   return out.sort((a, b) => b.priority - a.priority || a.person.name.localeCompare(b.person.name)).slice(0, limit);
 }

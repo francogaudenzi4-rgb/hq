@@ -1,4 +1,4 @@
-import { html, useState, useEffect, Icon, Card, Empty, Field, Page, Sheet, Rings, Bars, Heat, toast, buzz, go, setEditing, useEditing } from '../ui.js';
+import { html, useState, useEffect, Icon, Card, Empty, Field, Page, Sheet, Rings, Bars, Heat, toast, buzz, go, setEditing, useEditing, shortDate, Facts, Ratio } from '../ui.js';
 import { useStore, list, add, patch, get } from '../store.js';
 import { dayKey, addDays, lastDays, weekday, daysBetween, isDue, isEnd, pauseHabit, resumeHabit, changeDays, checkId, fmtTime } from '../logic.js';
 import { habits, isDone, startInfo, mean, progress, counting, streakOf } from '../data.js';
@@ -36,7 +36,7 @@ function HabitSheet({ h, onClose }) {
     <div class="field"><span>Which days</span><div class="chips" role="group" aria-label="Which days">${WEEK.map((w, i) => html`<button type="button" class="chip" aria-label=${w} aria-pressed=${f.days.includes(i)} onClick=${() => set({ ...f, days: f.days.includes(i) ? f.days.filter(d => d !== i) : [...f.days, i] })}>${w.slice(0, 2)}</button>`)}</div></div>
     <div class="field"><span>Reminders</span><div class="times">${f.times.map((t, i) => html`<div><input type="time" aria-label=${`Reminder ${i + 1}`} value=${t} onInput=${e => time(i, e.target.value)}/><button type="button" class="icon-btn" aria-label=${`Remove reminder ${i + 1}`} onClick=${() => set({ ...f, times: f.times.filter((_, j) => j !== i) })}><${Icon} n="x"/></button></div>`)}
       ${f.times.length < 4 && html`<button type="button" class="btn soft" onClick=${() => set({ ...f, times: [...f.times, ''] })}><${Icon} n="bell" size=${18}/>Add a reminder</button>`}</div></div>
-    <${Field} label="App link (optional)" hint="Opens from the habit's details on Today."><input type="url" autocapitalize="off" value=${f.link} onInput=${e => set({ ...f, link: e.target.value })}/></${Field}>
+    <${Field} label="App link (optional)" hint="Opens from Today"><input type="url" autocapitalize="off" value=${f.link} onInput=${e => set({ ...f, link: e.target.value })}/></${Field}>
     ${err && html`<p class="down" role="alert">${err}</p>`}<button class="btn">Save habit</button></form></${Sheet}>`;
 }
 
@@ -46,7 +46,7 @@ function Tile({ h, today, editing, rows, i, onEdit }) {
   const s = streakOf(h, today), k = pct(s.kept, s.total), done = isDone(today, h.id);
   const swap = b => { buzz(); patch(h.id, { order: b.order }); patch(b.id, { order: h.order }); };
   const body = html`<header class="hab-h"><span class="dot"><${Icon} n=${h.icon} fill/></span><b>${h.name}</b>${done && html`<${Icon} n="check-circle" fill size=${18} cls="kept"/>`}</header>
-    <div class="hab-n"><span class="big">${s.streak}<small> ${s.streak === 1 ? 'day' : 'days'} in a row</small></span><small>${k == null ? 'New' : `done ${k}% of days`}</small></div>
+    <div class="hab-n"><span class="big">${s.streak}<small> day streak</small></span><small>${k == null ? 'New' : `${k}% done`}</small></div>
     <div class="strip" role="img" aria-label=${`Last 30 days shown. Done ${s.kept} of ${s.total} days overall`}>${lastDays(today, 30).map(d => { const m = mark(h, d, today); return html`<i class=${m === 1 ? 'on' : m === 0 ? 'off' : ''}></i>`; })}</div>`;
   if (!editing) return html`<a class="card half c-gold press" href=${'#/habits/' + h.id} onClick=${buzz}>${body}</a>`;
   return html`<section class="card half c-gold">${body}<div class="hab-e"><button class="chip" onClick=${() => onEdit(h)}>Edit</button><button class="chip" onClick=${() => pause(h)}>Pause</button>
@@ -63,12 +63,12 @@ function Detail({ h }) {
   const mid = times.length ? (times[Math.floor(times.length / 2)] + 240) % 1440 : null;
   return html`<${Page} title=${h.name} sub=${isEnd(h) ? 'End of the day' : 'Do any time'} back="habits" editable>
     <${Body} onEdit=${() => setEdit(true)} h=${h}/>
-    <${Card} half c="gold" title="Days in a row" icon="fire"><div class="big">${s.streak}<small> now</small></div><p class="quiet">Best ${s.best}</p></${Card}>
-    <${Card} half c="gold" title="Days done" icon="check-circle"><div class="ring-row"><${Rings} size=${62} rings=${[{ value: s.kept, max: s.total || 1, color: 'var(--gold)', label: 'Days done' }]}/><div><div class="big">${k == null ? '--' : k + '%'}</div><p class="quiet">${s.kept} of ${s.total}</p></div></div></${Card}>
-    <${Card} half c="gold" title="Best weekday" icon="calendar-blank"><div class="big">${best ? best.full.slice(0, 3) : '--'}</div><p class="quiet">${best ? `Done ${best.value}% of the time` : 'Needs two weeks'}</p></${Card}>
-    <${Card} half c="gold" title="Usual time you do it" icon="clock"><div class="big">${mid == null ? '--' : fmtTime({ h: Math.floor(mid / 60), m: mid % 60 })}</div><p class="quiet">${mid == null ? h.auto ? 'Marks itself done from Apple Health' : 'Mark it done to find out' : 'When you usually mark it done'}</p></${Card}>
-    <${Card} cls="wide" c="gold" title="Each day, done or missed" icon="list-checks"><${Heat} label=${`Last ${span} days`} cells=${days.map(d => { const m = mark(h, d, today); return { key: d, level: m, text: m === 1 ? 'Done' : m === 0 ? 'Missed' : 'Not counted' }; })} format=${c => c.text}/></${Card}>
-    <${Card} cls="wide" c="gold" title="How often done, by weekday" icon="chart-bar"><${Bars} bars=${byWeekday} format=${v => v + '%'} goal=${100} label="Done by weekday"/></${Card}>
+    <${Card} half c="gold" title="Streak" icon="fire"><div class="big">${s.streak}<small> ${s.streak === 1 ? 'day' : 'days'}</small></div><${Facts} items=${[[s.best, 'best']]}/></${Card}>
+    <${Card} half c="gold" title="Days done" icon="check-circle"><div class="ring-row"><${Rings} size=${62} rings=${[{ value: s.kept, max: s.total || 1, color: 'var(--gold)', label: 'Days done' }]}/><div class="big"><${Ratio} v=${`${s.kept}/${s.total}`}/></div></div></${Card}>
+    <${Card} half c="gold" title="Best weekday" icon="calendar-blank"><div class="big">${best ? best.full.slice(0, 3) : '--'}</div>${best ? html`<${Facts} items=${[[`${best.value}%`, 'done']]}/>` : html`<p class="quiet">Needs two weeks</p>`}</${Card}>
+    <${Card} half c="gold" title="Usual time" icon="clock"><div class="big">${mid == null ? '--' : fmtTime({ h: Math.floor(mid / 60), m: mid % 60 })}</div>${mid == null && html`<p class="quiet">${h.auto ? 'From Apple Health' : 'Mark it once'}</p>`}</${Card}>
+    <${Card} cls="wide" c="gold" title="Done or missed" icon="list-checks"><${Heat} label=${`Last ${span} days`} cells=${days.map(d => { const m = mark(h, d, today); return { key: d, level: m, text: m === 1 ? 'Done' : m === 0 ? 'Missed' : 'Not counted' }; })} format=${c => c.text}/></${Card}>
+    <${Card} cls="wide" c="gold" title="By weekday" icon="chart-bar"><${Bars} bars=${byWeekday} format=${v => v + '%'} goal=${100} label="Done by weekday"/></${Card}>
     ${edit && html`<${HabitSheet} h=${h} onClose=${() => setEdit(false)}/>`}
   </${Page}>`;
 }
@@ -88,13 +88,13 @@ export default function Habits({ arg }) {
   const p = progress(today), doneNow = p.done.length, dueNow = p.due.length;
   const weekdays = EVERY.map(w => { const v = mean(lastDays(today, 84).filter(d => weekday(d) === w).map(rateOn)); return { label: WEEK[w].slice(0, 2), full: WEEK[w], value: v == null ? null : Math.round(v * 100) }; });
   const create = () => { setEditing(true); setEdit({}); };
-  return html`<${Page} title="Habits" sub=${startInfo().before ? 'Practice only. Everything resets on your start day.' : null} back="more" editable action="Add a habit" onAction=${() => setEdit({})}>
-    ${!active.length && html`<div class="wide"><${Empty} icon="list-checks" text="Add one thing you want to do most days." action="Add a habit" onAction=${create}/></div>`}
-    ${active.length > 0 && html`<${Card} half c="gold" title="Done today" icon="target"><div class="ring-row"><${Rings} size=${62} rings=${[{ value: doneNow, max: dueNow || 1, color: 'var(--gold)', label: 'Done today' }]}/><div class="big">${doneNow}<small> of ${dueNow}</small></div></div></${Card}>
-    <${Card} half c="gold" title="Last 30 days" icon="chart-line"><div class="big">${rate == null ? '--' : Math.round(rate * 100) + '%'}</div><p class="quiet">${rate == null ? 'Mark one done to start' : before == null ? 'of habits done' : `of habits done, ${rate >= before ? 'up' : 'down'} ${Math.abs(Math.round((rate - before) * 100))} points from the 30 days before`}</p></${Card}>`}
+  return html`<${Page} title="Habits" sub=${startInfo().before ? `Practice until ${shortDate(startInfo().start)}` : null} back="more" editable action="Add a habit" onAction=${() => setEdit({})}>
+    ${!active.length && html`<div class="wide"><${Empty} icon="list-checks" text="No habits yet" action="Add a habit" onAction=${create}/></div>`}
+    ${active.length > 0 && html`<${Card} half c="gold" title="Done today" icon="target"><div class="ring-row"><${Rings} size=${62} rings=${[{ value: doneNow, max: dueNow || 1, color: 'var(--gold)', label: 'Done today' }]}/><div class="big"><${Ratio} v=${`${doneNow}/${dueNow}`}/></div></div></${Card}>
+    <${Card} half c="gold" title="Last 30 days" icon="chart-line"><div class="big">${rate == null ? '--' : Math.round(rate * 100) + '%'}</div>${rate != null && before != null && html`<${Facts} items=${[[`${rate >= before ? '+' : ''}${Math.round((rate - before) * 100)}`, 'vs month before']]}/>`}</${Card}>`}
     ${GROUPS.map(([end, title, icon]) => { const rows = active.filter(h => isEnd(h) === end); return rows.length > 0 && html`<h2 class="group wide"><${Icon} n=${icon} fill size=${16}/>${title}</h2>${rows.map((h, i) => html`<${Tile} key=${h.id} h=${h} today=${today} editing=${editing} rows=${rows} i=${i} onEdit=${setEdit}/>`)}`; })}
-    ${active.length > 0 && html`<${Card} cls="wide" c="gold" title="All habits, last 13 weeks" icon="list-checks"><${Heat} label="Tap a day to see the share done" cells=${lastDays(today, 91).map(d => ({ key: d, level: rateOn(d) }))}/></${Card}>
-    <${Card} cls="wide" c="gold" title="Best weekdays, last 12 weeks" icon="chart-bar"><${Bars} bars=${weekdays} format=${v => v + '%'} goal=${100} label="Habits done by weekday"/></${Card}>`}
+    ${active.length > 0 && html`<${Card} cls="wide" c="gold" title="All habits" icon="list-checks"><${Heat} label="Last 13 weeks" cells=${lastDays(today, 91).map(d => ({ key: d, level: rateOn(d) }))}/></${Card}>
+    <${Card} cls="wide" c="gold" title="By weekday, 12 weeks" icon="chart-bar"><${Bars} bars=${weekdays} format=${v => v + '%'} goal=${100} label="Habits done by weekday"/></${Card}>`}
     ${paused.length > 0 && html`<${Card} cls="wide" title="Paused" icon="archive">${paused.map(h => html`<div class="row" key=${h.id}><span class="dot"><${Icon} n=${h.icon} fill/></span><a class="grow-link" href=${'#/habits/' + h.id}>${h.name}</a>${editing && html`<button class="chip" onClick=${() => { buzz(); patch(h.id, resumeHabit(h, dayKey())); toast(`${h.name} resumed`, () => patch(h.id, { archived: true, archivedOn: h.archivedOn ?? null, pauses: h.pauses || [] })); }}>Resume</button>`}</div>`)}</${Card}>`}
     ${edit && html`<${HabitSheet} key=${edit.id || 'new'} h=${edit} onClose=${() => setEdit(null)}/>`}
   </${Page}>`;

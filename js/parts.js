@@ -9,7 +9,7 @@ export function toggleHabit(h, day, el) {
   // Done by an Apple Health record: a tap changes nothing. Weight is never ticked by hand.
   if (h.auto && hasDay(h.auto, day)) return toast('Already done, from Apple Health');
   if (has(id)) return remove(id);
-  if (h.auto === 'weight') return toast('This marks itself done when your weight arrives from Apple Health');
+  if (h.auto === 'weight') return toast('Marks itself from Apple Health');
   put('check', id, { day, habit: h.id, at: new Date().toISOString() }); burst(el, `var(--${habitColor(h)})`);
 }
 const COLORS = [[/weigh|scale/i, 'orange'], [/bed|sleep|watch|night|retainer/i, 'violet'], [/creatine|exercise|gym|run|walk/i, 'lime'], [/pill|vitamin|hair/i, 'green'], [/skin|selfie|shower/i, 'cyan'], [/couple|friend|snap|call|text/i, 'pink'], [/eat|food|meal/i, 'orange'], [/room|clean/i, 'blue']];
@@ -27,7 +27,7 @@ export function Bottle({ pct, w = 62, h = 104 }) { return html`<svg class="bottl
 export function WaterControls({ day }) {
   const [oz, set] = useState(''), btns = list('waterbtn').sort((a, b) => a.order - b.order), mine = list('water').filter(w => w.day === day).sort((a, b) => a.at < b.at ? 1 : -1), last = mine[0];
   return html`<div class="chips">${btns.map(b => html`<button class="chip wbtn" onClick=${e => { logWater(b.oz, b.name); burst(e.currentTarget, 'var(--cyan)'); }}><${Icon} n=${b.icon || 'drop'} fill size=${15}/><span>${b.name}<small>+${b.oz} oz</small></span></button>`)}</div>
-    <form class="wform" onSubmit=${e => { e.preventDefault(); if (+oz > 0) { logWater(+oz); set(''); e.currentTarget.querySelector('input').blur(); } }}><input type="number" inputmode="decimal" min="1" max="200" step="any" placeholder="Any amount" aria-label="Ounces" value=${oz} onInput=${e => set(e.target.value)}/><button class="chip" disabled=${!(+oz > 0)}>Add oz</button><button type="button" class="chip" disabled=${!last} aria-label=${last ? `Remove last, ${last.oz} oz` : 'Nothing to remove'} onClick=${() => { buzz(); toast(`Removed ${last.oz} oz`, remove(last.id)); }}>${last ? `Undo ${last.oz} oz` : 'Undo'}</button></form>`;
+    <form class="wform" onSubmit=${e => { e.preventDefault(); if (+oz > 0) { logWater(+oz); set(''); e.currentTarget.querySelector('input').blur(); } }}><input type="number" inputmode="decimal" min="1" max="200" step="any" placeholder="Any amount" aria-label="Ounces" value=${oz} onInput=${e => set(e.target.value)}/><button class="chip" disabled=${!(+oz > 0)}>Add</button><button type="button" class="chip" disabled=${!last} aria-label=${last ? `Remove last, ${last.oz} oz` : 'Nothing to remove'} onClick=${() => { buzz(); toast(`Removed ${last.oz} oz`, remove(last.id)); }}>Undo</button></form>`;
 }
 /** Word lists for 1 to 10 scales, one word per whole number. */
 export const FEEL = [['smiley-sad', 'Awful'], ['smiley-sad', 'Rough'], ['smiley-nervous', 'Low'], ['smiley-nervous', 'Meh'], ['smiley-meh', 'Okay'], ['smiley-meh', 'Fine'], ['smiley', 'Good'], ['smiley', 'Very good'], ['smiley-wink', 'Great'], ['smiley-wink', 'Amazing']];

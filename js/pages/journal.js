@@ -1,5 +1,5 @@
 // Good and bad days: the whole year in color by day rating, and every report he has written.
-import { html, useState, useMemo, Icon, Card, Empty, Seg, Page, Sheet, LineChart, Bars, Scatter, Count, go, buzz, shortDate, dayDate, num } from '../ui.js';
+import { html, useState, useMemo, Icon, Card, Empty, Seg, Page, Sheet, LineChart, Bars, Scatter, Count, go, buzz, shortDate, dayDate, num, Ratio } from '../ui.js';
 import { useStore, list, get, settings } from '../store.js';
 import { dayKey, addDays, lastDays, toDate } from '../logic.js';
 import { dayColor, dayWord, mean, byDay, sleepHours, startInfo } from '../data.js';
@@ -19,22 +19,22 @@ function DaySheet({ day, setDay }) {
 }
 function Year({ year, setYear, first, today, all, open }) {
   const last = +today.slice(0, 4), grid = useMemo(() => yearGrid(year), [year]);
-  return html`<${Card} cls="wide" c="gold" title="Your days, colored by rating" icon="calendar-blank"><div class="dy-pick"><b>${year}</b><button class="icon-btn" aria-label="Year before" disabled=${year <= first} onClick=${() => { buzz(); setYear(year - 1); }}><${Icon} n="caret-left"/></button><button class="icon-btn" aria-label="Year after" disabled=${year >= last} onClick=${() => { buzz(); setYear(year + 1); }}><${Icon} n="caret-right"/></button></div>
+  return html`<${Card} cls="wide" c="gold" title="Days by rating" icon="calendar-blank"><div class="dy-pick"><b>${year}</b><button class="icon-btn" aria-label="Year before" disabled=${year <= first} onClick=${() => { buzz(); setYear(year - 1); }}><${Icon} n="caret-left"/></button><button class="icon-btn" aria-label="Year after" disabled=${year >= last} onClick=${() => { buzz(); setYear(year + 1); }}><${Icon} n="caret-right"/></button></div>
     <div class="dy-year" style="margin-top:10px">${grid.map(m => html`<div key=${m.m}><h3>${toDate(m.days[0]).toLocaleDateString('en-US', { month: 'long' })}</h3><div class="dy-m">${m.days.map((d, i) => { const r = all.get(d), soon = d > today; return html`<button key=${d} class=${`${d === today ? 'now' : ''}${soon ? ' soon' : ''}${r == null ? ' none' : ''}`} disabled=${soon} style=${`background:${dayColor(r)}${i ? '' : `;grid-column-start:${m.lead + 1}`}`} aria-label=${`${shortDate(d)}${r == null ? '' : `, ${r}, ${dayWord(r)}`}`} onClick=${() => { buzz(); open(d); }}>${i + 1}</button>`; })}</div></div>`)}</div>
     <div class="dy-legend"><span>Terrible</span><i style=${`background:${LEGEND}`}></i><span>Amazing</span></div></${Card}>`;
 }
 function Extremes({ rated, open }) {
   const all = [...rated], best = all.reduce((a, b) => b[1] >= a[1] ? b : a), worst = all.reduce((a, b) => b[1] <= a[1] ? b : a);
-  return [['Best day', 'trophy', 'green', best], ['Toughest day', 'mountains', 'orange', worst]].map(([t, icon, c, [d, r]]) => html`<button key=${t} class=${`card half press c-${c}`} onClick=${() => { buzz(); open(d); }}><header class="card-h"><${Icon} n=${icon} fill size=${15}/><h2>${t}</h2><${Icon} n="caret-right" size=${13} cls="more"/></header><div class="big">${r}<small> of 100</small></div><p class="quiet">${dayDate(d)}</p></button>`);
+  return [['Best day', 'trophy', 'green', best], ['Toughest day', 'mountains', 'orange', worst]].map(([t, icon, c, [d, r]]) => html`<button key=${t} class=${`card half press c-${c}`} onClick=${() => { buzz(); open(d); }}><header class="card-h"><${Icon} n=${icon} fill size=${15}/><h2>${t}</h2><${Icon} n="caret-right" size=${13} cls="more"/></header><div class="big"><${Ratio} v=${`${r}/100`}/></div><p class="quiet">${dayDate(d)}</p></button>`);
 }
 function Numbers({ rated, year, today }) {
   const v = [...rated.values()], wd = weekdayAverages(rated), top = bestWeekday(rated), run = goodRun(rated), sleep = new Map([...byDay('checkin', c => c.hours), ...sleepHours()]);
   const from = [...rated.keys()][0], to = [...rated.keys()].at(-1), days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push(d); const line = days.map(d => rated.get(d) ?? null), recent = mean(lastDays(today, 7).map(d => rated.get(d) ?? null));
   return html`<${Card} cls="wide" title=${`${v.length} rated ${v.length === 1 ? 'day' : 'days'} in ${year}`} icon="calendar-blank" c="gold"><div class="dy-counts">${WORDS.map(w => { const n = v.filter(r => dayWord(r) === dayWord(w)).length; return html`<div class=${n ? '' : 'zero'} style=${`background:${dayColor(w)}`}><b>${n}</b><span>${dayWord(w)}</span></div>`; })}</div></${Card}>
-    <${Card} half title="Average day" icon="star" c="gold"><div class="big"><${Count} value=${mean(v)}/><small> ${dayWord(mean(v)).toLowerCase()}</small></div><p class="quiet">${recent == null ? 'Nothing rated this week' : `Last 7 days: ${num(recent)}`}</p></${Card}>
-    <${Card} title="Every rating" icon="chart-line" c="gold"><${LineChart} label="Day ratings with their 7-day average" height=${130} points=${days.map((d, i) => ({ x: dayDate(d), y: line[i] }))} compare=${rolling(line)}/>${v.length > 1 && html`<p class="quiet">Dashed line: 7-day average</p>`}</${Card}>
-    <${Card} half title="Your top day of the week" icon="sun" c="orange"><div class="big" style="font-size:20px">${top ? DAYS[top.i] : '--'}</div><${Bars} height=${74} label="Average rating for each day of the week" rest=${top ? `You usually rate ${DAYS[top.i]} highest, ${num(top.avg)} on average` : 'Shows after a week of ratings'} bars=${wd.map((w, i) => ({ label: DAYS[i][0], full: DAYS[i], value: w?.avg ?? null, hi: i === top?.i, color: w ? dayColor(w.avg) : null }))}/></${Card}>
-    <${Card} half title="Good days in a row" icon="fire" c="red"><div class="big"><${Count} value=${run.n}/><small> at most</small></div><p class="quiet">${run.n > 1 ? `${shortDate(run.from)} to ${shortDate(run.to)}` : 'A good day is 60 or more'}</p></${Card}>
+    <${Card} half title="Average day" icon="star" c="gold"><div class="big"><${Count} value=${mean(v)}/><small> ${dayWord(mean(v)).toLowerCase()}</small></div><p class="quiet">${recent == null ? 'None this week' : `Last 7 days: ${num(recent)}`}</p></${Card}>
+    <${Card} title="Every rating" icon="chart-line" c="gold"><${LineChart} label="Day ratings with their 7-day average" height=${130} points=${days.map((d, i) => ({ x: dayDate(d), y: line[i] }))} compare=${rolling(line)}/>${v.length > 1 && html`<p class="quiet">Dashed: 7-day average</p>`}</${Card}>
+    <${Card} half title="Best weekday" icon="sun" c="orange"><div class="big" style="font-size:20px">${top ? DAYS[top.i] : '--'}</div><${Bars} height=${74} label="Average rating for each day of the week" rest=${top ? `Average ${num(top.avg)}/100` : 'After a week'} bars=${wd.map((w, i) => ({ label: DAYS[i][0], full: DAYS[i], value: w?.avg ?? null, hi: i === top?.i, color: w ? dayColor(w.avg) : null }))}/></${Card}>
+    <${Card} half title="Good days in a row" icon="fire" c="red"><div class="big"><${Count} value=${run.n}/><small> at most</small></div><p class="quiet">${run.n > 1 ? `${shortDate(run.from)} to ${shortDate(run.to)}` : '60 or more counts'}</p></${Card}>
     <${Card} title="Sleep and your day" icon="moon-stars" c="violet"><${Scatter} label="Day rating against hours slept" xLabel="Hours slept" yLabel="Rating" fx=${x => `${num(x, 1)} h`} points=${[...rated].filter(([d]) => sleep.get(d) > 0).map(([d, r]) => ({ x: sleep.get(d), y: r, label: dayDate(d) }))}/></${Card}>`;
 }
 const Line = (icon, text, cls = '') => filled(text) && html`<p><${Icon} n=${icon} fill size=${14} cls=${cls}/><span>${text}</span></p>`;
@@ -49,15 +49,15 @@ export default function Days() {
   const checks = list('checkin'), moments = list('moment'), start = settings().startDay, all = ratingsOf(checks, null, today), rated = new Map([...ratingsOf(checks, start, today)].filter(([d]) => +d.slice(0, 4) === year));
   const every = feedDays(checks, moments, today), feed = q || filter !== 'all' ? feedDays(checks, moments, today, { q, filter }) : every, first = +(every.at(-1)?.day || today).slice(0, 4);
   const then = [['A year ago', yearBack(today)], ['A month ago', monthBack(today)]].map(([t, d]) => [t, every.find(x => x.day === d)]).filter(x => x[1]);
-  return html`<${Page} title="Good and bad days" sub="How you rated each day, 1 to 100. Tap one to read it." back="more">
+  return html`<${Page} title="Good and bad days" sub="1 to 100. Tap a day." back="more">
     <${Year} year=${year} setYear=${setYear} first=${first} today=${today} all=${all} open=${setDay}/>
     ${rated.size > 0 && html`<${Extremes} rated=${rated} open=${setDay}/>`}
     ${then.map(([t, x]) => html`<${DayRow} key=${t} x=${x} tag=${`${t}, ${dayDate(x.day)}`} open=${setDay}/>`)}
-    ${rated.size ? html`<${Numbers} rated=${rated} year=${year} today=${today}/>` : html`<${Card} cls="wide" c="gold"><${Empty} icon="moon-stars" text=${year < +today.slice(0, 4) ? `No rated days count in ${year}.` : 'Rate a day in the night report and it gets its color here.'} action=${nightOpen(today) && year === +today.slice(0, 4) ? 'Rate today' : null} onAction=${() => go('report/pm')}/></${Card}>`}
+    ${rated.size ? html`<${Numbers} rated=${rated} year=${year} today=${today}/>` : html`<${Card} cls="wide" c="gold"><${Empty} icon="moon-stars" text=${year < +today.slice(0, 4) ? `No rated days in ${year}.` : 'Rate a night to color it.'} action=${nightOpen(today) && year === +today.slice(0, 4) ? 'Rate today' : null} onAction=${() => go('report/pm')}/></${Card}>`}
     <section class="dy-find wide"><h2 class="rp-h">Look back</h2><input type="search" placeholder="Search your days" aria-label="Search your days" value=${q} onInput=${e => { setQ(e.target.value); setShown(14); }}/><${Seg} label="Show" options=${[['all', 'Everything'], ['good', 'Good things'], ['bad', 'Bad things']]} value=${filter} onChange=${v => { buzz(); setFilter(v); setShown(14); }}/>
       <div class="chips"><button class="chip c-green" onClick=${() => { buzz(); openLog('good'); }}><${Icon} n="thumbs-up" fill size=${16}/>Add good</button><button class="chip c-red" onClick=${() => { buzz(); openLog('bad'); }}><${Icon} n="thumbs-down" fill size=${16}/>Add bad</button></div></section>
     ${feed.slice(0, shown).map(x => html`<${DayRow} key=${x.day} x=${x} open=${setDay}/>`)}
-    ${!feed.length && html`<p class="quiet wide">${q ? `Nothing found for "${q}".` : 'Your reports and moments will show up here.'}</p>`}
+    ${!feed.length && html`<p class="quiet wide">${q ? `Nothing found for "${q}".` : 'Nothing written yet.'}</p>`}
     ${feed.length > shown && html`<button class="btn soft wide" onClick=${() => { buzz(); setShown(shown + 30); }}>Show older days</button>`}
   </${Page}>${day && html`<${DaySheet} day=${day} setDay=${setDay}/>`}`;
 }
