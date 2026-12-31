@@ -36,7 +36,8 @@ export function rows() {
   const hoursOf = new Map(out.filter(r => r.kind === 'sleep').map(r => [r.data.day, r.data.hours])), ten = v => Math.round(Math.max(1, Math.min(10, v)) * 10) / 10;
   out.filter(r => r.kind === 'checkin').forEach(({ data: c }, i) => { const h = hoursOf.get(c.day) || 7, w = (i * 7) % 5 / 2;
     if (c.part === 'am') Object.assign(c, { body: ten(h - 1 + w), nerves: ten(8 - h / 2 + w), confidence: ten(h - 1.5 + w), phoneBed: h > 7.4 ? 'none' : i % 3 ? 'some' : 'a lot', top3: ['Finish the lab report', 'Go for a run'] });
-    else Object.assign(c, { focus: ten(h - 2 + w), fun: ten(c.rating / 11 + w), social: ten(3 + w * 3), proud: ten(c.rating / 12 + w), eating: ten(5 + w * 2), body: ten(h - 1 + w), scroll: ten(11 - c.rating / 10 + w), studyHours: i % 7 / 2, outside: ['none', 'a little', 'a lot'][i % 3], caffeine: i % 4, up: c.rating > 60 ? [['people', 'fun'], ['exercise', 'sleep'], ['food', 'people']][i % 3] : ['food'], down: c.rating < 75 ? [['phone', 'school'], ['sleep'], ['phone', 'work']][i % 3] : [], with: [`person:${i % 5}`], top3Done: [true, i % 3 > 0] }); });
+    else Object.assign(c, { focus: ten(h - 2 + w), fun: ten(c.rating / 11 + w), social: ten(3 + w * 3), proud: ten(c.rating / 12 + w), eating: ten(5 + w * 2), body: ten(h - 1 + w), scroll: ten(11 - c.rating / 10 + w), studyHours: i % 7 / 2, outside: ['none', 'a little', 'a lot'][i % 3], caffeineMg: [0, 95, 190, 260][i % 4], with: [`person:${i % 5}`], top3Done: [true, i % 3 > 0] }); });
+  ['Shampoo', 'Conditioner'].forEach(title => add('wish', { title }));
   add('capsule', { text: 'Remember how good this month felt.', title: 'Sealed note', day: back(20), opens: addDays(T, 40) });
   return out;
 }

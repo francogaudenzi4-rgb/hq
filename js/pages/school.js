@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, Icon, Card, Page, Sheet, Field, Bars, Gauge, LineChart, Meter, Facts, useEditing, go, toast, buzz, burst, num, dayDate } from '../ui.js';
 import { useStore, list, has, feed, syncedOldest, add, put, patch, remove, settings, saveSettings } from '../store.js';
 import { dayKey, addDays, toDate, fmtTime } from '../logic.js';
@@ -127,6 +128,6 @@ function Overview() {
     <${Semester} events=${cal?.data?.events} today=${today}/>
     <${Done} all=${all} color=${color}/>
     <${Connect} canvas=${canvas}/>
-    <${Trends} title="Focus and studying" c="blue" keys=${['focus', 'studyHours', 'nerves']}/></${Page}>`;
+    <${Trends} title="Focus and studying" c="blue" keys=${['focus', 'studyHours', 'nerves']}/><${QuoteLine} place="school"/></${Page}>`;
 }
 export default function School({ arg }) { return arg === 'grades' ? html`<${Grades}/>` : html`<${Overview}/>`; }

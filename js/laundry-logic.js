@@ -26,7 +26,7 @@ export const shiftMonth = (month, n) => { const d = toDate(month + '-01'); d.set
 
 /** Home, most important first. A finished report drops below the daily things; school and the game rise when close. */
 export const homeOrder = ({ reportDone, schoolSoon, gameDay }) => [
-  !reportDone && 'report', 'plans', 'weather', 'todos', schoolSoon && 'school', 'habits', 'water', gameDay && 'game', reportDone && 'report',
+  'report', 'plans', 'weather', 'todos', schoolSoon && 'school', 'habits', 'water', gameDay && 'game',
   'goals', 'sleep', 'weight', 'move', 'ratings', 'people', 'money', !schoolSoon && 'school', 'packages', 'book', !gameDay && 'game',
   'laundry', 'streaks', 'insight', 'food', 'claude', 'music', 'quote', 'bored', 'memory', 'links',
 ].filter(Boolean);

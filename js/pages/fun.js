@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, useRef, useEffect, Icon, Card, Sheet, Field, Page, Empty, Bars, Donut, Rings, Count, Facts, Ratio, toast, buzz, burst, go, useEditing, num, shortDate, dayDate } from '../ui.js';
 import { useStore, list, get, add, patch, remove, feed } from '../store.js';
 import { dayKey, addDays, lastDays, weekday } from '../logic.js';
@@ -212,5 +213,5 @@ export default function Fun({ arg }) {
     ${sheet?.type === 'do' && html`<${DoSheet} f=${sheet.f} logs=${everyLog} onClose=${close}/>`}
     ${sheet?.type === 'idea' && html`<${IdeaSheet} f=${sheet.f} onClose=${close}/>`}
     ${sheet?.type === 'book' && html`<${BookSheet} b=${sheet.b} onClose=${close}/>`}
-    ${movieSheets()}</${Page}>`;
+    ${movieSheets()}<${QuoteLine} place="fun"/></${Page}>`;
 }

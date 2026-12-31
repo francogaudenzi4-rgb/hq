@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, Icon, Card, Page, Sheet, Field, Bars, toast, buzz, burst, go, dayDate } from '../ui.js';
 import { useStore, list, get, add, patch, remove } from '../store.js';
 import { dayKey, lastDays } from '../logic.js';
@@ -33,5 +34,5 @@ export default function Todo({ arg }) {
     <${Card} title="Finished, last 7 days" icon="chart-bar" c="gold"><${Bars} label="To-dos finished per day" height=${80} rest=${`${week.reduce((a, d) => a + (doneOn.get(d) || 0), 0)} finished`} bars=${week.map(d => ({ label: String(+d.slice(8)), full: dayDate(d), value: doneOn.get(d) || 0, hi: d === day }))}/></${Card}>
     <${Card} title="Finished" icon="check-circle" c="gold" cls="wide">${g.done.length ? g.done.slice(0, days).map(([d, x]) => html`<div key=${d}><h3 class="todo-day">${!d ? 'Earlier' : (d === day ? 'Today, ' : '') + dayDate(d) + (d.slice(0, 4) === day.slice(0, 4) ? '' : `, ${d.slice(0, 4)}`)}</h3>${rows(x)}</div>`) : html`<p class="quiet">Nothing finished yet</p>`}
       ${g.done.length > days && html`<button class="btn soft wide" onClick=${() => setDays(days + 30)}>Show older</button>`}</${Card}>
-    ${t && html`<${EditSheet} key=${t.id} t=${t} onClose=${close}/>`}</${Page}>`;
+    ${t && html`<${EditSheet} key=${t.id} t=${t} onClose=${close}/>`}<${QuoteLine} place="todo"/></${Page}>`;
 }

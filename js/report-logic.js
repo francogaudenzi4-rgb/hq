@@ -23,15 +23,13 @@ export const QUESTIONS = [
   Q('am', 'today', 'top3', 'top3', 'What do you want to get done?', 'Top 3', 1),
   text('am', 'ahead', 'excited', 'Excited for anything?', 'Excited for', 2, 'Big or small'),
   Q('am', 'ahead', 'reach', 'person', 'Anyone you want to talk to?', 'Wanted to talk to', 2),
-  Q('pm', 'lift', 'up', 'tags', 'What made it better?', 'Lifted it', 1),
-  Q('pm', 'lift', 'down', 'tags', 'What made it worse?', 'Dragged it down', 1),
   Q('pm', 'check', 'top3Done', 'top3done', 'Did you get these done?', 'Top 3 done', 1),
   Q('pm', 'check', 'reached', 'reached', 'Did you talk to them?', 'Talked to them', 1),
   scale('pm', 'day', 'stress', 'How stressed were you?', 'Stress', ['Calm', 'A little', 'Some', 'Stressed', 'Overloaded'], 1, { worse: true }),
   Q('pm', 'day', 'studyHours', 'choice', 'Did you study?', 'Study hours', 1, { options: [[0, 'No'], [1, '1 h'], [2, '2 h'], [3, '3 h'], [4, '4 h+']] }),
   scale('pm', 'day', 'focus', 'How focused were you?', 'Focus', LEVEL, 1),
   scale('pm', 'day', 'scroll', 'How much mindless scrolling?', 'Scrolling', AMOUNT, 1, { worse: true }),
-  Q('pm', 'day', 'caffeine', 'choice', 'Any caffeine?', 'Caffeine drinks', 2, { options: [0, 1, 2, 3, 4, 5, 6].map(n => [n, n === 6 ? '6+' : String(n)]), worse: true }),
+  Q('pm', 'day', 'caffeineMg', 'mg', 'How much caffeine?', 'Caffeine, mg', 2, { worse: true }),
   Q('pm', 'social', 'with', 'people', 'Who were you with?', 'Spent time with', 1),
   Q('pm', 'social', 'newPeople', 'met', 'Meet anyone new?', 'Someone new', 2),
   scale('pm', 'social', 'outgoing', 'How outgoing were you?', 'Outgoing', ['Quiet', 'Reserved', 'Between', 'Outgoing', 'Social'], 3),
@@ -41,12 +39,13 @@ export const QUESTIONS = [
 ];
 /** No longer asked. Kept so past days still show their answers. */
 export const RETIRED = [
+  Q('pm', '', 'caffeine', 'number', '', 'Caffeine drinks'), Q('pm', '', 'up', 'tags', '', 'Made it better'), Q('pm', '', 'down', 'tags', '', 'Made it worse'),
   Q('am', '', 'hours', 'hours', '', 'Hours slept'), Q('am', '', 'mood', 'ten', '', 'Morning mood'), Q('am', '', 'motivation', 'ten', '', 'Motivation'), Q('am', '', 'confidence', 'ten', '', 'Confidence'),
   Q('pm', '', 'energy', 'ten', '', 'Night energy'), Q('pm', '', 'mood', 'ten', '', 'Night mood'), Q('pm', '', 'fun', 'ten', '', 'Fun'), Q('pm', '', 'proud', 'ten', '', 'Proud'), Q('pm', '', 'body', 'ten', '', 'Night body'), Q('pm', '', 'eating', 'ten', '', 'Eating'), Q('pm', '', 'social', 'ten', '', 'Time with people'), Q('pm', '', 'outside', 'word', '', 'Time outside'),
 ];
 export const TITLES = {
   am: { brief: 'Good morning', follow: 'From yesterday', rest: 'Your night', body: 'Right now', today: 'Top 3', ahead: 'Looking forward', ideas: 'Quick ideas', journal: 'Anything on your mind?' },
-  pm: { rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', better: 'Looking ahead', ideas: 'Quick ideas', journal: 'Anything else?' },
+  pm: { rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Looking ahead', ideas: 'Quick ideas', journal: 'Anything else?' },
 };
 /** One per turn. An odd count over 31, so asking every other day still visits them all. */
 export const DEEP = ['What did you avoid today, and why?', 'What are you getting better at?', 'What did you want but not say?', 'What would you tell a friend with your day?', 'What surprised you?', 'What did you do just for you?', 'What do people get wrong about you?', 'When were you patient?', 'What do you want to be known for?', 'What did you change your mind about?', 'Where did you show courage?', 'Which habit is helping most?', 'What do you want more of?', 'What do you want less of?', 'What are you curious about?', 'When did you feel calm?', 'What would 10-year-old you think of you?', 'Who did you show up for?', 'What would last year’s you think?', 'What felt easy that used to be hard?', 'What did you learn?', 'Any dream lately?', 'Which rule of yours is worth keeping?', 'Whose opinion matters most right now?', 'What would you do with a free Saturday?', 'What skill do you wish you had?', 'What rule do you live by?', 'What belief are you testing?', 'What are you saving for?', 'What makes you lose track of time?', 'Who do you admire lately?', 'Which fear is smaller than it was?', 'What song fits this week?', 'What do people come to you for?', 'What would you make with free time?'];
@@ -57,7 +56,7 @@ const askedOn = (part, theme, due) => { const qs = QUESTIONS.filter(q => q.part 
 /** Which screens to show. Ones with nothing to ask about are left out. `due`: ids asked today, all when not given. */
 export const stepsFor = (part, s = {}) => (part === 'am'
   ? ['brief', s.follow && 'follow', 'rest', 'body', 'today', 'ahead', s.ideas && 'ideas', 'journal']
-  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', (s.top3 || s.reach) && 'check', 'day', 'social', (s.end || s.open) && 'habits', 'better', s.ideas && 'ideas', 'journal'])
+  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', (s.top3 || s.reach) && 'check', 'day', 'social', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', s.ideas && 'ideas', 'journal'])
   .filter(id => id && askedOn(part, id, s.due));
 
 export const filled = v => typeof v === 'string' ? !!v.trim() : Array.isArray(v) ? v.some(filled) : v != null && (typeof v !== 'object' || filled(v.a));
@@ -226,3 +225,15 @@ export function feedDays(checkins, moments, today, { q = '', filter = 'all' } = 
   return [...by.values()].filter(x => (filter === 'all' || x.moments.length) && (!words || (filter === 'all' ? textsOf(x) : x.moments.map(m => m.text)).some(t => t.toLowerCase().includes(words)))).sort((a, b) => a.day < b.day ? 1 : -1);
 }
 export const yearBack = day => `${day.slice(0, 4) - 1}${day.endsWith('02-29') ? '-02-28' : day.slice(4)}`;
+/** Something he wrote before, to ask how he feels about it now: after 3 days, then 7 days after that, then 30. Skipped once, it is let go. */
+export function echoFor(moments, checkins, day) {
+  const dropped = new Set(checkins.filter(c => c.echo && c.day < day).map(c => `${c.echo}/${c.day}`)), due = [];
+  for (const m of moments) {
+    const ups = m.updates || [], last = ups.at(-1)?.day || m.day; if (!filled(m.text) || m.text.trim().length < 8) continue;
+    if (last === day && ups.length) return m;
+    const gap = [3, 7, 30][ups.length], late = daysBetween(last, day) - gap; if (gap == null || late < 0 || late > 4) continue;
+    if ([...dropped].some(x => { const [id, d] = [x.slice(0, x.lastIndexOf('/')), x.slice(x.lastIndexOf('/') + 1)]; return id === m.id && !ups.some(u => u.day === d); })) continue;
+    due.push(m);
+  }
+  return due.sort((a, b) => (b.updates?.length || 0) - (a.updates?.length || 0) || !!a.good - !!b.good || (a.day < b.day ? -1 : 1))[0] || null;
+}

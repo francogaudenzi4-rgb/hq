@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, Icon, Card, Empty, Field, Page, Sheet, LineChart, Spark, Rings, Meter, Count, Facts, Synced, go, toast, buzz, useEditing, shortDate, dayDate, num } from '../ui.js';
 import { useStore, list, get, add, patch, remove, feed, syncedAt } from '../store.js';
 import { dayKey, lastDays, daysBetween, toDate } from '../logic.js';
@@ -153,6 +154,6 @@ export default function People({ arg }) {
   const open = (p, forEdit) => { buzz(); if (forEdit) setEdit(p); else if (p.special) go('people/' + p.id); else setView(p.id); };
   return html`<${Page} title="People" back="more" editable action="Add someone" onAction=${() => setEdit({})}>
     <${Mine} people=${people} editing=${editing} onOpen=${open} onAdd=${() => setEdit({})}/>
-  </${Page}>
+  <${QuoteLine} place="people"/></${Page}>
   ${viewing && html`<${PersonView} p=${viewing} onClose=${() => { setView(null); setLinked(null); }}/>`}${sheet}`;
 }

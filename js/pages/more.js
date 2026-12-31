@@ -26,6 +26,7 @@ function tiles(day) {
     ['habits', 'list-checks', 'Habits', 'gold', `${progress(day).done.length}/${progress(day).due.length}`, 'done today', days.map(d => progress(d).done.length)],
     ['fun', 'guitar', 'Fun', 'orange', book ? book.page || 0 : seen, book ? 'page' : 'movies seen'],
     ['laundry', 'washing-machine', 'Laundry', 'cyan', since ?? '--', since === 1 ? 'day ago' : 'days ago'],
+    ['wishlist', 'gift', 'Wish list', 'pink', list('wish').filter(w => !w.done).length, 'to buy'],
     ['chargers', 'football', 'Chargers', 'gold', next ? `${next.home ? 'vs' : 'at'} ${next.oppAbbr}` : feed('nfl')?.data?.team?.record || '--', next ? 'next game' : 'record'],
     ['music', 'music-notes', 'Music', 'violet', feed('spotify')?.data?.top?.short?.tracks?.length || '--', 'top songs'],
     ['files', 'note-pencil', 'Notes', 'blue', list('note').length + (feed('google')?.data?.drive?.length || 0), 'notes, files'],

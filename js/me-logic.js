@@ -47,7 +47,7 @@ export function dayRows(raw, today) {
       day, hours: r.hours ?? am.hours ?? null, bed: r.bed ?? null, next: by.get(addDays(day, 1))?.hours ?? null, stepGoal: raw.settings?.stepGoal || null,
       steps: total(r.steps), exercise: total(r.exercise ?? (health && day >= firstMove ? 0 : null)), spent: total(r.spent ?? (day >= firstBuy ? 0 : null)),
       rating: pm.rating ?? null, slept: am.feel ?? null, energy: mean([am.energy, pm.energy]), stress: pm.stress ?? null, focus: pm.focus ?? null, study: pm.studyHours ?? null,
-      outgoing: pm.outgoing ?? null, fun: pm.up?.includes('fun') || r.did ? 1 : pm.up || pm.down ? 0 : null, scroll: pm.scroll ?? null, caffeine: pm.caffeine ?? null,
+      outgoing: pm.outgoing ?? null, fun: pm.up?.includes('fun') || r.did ? 1 : pm.up || pm.down ? 0 : null, scroll: pm.scroll ?? null, caffeine: pm.caffeineMg ?? null,
       phone: am.phoneBed ?? null, people: r.met || pm.with?.length ? 1 : pm.with ? 0 : null, best: pm.best?.trim() || null,
     };
   });
@@ -65,7 +65,7 @@ function gap(a, b, key) {
 const on = (key, test) => r => known(r[key]) ? test(r[key], r) : null;
 const WHEN = {
   sleep: ['7.5+ h sleep', on('hours', v => v >= 7.5)], early: ['Asleep by midnight', on('bed', v => v <= 720)], phone: ['No phone in bed', on('phone', v => v === 'none')],
-  caffeine: ['2+ caffeine drinks', on('caffeine', v => v >= 2)], move: ['Exercise', on('exercise', v => v > 0)], steps: ['Step goal days', on('steps', (v, r) => r.stepGoal ? v >= r.stepGoal : null)],
+  caffeine: ['200+ mg caffeine', on('caffeine', v => v >= 200)], move: ['Exercise', on('exercise', v => v > 0)], steps: ['Step goal days', on('steps', (v, r) => r.stepGoal ? v >= r.stepGoal : null)],
   people: ['Time with people', on('people', v => v > 0)], scroll: ['Little scrolling', on('scroll', v => v <= 4)],
   fun: ['A fun day', on('fun', v => v > 0)], weekend: ['A weekend', r => [0, 6].includes(weekday(r.day))],
 };

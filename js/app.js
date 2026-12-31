@@ -2,10 +2,10 @@ import { html, render, useState, useEffect, Icon, Toaster, Page, Empty, Password
 import { loadNfl } from './nfl.js'; import { LockGate } from './lock.js';
 import { sb, demo, start, startDemo, useStore, status, sync, list } from './store.js';
 import { LogHost, openLog } from './log.js'; import Today from './pages/today.js'; import { APP_NAME } from './config.js';
-const PAGES = ['report', 'health', 'money', 'more', 'calendar', 'school', 'chargers', 'people', 'todo', 'fun', 'journal', 'stats', 'habits', 'settings', 'files', 'music', 'ai', 'me', 'laundry'];
+const PAGES = ['report', 'health', 'money', 'more', 'calendar', 'school', 'chargers', 'people', 'todo', 'fun', 'journal', 'stats', 'habits', 'settings', 'files', 'music', 'ai', 'me', 'laundry', 'wishlist'];
 const loaded = { today: Today };
 const NAV = [['today', 'house', 'Today'], ['health', 'heartbeat', 'Health'], null, ['money', 'wallet', 'Money'], ['more', 'squares-four', 'More']];
-const SIDE = [['todo', 'check-circle', 'To-do'], ['calendar', 'calendar-blank', 'Calendar'], ['school', 'graduation-cap', 'School'], ['journal', 'notebook', 'Day ratings'], ['me', 'user', 'About you'], ['people', 'users', 'People'], ['stats', 'chart-line', 'Stats'], ['habits', 'list-checks', 'Habits'], ['fun', 'guitar', 'Fun'], ['laundry', 'washing-machine', 'Laundry'], ['chargers', 'football', 'Chargers'], ['music', 'music-notes', 'Music'], ['files', 'note-pencil', 'Notes'], ['ai', 'sparkle', 'Claude'], ['settings', 'gear', 'Settings']];
+const SIDE = [['todo', 'check-circle', 'To-do'], ['calendar', 'calendar-blank', 'Calendar'], ['school', 'graduation-cap', 'School'], ['journal', 'notebook', 'Day ratings'], ['me', 'user', 'About you'], ['people', 'users', 'People'], ['stats', 'chart-line', 'Stats'], ['habits', 'list-checks', 'Habits'], ['fun', 'guitar', 'Fun'], ['laundry', 'washing-machine', 'Laundry'], ['wishlist', 'gift', 'Wish list'], ['chargers', 'football', 'Chargers'], ['music', 'music-notes', 'Music'], ['files', 'note-pencil', 'Notes'], ['ai', 'sparkle', 'Claude'], ['settings', 'gear', 'Settings']];
 const route = () => { const [p, ...a] = location.hash.replace(/^#\/?/, '').split('/'); return { page: PAGES.includes(p) ? p : 'today', arg: a.join('/') }; };
 function App() {
   useStore(); const [r, setR] = useState(route()), [, tick] = useState(0), [bad, setBad] = useState(null);

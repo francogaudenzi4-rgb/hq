@@ -1,4 +1,5 @@
 // Pieces shared by several screens.
+import { quoteFor } from './quotes.js';
 import { html, useState, useRef, Icon, buzz, burst, toast } from './ui.js';
 import { list, has, hasDay, put, remove, feed } from './store.js';
 import { dayKey, checkId, eventDays, eventTime, cleanTitle } from './logic.js';
@@ -31,5 +32,5 @@ export function WaterControls({ day }) {
 }
 /** Word lists for 1 to 10 scales, one word per whole number. */
 export const FEEL = [['smiley-sad', 'Awful'], ['smiley-sad', 'Rough'], ['smiley-nervous', 'Low'], ['smiley-nervous', 'Meh'], ['smiley-meh', 'Okay'], ['smiley-meh', 'Fine'], ['smiley', 'Good'], ['smiley', 'Very good'], ['smiley-wink', 'Great'], ['smiley-wink', 'Amazing']];
-const LINES = ['Small things, every day.', 'Do the next one.', 'A missed day is one day. Keep going.', 'You like being productive. Go be productive.', 'Done beats perfect.', 'Future you is watching this one.', 'Start before you feel ready.', 'Nobody remembers the easy days.', 'Show up again. That is the whole trick.', 'One good hour changes the day.', 'You do not restart. You continue.', 'Be where your feet are.', 'Text them first.', 'Say hi to one new person.', 'Hard now, easy later.', 'Your streak started with one day.', 'Progress is quiet.', 'Do it tired. Do it anyway.', 'Make today easy to be proud of.', 'Less scrolling, more living.', 'Keep promises to yourself.', 'The best time was earlier. The next best is now.', 'You have done harder things.', 'Consistency looks boring until it works.'];
-export const lineOfHour = (d = new Date()) => LINES[(Math.floor(d / 36e5) * 7) % LINES.length];
+export const lineOfHour = d => quoteFor('home', d);
+export const QuoteLine = ({ place }) => html`<figure class="quote wide"><blockquote><p>${quoteFor(place)}</p></blockquote></figure>`;

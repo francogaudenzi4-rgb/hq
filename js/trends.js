@@ -8,7 +8,7 @@ export const ANSWERS = {
   feel: ['Sleep', 'How well you slept' + OF10, 'am'], energy: ['Energy', 'Your morning energy' + OF10, 'am'],
   body: ['Body', 'How your body felt' + OF10, 'am'], nerves: ['Worry', 'How worried you woke up' + OF10, 'am'], phoneBed: ['Phone in bed', '0 none, 1 some, 2 a lot', 'am'],
   stress: ['Stress', 'Your stress' + OF10, 'pm'], focus: ['Focus', 'How focused you were' + OF10, 'pm'], outgoing: ['Outgoing', 'How outgoing you were' + OF10, 'pm'],
-  scroll: ['Scrolling', 'Mindless scrolling, 10 is a lot', 'pm'], studyHours: ['Studying', 'Hours studied', 'pm'], caffeine: ['Caffeine', 'Drinks with caffeine', 'pm'],
+  scroll: ['Scrolling', 'Mindless scrolling, 10 is a lot', 'pm'], studyHours: ['Studying', 'Hours studied', 'pm'], caffeineMg: ['Caffeine', 'Caffeine, mg', 'pm'],
 };
 const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** Map of day -> number. The other report's answer fills in when the main one is missing. */
@@ -26,7 +26,7 @@ export function topWeekday(map) {
 export function Trends({ keys = Object.keys(ANSWERS), title = 'How you have been feeling', c = 'violet' }) {
   const checks = list('checkin'), has = keys.filter(k => ANSWERS[k]).map(k => [k, answers(checks, k)]).filter(([, m]) => m.size), [pick, set] = useState(null); if (!has.length) return null;
   const [key, map] = has.find(([k]) => k === pick) || has[0], [, what] = ANSWERS[key], first = [...map.keys()].sort()[0], days = lastDays(dayKey(), 30).filter(d => d >= first), top = topWeekday(map);
-  const of10 = what.endsWith(OF10) || key === 'scroll', fmt = v => `${num(v, 1)}${of10 ? '/10' : ''}`, more = ['stress', 'nerves', 'scroll', 'phoneBed', 'caffeine'].includes(key);
+  const of10 = what.endsWith(OF10) || key === 'scroll', fmt = v => `${num(v, 1)}${of10 ? '/10' : key === 'caffeineMg' ? ' mg' : key === 'studyHours' ? ' h' : ''}`, more = ['stress', 'nerves', 'scroll', 'phoneBed', 'caffeineMg'].includes(key);
   return html`<${Card} cls="wide" title=${title} icon="chart-line" c=${c} info=${key === 'scroll' || key === 'phoneBed' ? `${what}.` : undefined}>
     ${has.length > 1 && html`<div class="chips" role="group" aria-label="Choose an answer">${has.map(([k]) => html`<button key=${k} class="chip" aria-pressed=${k === key} onClick=${() => set(k)}>${ANSWERS[k][0]}</button>`)}</div>`}
     <${Facts} items=${[[fmt(mean([...map.values()])), 'avg'], top && [top.name.slice(0, 3), more ? 'highest day' : 'best day']]}/>

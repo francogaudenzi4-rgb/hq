@@ -1,4 +1,5 @@
 // Good and bad days: the whole year in color by day rating, and every report he has written.
+import { QuoteLine } from '../parts.js';
 import { html, useState, useMemo, Icon, Card, Empty, Seg, Page, Sheet, LineChart, Bars, Scatter, Count, go, buzz, shortDate, dayDate, num, Ratio } from '../ui.js';
 import { useStore, list, get, settings } from '../store.js';
 import { dayKey, addDays, lastDays, toDate } from '../logic.js';
@@ -59,5 +60,5 @@ export default function Days() {
     ${feed.slice(0, shown).map(x => html`<${DayRow} key=${x.day} x=${x} open=${setDay}/>`)}
     ${!feed.length && html`<p class="quiet wide">${q ? `Nothing found for "${q}".` : 'Nothing written yet.'}</p>`}
     ${feed.length > shown && html`<button class="btn soft wide" onClick=${() => { buzz(); setShown(shown + 30); }}>Show older days</button>`}
-  </${Page}>${day && html`<${DaySheet} day=${day} setDay=${setDay}/>`}`;
+  <${QuoteLine} place="journal"/></${Page}>${day && html`<${DaySheet} day=${day} setDay=${setDay}/>`}`;
 }

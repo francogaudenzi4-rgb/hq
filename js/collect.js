@@ -16,7 +16,7 @@ function context(day) {
   for (const c of list('checkin')) for (const p of c.with || []) if (!seen[p] || c.day > seen[p]) seen[p] = c.day;
   return cache = { day, seen, sameFilm, todos: list('todo'), movies: list('movie'), books: list('book'), readlogs: list('readlog'), people: list('person'), courses: list('course'), capsules: list('capsule'),
     funs: list('fun').map(f => ({ ...f, list: funPage(f.title)?.list })), habits: habits().map(h => { const { kept, total } = streakOf(h, day); return { ...h, kept, total }; }),
-    washDays: washDays(list('laundry'), laundryFromPurchases(txns), day), gradesDay: settings().gradesDay, startDay: settings().startDay, schoolOn: schoolOn(day, feed('calendar')?.data?.events, feed('canvas')?.data?.events),
+    washDays: washDays(list('laundry'), laundryFromPurchases(txns), day), gradesDay: settings().gradesDay, startDay: settings().startDay, wishes: list('wish'), schoolOn: schoolOn(day, feed('calendar')?.data?.events, feed('canvas')?.data?.events),
     subs: subscriptions(txns, day).items.map(s => ({ id: s.name, name: s.name })) };
 }
 const docId = (day, part) => `checkin:${part}:${day}`;

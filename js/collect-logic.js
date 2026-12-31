@@ -44,7 +44,7 @@ const Q = (id, section, every, type, text, target, x = {}) => ({ id, section, ev
 export const COLLECT = [
   Q('todo', 'todo', 2, 'text', 'Anything for your to-do list?', 'todo', { place: 'Return the package', have: c => open(c).length }),
   Q('stale', 'todo', 10, 'choice', 'Still need “{name}”?', 'stale', { am: true, pool: c => open(c).filter(t => t.created && daysBetween(t.created.slice(0, 10), c.day) >= 14).map(named), options: () => [['keep', 'Keep it'], ['done', 'Did it'], ['drop', 'Drop it']], have: c => open(c).length }),
-  Q('shop', 'shopping', 7, 'text', 'Running out of anything?', 'todo', { lead: 'Buy', am: true, place: 'Toothpaste, snacks', have: c => open(c).filter(t => /^buy /i.test(t.title)).length }),
+  Q('wish', 'shopping', 5, 'text', 'Anything for your wish list?', 'wish', { am: true, place: 'Something you want to buy', have: c => (c.wishes || []).length }),
   Q('laundry', 'laundry', 2, 'choice', 'Did you do laundry?', 'laundry', { when: washDue, options: c => [['today', 'Today'], c.day !== c.startDay && ['yesterday', 'Yesterday'], ['no', 'Not yet']].filter(Boolean), have: c => c.washDays.length }),
   Q('recipe', 'cooking', 5, 'text', 'Something to bake or cook?', 'recipe', { place: 'Banana bread', have: c => cooking(c)?.items?.length || 0 }),
   Q('movie', 'movies', 10, 'text', 'A movie to watch?', 'movie', { place: 'Title', have: c => c.movies.filter(m => !m.seen).length }),
@@ -94,6 +94,7 @@ const change = (doc, kind, data, said) => doc ? { ops: [{ op: 'patch', kind, id:
 const whole = (v, min, max) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : null; };
 const SAVE = {
   todo: (v, c, q) => todo(led(q.lead, v), c),
+  wish: (v, c) => among((c.wishes || []).filter(w => !w.done).map(w => w.title), v) ? DUP : { ops: [{ op: 'add', kind: 'wish', data: { title: v } }], said: 'Added to your wish list' },
   stale: (v, c, q, a) => { const t = c.todos.find(x => x.id === a.id); return v === 'keep' ? NONE : !t ? GONE : v === 'done' ? change(t, 'todo', { done: true, doneDay: c.day }, 'Done') : { ops: [{ op: 'remove', id: t.id }], said: 'To-do removed' }; },
   laundry: (v, c) => { if (v === 'no') return NONE; const day = v === 'today' ? c.day : addDays(c.day, -1); return c.washDays.includes(day) ? DUP : { ops: [{ op: 'put', kind: 'laundry', id: `laundry:${day}`, data: { day } }], said: 'Wash added' }; },
   recipe: (v, c) => cooking(c) ? push(cooking(c), 'fun', 'items', { t: v }, 'Added to your recipes') : { ops: [{ op: 'add', kind: 'fun', data: { title: 'Cooking and baking', icon: 'bowl-food', order: c.funs.length, items: [{ t: v }] } }], said: 'Added to your recipes' },

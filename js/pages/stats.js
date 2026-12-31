@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { LifeCards, Lifts } from '../life.js';
 import { html, useState, Icon, Card, Page, Bars, LineChart, Radar, Heat, Meter, Facts, Ratio, buzz, num, shortDate, dayDate } from '../ui.js';
 import { useStore, list } from '../store.js';
@@ -129,5 +130,5 @@ export default function Stats() {
     ${days > 0 && html`<${Weekdays} v=${v} completion=${completion} day=${day}/>`}<${Hours} data=${data} day=${day}/><${Plans} data=${data}/>
     ${wall.length > 0 && html`<${Card} title="Records" icon="trophy" c="gold" cls="wide"><div class="hx-wall">${wall.map(([n, t, s]) => html`<${Stat} v=${n} t=${t} s=${s}/>`)}</div></${Card}>`}
     <${LifeCards}/><${Totals} data=${data} day=${day}/><${Months} data=${data} v=${v} completion=${completion} day=${day}/><${Pace} data=${data} day=${day} first=${first} days=${days}/><${Unlocks} v=${v} days=${days}/>
-  </${Page}>`;
+  <${QuoteLine} place="stats"/></${Page}>`;
 }

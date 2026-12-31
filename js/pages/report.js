@@ -3,10 +3,10 @@ import { html, useState, useEffect, useRef, useMemo, Icon, Card, Slider, LineCha
 import { useStore, list, get, has, hasDay, add, put, patch, remove, feed, settings } from '../store.js';
 import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isEnd, fmtTime } from '../logic.js';
 import { movieList } from '../life.js'; import { dayFacts, dayColor, dayWord, isDone, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, streakOf, startInfo } from '../data.js';
-import { FEEL, habitColor, toggleHabit, eventsOn, lineOfHour } from '../parts.js';
+import { FEEL, habitColor, toggleHabit, eventsOn } from '../parts.js'; import { quoteFor } from '../quotes.js';
 import { WeatherCard } from '../weather.js'; import { https, schoolItems } from '../school-logic.js';
 import { findings } from '../insights.js'; import { dueToday } from '../collect-logic.js'; import { CollectStep, collectAnswered, collectCount } from '../collect.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
-import { parseArg, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
+import { parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
 
 const CLOSE = [['smiley-sad', 'Distant'], ['smiley-nervous', 'A bit off'], ['smiley-meh', 'Okay'], ['smiley', 'Close'], ['heart', 'Tight']];
 /** Word for a 1 to 10 answer. */
@@ -84,6 +84,7 @@ function Question({ q, day, doc, save, ctx, type }) {
   if (!ctx.due.includes(q.id) && !filled(v)) return null;
   if (q.type === 'scale') body = html`<${Slider} label=${q.short} words=${q.words} value=${v} onChange=${set}/>`;
   else if (q.type === 'choice') { if (q.id === 'studyHours' && !ctx.school && v == null) return null; body = html`<${Chips} label=${q.label} options=${q.options} on=${x => v === x} pick=${tap}/>`; }
+  else if (q.type === 'mg') body = html`<${MgField} v=${v} set=${set} type=${type}/>`;
   else if (q.type === 'tags') body = html`<${Chips} label=${q.label} options=${TAGS} on=${x => !!v?.includes(x)} pick=${many}/>`;
   else if (q.type === 'text') body = html`<${Write} rows=${1} label=${q.short} place=${q.place} value=${v} onSave=${set} onType=${type}/>`;
   else if (q.type === 'top3') body = html`<${Top3} day=${day} doc=${doc} save=${save} type=${type}/>`;
@@ -104,15 +105,26 @@ const ThemeStep = props => QUESTIONS.filter(q => q.part === props.part && q.them
 function Logged({ m }) { return html`<div class="rp-moment"><${Icon} n=${m.good ? 'thumbs-up' : 'thumbs-down'} fill size=${18} cls=${m.good ? 'up' : 'down'}/><${Write} rows=${1} label="Edit this" value=${m.text} onSave=${t => t.trim() && has(m.id) && patch(m.id, { text: t }, 'moment')}/><button class="icon-btn" aria-label=${`Remove ${m.text}`} onClick=${() => { buzz(); toast('Removed', remove(m.id)); }}><${Icon} n="x" size=${16}/></button></div>`; }
 const MomentStep = good => ({ day, type }) => {
   const mine = list('moment').filter(m => m.day === day && !!m.good === good).sort((a, b) => a.at < b.at ? -1 : 1), [t, change, flush, set] = useDraft('', v => { if (v.trim()) add('moment', { day, good, text: v.trim(), at: nowIso() }); set(''); });
-  return html`${mine.map(m => html`<${Logged} key=${m.id} m=${m}/>`)}<form class="rp-add" onSubmit=${e => { e.preventDefault(); if (!t.trim()) return; buzz(); flush(); type(''); }}><textarea class="rp-write" rows=${2} aria-label=${good ? 'A good thing' : 'A bad thing'} placeholder=${mine.length ? 'Another one' : 'What happened? (optional)'} value=${t} onInput=${e => { change(e.target.value); type(e.target.value); }}></textarea><button class="btn soft" disabled=${!t.trim()}><${Icon} n="plus" size=${17}/>Add</button></form>`;
+  return html`${mine.map(m => html`<${Logged} key=${m.id} m=${m}/>`)}<form class="rp-add" onSubmit=${e => { e.preventDefault(); if (!t.trim()) return; buzz(); flush(); type(''); }}><textarea class="rp-write" rows=${2} aria-label=${good ? 'A good thing' : 'A bad thing'} placeholder=${mine.length ? 'Another one' : 'In your own words'} value=${t} onInput=${e => { change(e.target.value); type(e.target.value); }}></textarea><button class="btn soft" disabled=${!t.trim()}><${Icon} n="plus" size=${17}/>Add</button></form>`;
 };
 
 const GoodThing = MomentStep(true), BadThing = MomentStep(false);
-/** Why the day was good or bad: tap the reasons, and add what happened if he wants. */
-const LiftStep = props => { const [up, down] = ['up', 'down'].map(id => QUESTIONS.find(q => q.id === id)); return html`<${Question} q=${up} ...${props}/><${GoodThing} ...${props}/><${Question} q=${down} ...${props}/><${BadThing} ...${props}/>`; };
-const SCREEN = { brief: BriefStep, lift: LiftStep, rating: RatingStep, exam: ExamStep, follow: FollowStep, habits: HabitStep, ideas: CollectStep, journal: JournalStep };
+/** Why the day was good or bad, in his own words. */
+const LiftStep = props => html`<div class="rp-q"><p>What made it better?</p><${GoodThing} ...${props}/></div><div class="rp-q"><p>What made it worse?</p><${BadThing} ...${props}/></div>`;
+/** Something he wrote days ago, with everything he said about it since. */
+function EchoStep({ day, doc, save, ctx, type }) {
+  const m = get(ctx.echo.id) || ctx.echo, ups = m.updates || [], n = daysBetween(m.day, day);
+  useEffect(() => { if (doc?.echo !== m.id) save({ echo: m.id }); }, []);
+  return html`<div class="rp-q"><p>${n} days ago you said</p><figure class="quote"><blockquote><p>${m.text}</p></blockquote></figure>${ups.filter(u => u.day !== day).map(u => html`<p class="quiet" key=${u.day}>${dayDate(u.day)}: ${u.text}</p>`)}<p>How do you feel about it now?</p><${Write} rows=${3} label="How you feel about it now" place="In your own words" value=${ups.find(u => u.day === day)?.text} onSave=${t => patch(m.id, { updates: [...(get(m.id)?.updates || []).filter(u => u.day !== day), ...(t.trim() ? [{ day, text: t.trim() }] : [])] }, 'moment')} onType=${type}/></div>`;
+}
+/** Caffeine in milligrams, with the usual drinks as shortcuts. */
+function MgField({ v, set, type }) {
+  const [t, change, flush] = useDraft(v ?? '', x => set(x === '' ? null : Math.max(0, Math.min(2000, Math.round(+x) || 0))));
+  return html`<div style="display:flex;align-items:center;gap:8px"><input type="number" inputmode="numeric" min="0" max="2000" step="5" placeholder="0" aria-label="Caffeine in milligrams" value=${t} onInput=${e => { change(e.target.value, 1200); type(e.target.value); }} onBlur=${flush}/><b>mg</b></div><${Chips} label="Usual drinks" options=${[[0, 'None'], [35, 'Soda 35 mg'], [95, 'Coffee 95 mg'], [160, 'Energy drink 160 mg']]} on=${x => v === x} pick=${x => { set(x); type(String(x)); }}/>`;
+}
+const SCREEN = { brief: BriefStep, lift: LiftStep, echo: EchoStep, rating: RatingStep, exam: ExamStep, follow: FollowStep, habits: HabitStep, ideas: CollectStep, journal: JournalStep };
 const answered = (id, { part, day, doc, ctx }) => { const of = good => list('moment').some(m => m.day === day && !!m.good === good), any = hs => hs.some(h => isDone(day, h.id));
-  return id === 'brief' ? true : id === 'habits' ? any(ctx.habits) : id === 'ideas' ? collectAnswered(day, part) : id === 'social' && ctx.people.some(p => has(`relation:${day}:${p.id}`)) ? true : id === 'lift' && (of(true) || of(false)) ? true : id === 'follow' ? rateable(dataFor(), ctx.fday).some(x => x.value != null && ctx.follow.some(f => f.key === x.key)) : stepAnswered(part, id, doc); };
+  return id === 'brief' ? true : id === 'habits' ? any(ctx.habits) : id === 'ideas' ? collectAnswered(day, part) : id === 'social' && ctx.people.some(p => has(`relation:${day}:${p.id}`)) ? true : id === 'lift' ? of(true) || of(false) : id === 'echo' ? !!get(ctx.echo.id)?.updates?.some(u => u.day === day) : id === 'follow' ? rateable(dataFor(), ctx.fday).some(x => x.value != null && ctx.follow.some(f => f.key === x.key)) : stepAnswered(part, id, doc); };
 
 function Flow({ part, day, edit }) {
   useStore(); const id = `checkin:${part}:${day}`, doc = get(id), key = `${part}/${day}/`, body = useRef(), beat = useRef(), from = useRef(null);
@@ -124,7 +136,7 @@ function Flow({ part, day, edit }) {
     const due = get(`checkin:${part}:${day}`)?.asked || dueToday(QUESTIONS.filter(q => q.part === part), list('checkin').filter(c => c.part === part && c.day < day).map(c => ({ day: c.day, asked: c.asked, skipped: (c.asked || []).filter(q => !filled(c[q]) && q !== 'scores' && QUESTIONS.some(x => x.id === q && x.every > 1)) })), day).map(q => q.id || q);
     const events = feed('calendar')?.data?.events, canvas = feed('canvas')?.data?.events;
     const c = { fday, due, school: schoolOn(day, events, canvas), follow: !carry ? followups(dataFor(), fday).filter(x => x.kind === 'book') : edit ? rateable(dataFor(), fday).slice(0, 5) : followups(dataFor(), fday), habits: [...new Set([...f.p.due.filter(isEnd), ...f.p.now])], people: peopleFor(list('person')), exams: examsFor(day, canvas, events, list('checkin')) };
-    return { ...c, steps: stepsFor(part, { due, follow: c.follow.length, end: c.habits.length, people: c.people.length, exam: c.exams.length, top3: filled(am.top3), reach: am.reach, ideas: collectCount(day, part) }) }; });
+    const echo = part === 'pm' ? echoFor(list('moment'), list('checkin').filter(x => x.part === 'pm'), day) : null; return { ...c, echo, steps: stepsFor(part, { due, follow: c.follow.length, end: c.habits.length, people: c.people.length, exam: c.exams.length, echo: !!echo, top3: filled(am.top3), reach: am.reach, ideas: collectCount(day, part) }) }; });
   const [i, setI] = useState(() => { const s = localStorage.getItem('hq-report') || ''; return edit ? 0 : resumeStep(ctx.steps, doc, s.startsWith(key) ? s.slice(key.length) : null, part); });
   const [dir, setDir] = useState(1), [typed, setTyped] = useState(false), [live, setLive] = useState(null), [view, setView] = useState(null), n = ctx.steps.length, step = ctx.steps[i], end = i >= n;
   const save = p => patch(id, { day, part, asked: ctx.due, ...p }, 'checkin');
@@ -177,7 +189,7 @@ function Ticks({ f }) { const [at, set] = useState(null), { due, done } = f.p, l
 function Moments({ f }) { const g = f.moments.filter(m => m.good), b = f.moments.filter(m => !m.good), Side = (ms, title, icon, c, half) => ms.length > 0 && html`<${Card} half=${half} title=${title} icon=${icon} c=${c}><ul class="rp-list">${ms.map(m => html`<li key=${m.id}>${m.text}</li>`)}</ul></${Card}>`; const both = g.length > 0 && b.length > 0;
   return html`${Side(g, 'Good', 'thumbs-up', 'green', both)}${Side(b, 'Not so good', 'thumbs-down', 'red', both)}`; }
 const Said = ({ rows }) => { const on = rows.filter(r => filled(r[2])); return on.length > 0 && html`<${Card} c="blue"><div class="rp-rows">${on.map(([icon, label, text]) => html`<div key=${label}><${Icon} n=${icon} fill size=${18}/><p><small>${label}</small>${text}</p></div>`)}</div></${Card}>`; };
-const Quote = ({ day, part }) => html`<p class="rp-quote">${lineOfHour(toDate(day) / 24 + (part === 'pm' ? 432e5 : 0))}</p>`;
+const Quote = ({ day, part }) => html`<p class="rp-quote">${quoteFor(part || 'am', toDate(day))}</p>`;
 const WANTED = { yes: 'Wanted, did it', partly: 'Wanted, partly did', no: 'Wanted, not yet' };
 
 /** Timed things to read, nothing to answer. */
