@@ -5,8 +5,9 @@ import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isEnd, fmtTime
 import { movieList, funTitle } from '../life.js'; import { dayFacts, dayColor, dayWord, isDone, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, streakOf, startInfo } from '../data.js';
 import { FEEL, habitColor, toggleHabit, eventsOn } from '../parts.js'; import { quoteFor } from '../quotes.js';
 import { WeatherCard } from '../weather.js'; import { https, schoolItems } from '../school-logic.js';
-import { findings } from '../insights.js'; import { dueToday } from '../collect-logic.js'; import { CollectStep, collectAnswered, collectCount } from '../collect.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
-import { bodyRating, bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
+import { findings } from '../insights.js'; import { dueToday } from '../collect-logic.js'; import { CollectStep, collectAnswered, collectPicks } from '../collect.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
+import { washes } from './laundry.js';
+import { changesFor, washReminder, readingFor, bodyRating, bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
 
 const CLOSE = [['smiley-sad', 'Distant'], ['smiley-nervous', 'A bit off'], ['smiley-meh', 'Okay'], ['smiley', 'Close'], ['heart', 'Tight']];
 /** Word for a 1 to 10 answer. */
@@ -99,6 +100,10 @@ function Plans({ doc, type, save, day }) {
 function Question({ q, day, doc, save, ctx, type }) {
   const am = q.part === 'pm' ? get('checkin:am:' + day) || {} : {}, v = doc?.[q.id], set = x => save({ [q.id]: x }), tap = x => { const now = v === x ? null : x; q.id === 'studyHours' && !(now > 0) ? save({ studyHours: now, focus: null }) : set(now); }, many = x => set(v?.includes(x) ? v.filter(y => y !== x) : [...(v || []), x]);
   let label = q.label, body = null;
+  if (q.id === 'livedValues' && !list('moral').length && v == null) return null;
+  if (q.id === 'challenge' && !(doc?.studyHours > 0) && v == null) return null;
+  if (q.id === 'heard' && !doc?.with?.length && v == null) return null;
+  if (['realistic','taskFriction'].includes(q.id) && !filled(doc?.top3) && v == null) return null;
   if (q.id === 'startWhen' && !filled(doc?.top3)) return null;
   if (!ctx.due.includes(q.id) && !filled(v)) return null;
   if (q.type === 'scale') body = html`<${Slider} label=${q.short} words=${q.words} value=${v} onChange=${set}/>`;
@@ -108,7 +113,6 @@ function Question({ q, day, doc, save, ctx, type }) {
   else if (q.type === 'text') body = html`<${Write} rows=${1} label=${q.short} place=${q.place} value=${v} onSave=${set} onType=${type}/>`;
   else if (q.type === 'top3') body = html`<${Plans} day=${day} doc=${doc} save=${save} type=${type}/>`;
   else if (q.type === 'people') { if (!ctx.people.length) return null; body = html`<${Chips} label=${q.label} options=${peopleChips(ctx)} on=${x => !!v?.includes(x)} pick=${many}/>`; }
-  else if (q.type === 'scores') { if (!ctx.people.length) return null; body = html`<${PeopleStep} day=${day} ctx=${ctx}/>`; }
   else if (q.type === 'top3done') { const items = lookBack(am, doc).items; if (!items.length) return null; const done = am.top3.map((_, i) => !!v?.[i]);
     body = html`<${Chips} label=${label} options=${items.map(x => [x.i, x.text])} on=${i => done[i]} pick=${i => set(done.map((d, k) => k === i ? !d : d))}/>`; }
   else if (q.type === 'met') body = html`<${MetStep} doc=${doc} save=${save} type=${type}/>`;
@@ -174,26 +178,80 @@ function BodyStep(props) {
     ${part === 'am' && html`<${ThemeStep} ...${props}/>`}`;
 }
 
-const SCREEN = { body: BodyStep, brief: BriefStep, lift: LiftStep, echo: EchoStep, rating: RatingStep, exam: ExamStep, follow: FollowStep, habits: HabitStep, ideas: CollectStep, journal: JournalStep };
+function AddItem({ kind, label, day, part }) {
+  const [text, set] = useState('');
+  const field = kind === 'person' ? 'name' : 'title';
+  const submit = e => {
+    e.preventDefault(); buzz();
+    const value = text.trim();
+    if (!value) return;
+    const norm = s => s.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (list(kind).some(x => !x.done && norm(x[field] || '') === norm(value))) return toast('Already on your list');
+    add(kind, { [field]: value, fromReport: day + part });
+    set(''); toast('Added');
+  };
+  return html`<form class="rp-capture" onSubmit=${submit}><input class="rp-write" aria-label=${label} placeholder=${label} value=${text} onInput=${e => set(e.target.value)}/><button class="btn" disabled=${!text.trim()}>Add</button></form>`;
+}
+
+function Relationships(props) {
+  const people = peopleFor(list('person'));
+  return html`<div class="rp-q"><p>How close do you feel?</p>
+    <${PeopleStep} day=${props.day} ctx=${{ people }}/>
+    <${AddItem} ...${props} kind="person" label="Add a person or group"/></div>`;
+}
+
+function Values(props) {
+  const values = list('moral');
+  return html`<div class="rp-q"><p>Anything to add to your morals?</p>
+    <${AddItem} ...${props} kind="moral" label="New moral"/>
+    <div class="rp-items">${values.map(x => html`<div key=${x.id}>${x.title}</div>`)}</div></div>
+    ${values.length > 0 && html`<${ThemeStep} ...${props}/>`}`;
+}
+
+function ReadingStep({ ctx, day, part, doc, save, type }) {
+  return ctx.reading.map(b => {
+    const snap = doc?.bookNotes?.[b.id] || { page: b.page };
+    const update = change => {
+      const notes = get('checkin:' + part + ':' + day)?.bookNotes || {};
+      save({ bookNotes: { ...notes, [b.id]: { ...(notes[b.id] || snap), ...change } } });
+    };
+    return html`<section key=${b.id} class="rp-q"><p>${b.title} · Page ${snap.page}</p>
+      <${Slider} label=${'Enjoying ' + b.title} words=${['Not for me', 'Slow', 'Okay', 'Really good', 'Love it']} value=${snap.score} onChange=${score => update({ score })}/>
+      <${Write} rows=${2} label="Reading thoughts" place="What do you think so far?" value=${snap.note} onType=${type} onSave=${note => update({ note })}/></section>`;
+  });
+}
+
+const SCREEN = { relationships: Relationships, extraIdeas: CollectStep, values: Values, reading: ReadingStep, body: BodyStep, brief: BriefStep, lift: LiftStep, echo: EchoStep, rating: RatingStep, exam: ExamStep, follow: FollowStep, habits: HabitStep, ideas: CollectStep, journal: JournalStep };
 const answered = (id, { part, day, doc, ctx }) => { const of = good => list('moment').some(m => m.day === day && !!m.good === good), any = hs => hs.some(h => isDone(day, h.id));
-  return id === 'brief' ? true : id === 'habits' ? any(ctx.habits) : id === 'ideas' ? collectAnswered(day, part) : id === 'relationships' && ctx.people.some(p => has(`relation:${day}:${p.id}`)) ? true : id === 'lift' ? of(true) || of(false) : id === 'echo' ? !!get(ctx.echo.id)?.updates?.some(u => u.day === day) : id === 'follow' ? rateable(dataFor(), ctx.fday).some(x => x.value != null && ctx.follow.some(f => f.key === x.key)) : stepAnswered(part, id, doc); };
+  if (id === 'reading') return Object.values(doc?.bookNotes || {}).some(x => x.score != null || x.note?.trim());
+  if (id === 'values' && list('moral').some(x => x.fromReport === day + part)) return true;
+  return id === 'brief' ? true : id === 'habits' ? any(ctx.habits) : ['ideas','extraIdeas'].includes(id) ? collectAnswered(day, part, id, ctx.ideas) : id === 'relationships' && list('person').some(p => has(`relation:${day}:${p.id}`)) ? true : id === 'lift' ? of(true) || of(false) : id === 'echo' ? !!get(ctx.echo.id)?.updates?.some(u => u.day === day) : id === 'follow' ? rateable(dataFor(), ctx.fday).some(x => x.value != null && ctx.follow.some(f => f.key === x.key)) : stepAnswered(part, id, doc); };
 
 function Flow({ part, day, edit }) {
   useStore(); const id = `checkin:${part}:${day}`, doc = get(id), key = `${part}/${day}/`, body = useRef(), beat = useRef(), from = useRef(null);
   // Fixed when it opens, so answering something never removes the screen he is on.
   const [ctx] = useState(() => { const f = dayFacts(day), am = f.am || {}, prev = addDays(day, -1), fday = part === 'pm' ? day : prev;
     // Set on the first save and kept, so reopening asks the same things.
-    const due = get(`checkin:${part}:${day}`)?.asked || dueToday(QUESTIONS.filter(q => q.part === part), list('checkin').filter(c => c.part === part && c.day < day).map(c => ({ day: c.day, asked: c.asked, skipped: (c.asked || []).filter(q => !filled(c[q]) && q !== 'scores' && QUESTIONS.some(x => x.id === q && x.every > 1)) })), day).map(q => q.id || q);
+    const due = doc?.asked?.slice() || dueToday(QUESTIONS.filter(q => q.part === part), list('checkin').filter(c => c.part === part && c.day < day).map(c => ({ day: c.day, asked: c.asked, skipped: (c.asked || []).filter(q => !filled(c[q]) && q !== 'scores' && QUESTIONS.some(x => x.id === q && x.every > 1)) })), day).map(q => q.id || q);
     const events = feed('calendar')?.data?.events, canvas = feed('canvas')?.data?.events;
     const check = bodyFor(list('checkin'), day, part);
     const start = startInfo();
     const missed = part === 'am' && !get('checkin:pm:' + prev)?.doneAt && (start.before || prev >= start.start);
-    const c = { body: check, fday, due, school: schoolOn(day, events, canvas), follow: part === 'am' ? followups(dataFor(), fday).filter(x => x.kind === 'book' || (missed && x.kind !== 'fun')) : edit ? rateable(dataFor(), fday).slice(0, 5) : followups(dataFor(), fday), habits: [...new Set([...f.p.due.filter(isEnd), ...f.p.now])], people: peopleFor(list('person')), exams: examsFor(day, canvas, events, list('checkin')) };
-    const echo = part === 'pm' ? echoFor(list('moment'), list('checkin').filter(x => x.part === 'pm'), day) : null; return { ...c, echo, steps: stepsFor(part, { body: check.ask || check.open.length || doc?.symptoms?.length, due, follow: c.follow.length, end: c.habits.length, people: c.people.length, exam: c.exams.length, echo: !!echo, top3: filled(am.top3), ideas: collectCount(day, part) }) }; });
+    for (const q of QUESTIONS) if (q.part === part && q.every === 1 && !due.includes(q.id)) due.push(q.id);
+    const reading = readingFor(list('book'), list('checkin'), day, part, dayKey());
+    const c = { reading, body: check, fday, due, school: schoolOn(day, events, canvas), follow: part === 'am' ? followups(dataFor(), fday).filter(x => x.kind === 'book' || (missed && x.kind !== 'fun')) : edit ? rateable(dataFor(), fday).slice(0, 5) : followups(dataFor(), fday), habits: [...new Set([...f.p.due.filter(isEnd), ...f.p.now])], people: peopleFor(list('person')), exams: examsFor(day, canvas, events, list('checkin')) };
+    const echo = part === 'pm' ? echoFor(list('moment'), list('checkin').filter(x => x.part === 'pm'), day) : null;
+    if (part === 'pm' && !c.people.length && !due.some(id => ['newPeople','outgoing','support','belong'].includes(id))) due.push('newPeople');
+    const options = { reading: reading.length, body: check.ask || check.open.length || doc?.symptoms?.length, due, follow: c.follow.length, end: c.habits.length, exam: c.exams.length, echo: !!echo, top3: filled(am.top3), };
+    const base = stepsFor(part, options);
+    const ideas = collectPicks(day, part, base.length);
+    return { ...c, echo, ideas, steps: stepsFor(part, { ...options, ideas: ideas.length }) };
+  });
   const [i, setI] = useState(() => { const s = localStorage.getItem('hq-report') || ''; return edit ? 0 : resumeStep(ctx.steps, doc, s.startsWith(key) ? s.slice(key.length) : null, part); });
   const [dir, setDir] = useState(1), [typed, setTyped] = useState(false), [live, setLive] = useState(null), [view, setView] = useState(null), n = ctx.steps.length, step = ctx.steps[i], end = i >= n;
   const save = p => patch(id, { day, part, asked: ctx.due, ...p }, 'checkin');
   const move = to => { clearTimeout(beat.current); const k = Math.max(0, Math.min(n, to)); if (k === i) return;
+    if (k > i && [...body.current.querySelectorAll('.rp-capture input')].some(x => x.value.trim())) return toast('Tap Add or clear the text');
     if (step === 'body' && k > i && body.current.querySelector('input[aria-label="New body issue"]')?.value.trim()) return toast('Rate it or clear the name');
     if (step === 'body' && k > i && ctx.body.ask && !doc?.bodyAsked) save({ bodyAsked: true });
     setDir(k > i ? 1 : -1); setTyped(false); setLive(null); setI(k); localStorage.setItem('hq-report', key + (ctx.steps[k] || 'report')); };
@@ -293,17 +351,38 @@ function Wanted({ am, pm }) {
   useEffect(() => { if (all) burst(box.current); }, [all]);
   return (items.length > 0 || filled(am.excited)) && html`<${Card} title="This morning" icon="target" c="gold"><ul class="rp-done" ref=${box}>${items.map(x => html`<li key=${x.i} class=${x.done ? 'on' : ''} aria-label=${`${x.text}, ${x.done ? 'done' : 'not done'}`}><${Icon} n=${x.done ? 'check-circle' : 'circle'} fill=${x.done} size=${22}/>${x.text}</li>`)}${filled(am.excited) && html`<li><${Icon} n="sparkle" fill size=${22}/>${am.excited}</li>`}</ul></${Card}>`;
 }
+function Highlights({ f, part }) {
+  const am = part === 'am', now = f.day === dayKey(), checks = list('checkin');
+  const days = lastDays(f.day, 8);
+  const trend = changesFor(checks, days, part)[0];
+  const laundry = now && washReminder(washes(f.day), f.day);
+  const due = now && list('todo').filter(t => !t.done && t.due && t.due <= (am ? f.day : addDays(f.day, 1))).sort((a,b) => a.due.localeCompare(b.due))[0];
+  const book = now && list('book').find(b => !b.doneDay && b.page > 0 && b.pages > b.page);
+  return html`
+    ${now && html`<${Card} title=${am ? 'Have a good day' : 'Sleep well'} icon=${am ? 'sun-horizon' : 'moon-stars'} c="cyan">
+      <div class="rp-h"><${Icon} n="drop" fill/>${f.waterGoal && f.oz >= f.waterGoal ? 'Water goal reached!' : am ? 'Keep water within reach today.' : 'Fill your bottle for tomorrow.'}</div>
+      ${f.waterGoal > 0 && html`<div class="quiet"><${Ratio} v=${num(f.oz) + '/' + num(f.waterGoal)}/> oz logged</div>`}
+    </${Card}>`}
+    ${laundry && html`<${Card} half title="Laundry soon" icon="washing-machine" c="orange" to="laundry"><div class="big">${laundry} days</div><small>Since your last wash</small></${Card}>`}
+    ${due && html`<${Card} half title=${'Due ' + dayDate(due.due)} icon="list-checks" c="gold" to="todo"><b style="overflow-wrap:anywhere">${due.title}</b></${Card}>`}
+    ${book && html`<${Card} half title="Pages left" icon="book-open" c="orange" to="fun/books"><div class="big">${book.pages - book.page}</div><small style="overflow-wrap:anywhere">${book.title}</small></${Card}>`}
+    ${trend && html`<${Card} title=${trend.label} icon="chart-line" c="violet" to="stats">
+      <div class="big">${trend.delta > 0 ? '+' : ''}${num(trend.delta,1)}</div><small>vs. prior 7 days · ${trend.count} ratings</small>
+      <${LineChart} label=${trend.label} points=${days.map((d,i) => ({ x: dayDate(d), y: trend.values[i] }))} height=${84} format=${v => num(v,1) + '/10'}/>
+    </${Card}>`}`;
+}
+
 function NightEnd({ day }) {
   const f = dayFacts(day), am = f.am || {}, pm = f.pm || {}, { wins, misses } = pointed(day), score = f.score, next = addDays(day, 1);
   return html`<div class="rp-rep"><${Card} title="Day score" icon="target" c="gold" cls="rp-hero" info=${SCORE_INFO}><${Rings} size=${170} rings=${[{ value: f.p.done.length, max: f.p.due.length, color: 'var(--gold)', label: 'Habits' }, { value: f.oz, max: f.waterGoal, color: 'var(--cyan)', label: 'Water' }, { value: f.move, max: 30, color: 'var(--lime)', label: 'Exercise' }]}><b class="rp-huge">${score == null ? '--' : html`<${Count} value=${score}/>`}</b></${Rings}>${score != null && html`<p class="rp-word">${dayWord(score)}</p>`}</${Card}>
-    <${Wanted} am=${am} pm=${pm}/><${Replies} exams=${pm.exams}/><${Three} title="Wins" icon="trophy" c="green" items=${wins}/><${Three} title="Next steps" icon="target" c="orange" items=${misses}/><${Surprise} day=${day} part="pm"/>
+    <${Highlights} f=${f} part="pm"/><${Wanted} am=${am} pm=${pm}/><${Replies} exams=${pm.exams}/><${Three} title="Wins" icon="trophy" c="green" items=${wins}/><${Three} title="Next steps" icon="target" c="orange" items=${misses}/><${Surprise} day=${day} part="pm"/>
     ${day === dayKey() && html`<${Three} title="Tomorrow" icon="calendar-blank" c="blue" items=${ahead(next)}/>`}<${Quote} day=${day} part="pm"/></div>`;
 }
 function MorningEnd({ day, brief }) {
   const f = dayFacts(day), prev = addDays(day, -1), si = startInfo(), now = day === dayKey(), todos = now ? list('todo').filter(t => !t.done).length : 0;
   const carry = si.before || prev >= si.start ? pointed(prev).misses : [];
   const plan = [...ahead(day), todos > 0 && { key: 'todo', icon: 'list-checks', n: String(todos), label: 'to-dos' }].filter(Boolean);
-  return html`<div class="rp-rep"><${Night} f=${f}/>${brief && filled(get('checkin:pm:' + prev)?.better) && html`<${Card} title="You wanted for today" icon="arrow-up" c="gold"><p>${get('checkin:pm:' + prev).better}</p></${Card}>`}${brief ? html`<${Three} title="From yesterday" icon="target" c="orange" items=${carry}/><${Extras} day=${day}/><${Memories} day=${day}/>` : html`<${Three} title="Today" icon="calendar-blank" c="blue" items=${plan}/>${now && html`<${WeatherCard}/>`}<${Three} title="From yesterday" icon="target" c="orange" items=${carry}/><${Surprise} day=${day} part="am"/><${Quote} day=${day}/>`}</div>`;
+  return html`<div class="rp-rep"><${Night} f=${f}/>${brief && filled(get('checkin:pm:' + prev)?.better) && html`<${Card} title="You wanted for today" icon="arrow-up" c="gold"><p>${get('checkin:pm:' + prev).better}</p></${Card}>`}${brief ? html`<${Three} title="From yesterday" icon="target" c="orange" items=${carry}/><${Extras} day=${day}/><${Memories} day=${day}/>` : html`<${Highlights} f=${f} part="am"/><${Three} title="Today" icon="calendar-blank" c="blue" items=${plan}/>${now && html`<${WeatherCard}/>`}<${Three} title="From yesterday" icon="target" c="orange" items=${carry}/><${Surprise} day=${day} part="am"/><${Quote} day=${day}/>`}</div>`;
 }
 function Rates({ day, title }) { const done = rateable(dataFor(), day, new Date(), true).filter(x => x.value != null);
   return done.length > 0 && html`<${Card} title=${title} icon="star" c="violet"><div class="rp-ev">${done.map(x => html`<p key=${x.key}><b>${x.title}</b><span><${Ratio} v=${`${one(x.value)}/10`}/></span></p>${filled(x.thoughts) && html`<p class="quiet">${x.thoughts}</p>`}`)}</div></${Card}>`; }

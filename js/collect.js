@@ -22,13 +22,13 @@ function context(day) {
 const docId = (day, part) => `checkin:${part}:${day}`;
 const history = () => list('checkin').filter(c => c.collectAsked).map(c => ({ day: c.day, part: c.part, asked: c.collectAsked, skipped: c.collectAsked.filter(id => !c.collectDone?.includes(id)) }));
 /** Once shown, a day keeps its questions. A past day without any gets none. */
-function picks(day, part) {
+export function collectPicks(day, part, sections) {
   const doc = get(docId(day, part));
   if (doc?.collectAsked) return doc.collectAsked.flatMap(id => { const q = COLLECT.find(x => x.id === id), about = doc.collectAbout?.[id] || null; return q && (about || !q.pool) ? [{ ...q, about }] : []; });
-  return day === dayKey() ? pickCollect(context(day), history(), day, part) : [];
+  return day === dayKey() ? pickCollect(context(day), history(), day, part, sections) : [];
 }
-export const collectCount = (day, part) => picks(day, part).length;
-export const collectAnswered = (day, part) => !!get(docId(day, part))?.collectDone?.length;
+const group = (rows, step, part) => part !== 'am' ? rows : step === 'ideas' ? rows.slice(0,2) : rows.slice(2);
+export const collectAnswered = (day, part, step, rows) => group(rows, step, part).some(q => get(docId(day, part))?.collectDone?.includes(q.id));
 
 const dropLast = (all, same) => { const i = all.findLastIndex(same); return i < 0 ? all : all.filter((_, j) => j !== i); };
 /** Writes one step and returns how to take exactly that back. */
@@ -62,8 +62,8 @@ function Ask({ q, day, part, type }) {
       : html`<form class="cl-add" onSubmit=${e => { e.preventDefault(); commit(); }}><input type=${many ? 'text' : q.type} inputmode=${q.type === 'number' ? 'decimal' : null} step=${q.type === 'number' ? 'any' : null} max=${q.type === 'date' ? day : null} maxlength=${many ? 200 : null} enterkeyhint="done" aria-label=${label} placeholder=${done ? '+ another' : q.place} value=${text} onInput=${e => typed(e.target.value)} onBlur=${commit}/><button class="icon-btn" aria-label="Add" disabled=${!text.trim()}><${Icon} n="plus"/></button></form>`}</div>`;
 }
 /** `type` tells the report that something is being typed, so its button says Next. */
-export function CollectStep({ day, part, type }) {
-  useStore(); const [rows] = useState(() => picks(day, part));
+export function CollectStep({ day, part, type, ctx, step }) {
+  useStore(); const rows = ctx.ideas;
   useEffect(() => { if (rows.length && !get(docId(day, part))?.collectAsked) patch(docId(day, part), { day, part, collectAsked: rows.map(q => q.id), collectAbout: Object.fromEntries(rows.filter(q => q.about).map(q => [q.id, q.about])) }, 'checkin'); }, []);
-  return rows.map(q => html`<${Ask} key=${q.id} q=${q} day=${day} part=${part} type=${type}/>`);
+  return group(rows, step, part).map(q => html`<${Ask} key=${q.id} q=${q} day=${day} part=${part} type=${type}/>`);
 }

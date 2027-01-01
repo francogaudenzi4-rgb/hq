@@ -1,3 +1,4 @@
+import { Trends } from '../trends.js';
 import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Icon, Card, Sheet, Field, Seg, Page, Empty, Meter, LineChart, Spark, Bars, Donut, Heat, Count, toast, buzz, money, shortDate, dayDate, ago, go, Synced, Facts, Ratio, useEditing, setEditing } from '../ui.js';
 import { useStore, list, get, add, put, patch, remove, feed, syncedAt, settings, saveSettings } from '../store.js';
@@ -275,7 +276,7 @@ export default function Money() {
     <${Transactions} onTxn=${openTxn}/>
     <${Upcoming} today=${today}/>
     <${Work} today=${today} onJob=${j => setSheet({ type: 'job', j })}/>
-    <${QuoteLine} place="money"/>
+    <${Trends} title="Money check-in" keys=${['financialEase']} c="green"/><${QuoteLine} place="money"/>
     ${sheet?.type === 'account' && html`<${AccountSheet} id=${sheet.id} balances=${balances} synced=${synced} today=${today} s=${s} onClose=${close} onTxn=${openTxn}/>`}
     ${sheet?.type === 'add' && html`<${AddAccount} onClose=${close}/>`}
     ${sheet?.type === 'txn' && html`<${TxnSheet} id=${sheet.id} onClose=${close}/>`}

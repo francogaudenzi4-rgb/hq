@@ -9,7 +9,7 @@ import { IconPick } from './goals.js';
 import { isCooking } from '../collect-logic.js';
 import { doIt, funTitle, funRoute, funPage, movieList, sameFilm, watchedCsv, watchedMatches } from '../life.js';
 import { PersonPhotos } from '../photos.js';
-import { Trends } from '../trends.js';
+import { BookTrends, Trends } from '../trends.js';
 
 const ICONS = ['star', 'palette', 'golf', 'guitar', 'film-slate', 'game-controller', 'basketball', 'tennis-ball', 'bicycle', 'mountains', 'book-open', 'music-notes', 'camera', 'users', 'car'];
 const PARTS = ['#ff6fae', '#a48bff', '#32d3ff', '#b4f03c', '#ff9f43', '#7f8aa6'];
@@ -240,7 +240,7 @@ export default function Fun({ arg }) {
   const movieCard = () => html`<${Movies} movies=${movies} onOpen=${m => setSheet({ type: 'movie', id: m.id })} onPaste=${() => setSheet({ type: 'paste' })}/>`;
   const movieSheets = () => html`${movie && html`<${MovieSheet} key=${movie.id} m=${movie} editing=${editing} onClose=${close}/>`}${sheet?.type === 'paste' && html`<${PasteSheet} onClose=${close}/>`}`;
   const bookCards = html`${reading.map(b => html`<${Reading} key=${b.id} b=${b} logs=${readlogs} editing=${editing} onEdit=${x => setSheet({ type: 'book', b: x })}/>`)}
-    <${Shelf} books=${shelf} reading=${reading.length} editing=${editing} onEdit=${x => setSheet({ type: 'book', b: x })} onAdd=${() => setSheet({ type: 'book' })}/>
+    <${BookTrends}/><${Shelf} books=${shelf} reading=${reading.length} editing=${editing} onEdit=${x => setSheet({ type: 'book', b: x })} onAdd=${() => setSheet({ type: 'book' })}/>
     ${sheet?.type === 'book' && html`<${BookSheet} b=${sheet.b} onClose=${close}/>`}`;
   const own = arg && ideas.find(f => f.id === arg), spec = own && funPage(own.title, own.icon);
   const place = spec?.place || arg;
@@ -254,7 +254,7 @@ export default function Fun({ arg }) {
   return html`<${Page} title="Fun" back="more" editable sub=${html`<${Count} value=${month} format=${v => num(Math.round(v))}/> this month`}>
     <${Things} ideas=${ideas} logs=${logs} editing=${editing} focus=${arg === 'add'} onOpen=${f => setSheet({ type: 'idea', f })}/>
     <${Picker} pool=${pool} doneToday=${doneToday} onMovie=${id => { const m = movies.find(x => x.ids.includes(id)); if (m) markSeen(m); }}/>
-    <${FunStats} ideas=${ideas} logs=${logs}/><${Trends} keys=${['scroll', 'downtime', 'progress']} title="Free time" c="violet"/>
+    <${FunStats} ideas=${ideas} logs=${logs}/><${Trends} keys=${['scroll', 'downtime', 'progress', 'meaning', 'interruptions', 'creative', 'play']} title="Free time" c="violet"/>
     ${ideas.filter(f => isCooking(f.title)).map(f => html`<details key=${f.id} class="wide fn-archive"><summary onClick=${buzz}>Recipes & photos</summary>
       <${IdeaList} f=${f} editing=${editing} title="Recipes to make" completed="Made" addLabel="Add a recipe" icon="bowl-food"/>
       <${PersonPhotos} person=${f.id}/>

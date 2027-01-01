@@ -1,5 +1,6 @@
 // Pure rules for the morning and night reports and the Good and bad days page. Tested with node.
 import { addDays, avg, compare, daysBetween, eventDays, keyOf, lastDays, toDate, weekday } from './logic.js';
+import { usualGap } from './laundry-logic.js';
 import { monthBack } from './people-logic.js';
 import { isExam, schoolItems, semester } from './school-logic.js';
 
@@ -14,7 +15,46 @@ const Q = (part, theme, id, type, label, short, every, x) => ({ part, theme, id,
 const scale = (part, theme, id, label, short, words, every, x) => Q(part, theme, id, 'scale', label, short, every, { words, ...x }), text = (part, theme, id, label, short, every, place) => Q(part, theme, id, 'text', label, short, every, { place });
 export const TAGS = ['People', 'School', 'Work', 'Sleep', 'Exercise', 'Food', 'Money', 'Phone', 'Weather', 'Health', 'Time alone', 'Fun'].map(t => [t.toLowerCase(), t]);
 /** Every question, in the order asked. `every` = days between asks. `worse` means a higher number is worse. */
+export function washReminder(days, day) {
+  if (!days.length) return null;
+  const gap = daysBetween(days.at(-1), day);
+  return gap >= Math.min(14, usualGap(days) || 14) ? gap : null;
+}
+
+export function changesFor(checks, days, part) {
+  const byDay = new Map(checks.filter(c => c.part === part).map(c => [c.day,c]));
+  return QUESTIONS.filter(q => q.part === part && q.type === 'scale').flatMap(q => {
+    const values = days.map(day => byDay.get(day)?.[q.id] ?? null);
+    const past = values.slice(0,-1).filter(Number.isFinite);
+    if (past.length < 2 || values.at(-1) == null) return [];
+    const delta = Math.round((values.at(-1) - past.reduce((a,b) => a+b,0) / past.length) * 10) / 10;
+    return delta ? [{ label: q.short, values, count: past.length, delta }] : [];
+  }).sort((a,b) => Math.abs(b.delta) - Math.abs(a.delta));
+}
+
+export function readingFor(books, checks, day, part, today) {
+  const saved = checks.find(c => c.day === day && c.part === part)?.bookNotes || {};
+  return books.filter(b => saved[b.id] || (day === today && !b.doneDay && b.page > 0 &&
+    !checks.some(c => c.bookNotes?.[b.id]?.page === b.page && c.bookNotes[b.id].score != null)));
+}
+
+export function bookHistory(checks, id) {
+  return checks.filter(c => c.bookNotes?.[id]).map(c => ({ day: c.day, part: c.part, ...c.bookNotes[id] }))
+    .filter(x => x.score != null || x.note?.trim()).sort((a,b) => (a.day + a.part).localeCompare(b.day + b.part));
+}
+
 export const QUESTIONS = [
+  scale('am', 'focusPlan', 'priorities', 'How clear are your priorities?', 'Clear priorities', ['Unclear', 'Vague', 'Okay', 'Clear', 'Very clear'], 1),
+  scale('am', 'focusPlan', 'realistic', 'How realistic are your plans?', 'Realistic plans', ['A stretch', 'Tough', 'Possible', 'Likely', 'Easy'], 1),
+  scale('am', 'drive', 'quietTime', 'How much uninterrupted time do you expect?', 'Uninterrupted time', ['None', 'Very little', 'Some', 'Plenty', 'All day'], 1),
+  scale('am', 'drive', 'control', 'How much of your schedule can you choose?', 'Control over time', ['None', 'A little', 'Half', 'Most', 'All'], 1),
+  scale('am', 'values', 'confidenceToday', 'How confident are you about sticking to these?', 'Confidence in your values', LEVEL, 3),
+  scale('pm', 'wind', 'livedValues', 'How well did your choices match your values?', 'Living your values', LEVEL, 3),
+  scale('pm', 'time', 'meaning', 'How worthwhile did your time feel?', 'Time well spent', LEVEL, 1),
+  scale('pm', 'time', 'interruptions', 'How often did you get interrupted?', 'Interruptions', AMOUNT, 1, { worse: true }),
+  scale('pm', 'wind', 'unplug', 'How easy was it to switch off tonight?', 'Switching off', ['Hard', 'Tricky', 'Okay', 'Easy', 'Effortless'], 1),
+  scale('pm', 'wind', 'readyTomorrow', 'How prepared do you feel for tomorrow?', 'Ready for tomorrow', LEVEL, 1),
+  scale('pm', 'social', 'support', 'How supported did you feel today?', 'Feeling supported', LEVEL, 2),
   scale('am', 'rest', 'feel', 'How did you sleep?', 'Sleep quality', ['Poorly', 'Restless', 'Okay', 'Well', 'Great'], 1),
   scale('am', 'rest', 'energy', 'How\'s your energy?', 'Morning energy', ['Drained', 'Tired', 'Steady', 'Fresh', 'Charged'], 1),
   scale('am', 'body', 'nerves', 'How worried are you about today?', 'Worry', ['Calm', 'A little', 'Some', 'Worried', 'Anxious'], 2, { worse: true }),
@@ -40,6 +80,22 @@ export const QUESTIONS = [
   scale('pm', 'better', 'downtime', 'How much time did you get to unwind?', 'Time to unwind', AMOUNT, 3),
   scale('pm', 'better', 'connection', 'How connected did you feel to others?', 'Connection', LEVEL, 3),
   scale('pm', 'better', 'progress', 'How much progress did you make on personal projects?', 'Project progress', LEVEL, 3),
+  scale('am', 'rest', 'dreamRecall', 'How clearly do you remember your dreams?', 'Dream recall', LEVEL, 5),
+  scale('am', 'drive', 'noise', 'How noisy is your workspace likely to be?', 'Expected noise', LEVEL, 5),
+  scale('am', 'focusPlan', 'taskFriction', 'How hard will it be to start your first task?', 'Starting difficulty', LEVEL, 3),
+  scale('am', 'pace', 'aloneTime', 'How much time do you want to yourself?', 'Time alone wanted', LEVEL, 4),
+  scale('am', 'drive', 'creative', 'How strong is the urge to make something?', 'Creative drive', LEVEL, 4),
+  scale('am', 'rest', 'wakeEase', 'How easy was it to get out of bed?', 'Getting up', LEVEL, 3),
+  scale('am', 'focusPlan', 'distractions', 'How distracting is your phone likely to be?', 'Phone temptation', LEVEL, 5),
+  scale('pm', 'social', 'heard', 'How well did people listen to you?', 'Feeling heard', LEVEL, 3),
+  scale('pm', 'social', 'belong', 'How much did you feel like you belonged?', 'Belonging', LEVEL, 5),
+  scale('pm', 'time', 'learning', 'How much did you learn today?', 'Learning', LEVEL, 4),
+  scale('pm', 'time', 'challenge', 'How challenging was your schoolwork?', 'Schoolwork difficulty', LEVEL, 3),
+  scale('pm', 'wind', 'financialEase', 'How comfortable do you feel about money?', 'Money comfort', LEVEL, 7),
+  scale('pm', 'wind', 'room', 'How comfortable was your space today?', 'Comfort at home', LEVEL, 5),
+  scale('pm', 'time', 'play', 'How much fun did you have in your free time?', 'Free time enjoyment', LEVEL, 4),
+  scale('pm', 'wind', 'patience', 'How patient were you with yourself?', 'Patience with yourself', LEVEL, 4),
+  scale('pm', 'day', 'decisions', 'How tiring was making decisions today?', 'Decision fatigue', LEVEL, 5),
   text('pm', 'better', 'better', 'What would make tomorrow better?', 'What would make tomorrow better', 2, 'One change'),
   Q('pm', 'better', 'deep', 'deep', 'One deeper question', 'Deeper question', 2),
 ];
@@ -52,8 +108,8 @@ export const RETIRED = [
   Q('pm', '', 'energy', 'ten', '', 'Night energy'), Q('pm', '', 'mood', 'ten', '', 'Night mood'), Q('pm', '', 'fun', 'ten', '', 'Fun'), Q('pm', '', 'proud', 'ten', '', 'Proud'), Q('pm', '', 'body', 'ten', '', 'Night body'), Q('pm', '', 'eating', 'ten', '', 'Eating'), Q('pm', '', 'social', 'ten', '', 'Time with people'), Q('pm', '', 'outside', 'word', '', 'Time outside'),
 ];
 export const TITLES = {
-  am: { brief: 'Good morning', follow: 'From yesterday', rest: 'Sleep and energy', relationships: 'Relationships', pace: 'Today’s pace', body: 'Body check-in', today: 'Your plans', ahead: 'Looking forward', ideas: 'Quick ideas' },
-  pm: { body: 'Body check-in', rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Reflection', ideas: 'Quick ideas', journal: 'Anything else?' },
+  am: { drive: 'Your time', focusPlan: 'Your priorities', extraIdeas: 'More ideas', values: 'Your morals', reading: 'On your bookshelf', brief: 'Good morning', follow: 'From yesterday', rest: 'Sleep and energy', relationships: 'Relationships', pace: 'Today’s pace', body: 'Body check-in', today: 'Your plans', ahead: 'Looking forward', ideas: 'Quick ideas' },
+  pm: { time: 'Your time', wind: 'Winding down', extraIdeas: 'More ideas', reading: 'On your bookshelf', body: 'Body check-in', rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Reflection', ideas: 'Quick ideas', journal: 'Anything else?' },
 };
 /** One per turn. An odd count over 31, so asking every other day still visits them all. */
 export const DEEP = ['What did you avoid today, and why?', 'What are you getting better at?', 'What did you want but not say?', 'What would you tell a friend with your day?', 'What surprised you?', 'What did you do just for you?', 'What do people get wrong about you?', 'When were you patient?', 'What do you want to be known for?', 'What did you change your mind about?', 'Where did you show courage?', 'Which habit is helping most?', 'What do you want more of?', 'What do you want less of?', 'What are you curious about?', 'When did you feel calm?', 'What would 10-year-old you think of you?', 'Who did you show up for?', 'What would last year’s you think?', 'What felt easy that used to be hard?', 'What did you learn?', 'Any dream lately?', 'Which rule of yours is worth keeping?', 'Whose opinion matters most right now?', 'What would you do with a free Saturday?', 'What skill do you wish you had?', 'What rule do you live by?', 'What belief are you testing?', 'What are you saving for?', 'What makes you lose track of time?', 'Who do you admire lately?', 'Which fear is smaller than it was?', 'What song fits this week?', 'What do people come to you for?', 'What would you make with free time?'];
@@ -63,9 +119,9 @@ export const deepFor = day => DEEP[spot(day, DEEP.length)];
 const askedOn = (part, theme, due) => { const qs = QUESTIONS.filter(q => q.part === part && q.theme === theme); return !due || !qs.length || qs.some(q => due.includes(q.id)); };
 /** Which screens to show. Ones with nothing to ask about are left out. `due`: ids asked today, all when not given. */
 export const stepsFor = (part, s = {}) => (part === 'am'
-  ? ['brief', s.follow && 'follow', 'rest', 'body', 'pace', 'today', 'ahead', s.people && 'relationships', s.ideas && 'ideas']
-  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', s.top3 && 'check', s.body && 'body', 'day', 'social', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', s.ideas && 'ideas', 'journal'])
-  .filter(id => id && ((id === 'body' && s.body) || askedOn(part, id, s.due)));
+  ? ['brief', s.follow && 'follow', 'rest', 'body', 'pace', 'today', 'ahead', 'relationships', 'drive', 'focusPlan', s.reading && 'reading', 'values', s.ideas && 'ideas', s.ideas > 2 && 'extraIdeas']
+  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', s.top3 && 'check', s.body && 'body', 'day', 'time', 'social', s.reading && 'reading', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', 'wind', s.ideas && 'ideas', 'journal'])
+  .filter(id => id && (id === 'relationships' || (id === 'body' && s.body) || askedOn(part, id, s.due)));
 
 export const filled = v => typeof v === 'string' ? !!v.trim() : Array.isArray(v) ? v.some(filled) : v != null && (typeof v !== 'object' || filled(v.a));
 const OWN = { rating: ['rating'], exam: ['exams'], journal: ['journal'] };
