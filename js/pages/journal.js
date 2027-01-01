@@ -46,19 +46,19 @@ function DayRow({ x, tag, open }) {
 }
 
 export default function Days() {
-  useStore(); const today = dayKey(), [picked, setYear] = useState(null), year = picked ?? +today.slice(0, 4), [day, setDay] = useState(null), [q, setQ] = useState(''), [filter, setFilter] = useState('all'), [shown, setShown] = useState(14);
+  useStore(); const today = dayKey(), [picked, setYear] = useState(null), year = picked ?? +today.slice(0, 4), [day, setDay] = useState(null), [filter, setFilter] = useState('all'), [shown, setShown] = useState(14);
   const checks = list('checkin'), moments = list('moment'), start = settings().startDay, all = ratingsOf(checks, null, today), rated = new Map([...ratingsOf(checks, start, today)].filter(([d]) => +d.slice(0, 4) === year));
-  const every = feedDays(checks, moments, today), feed = q || filter !== 'all' ? feedDays(checks, moments, today, { q, filter }) : every, first = +(every.at(-1)?.day || today).slice(0, 4);
+  const every = feedDays(checks, moments, today), feed = filter !== 'all' ? feedDays(checks, moments, today, { filter }) : every, first = +(every.at(-1)?.day || today).slice(0, 4);
   const then = [['A year ago', yearBack(today)], ['A month ago', monthBack(today)]].map(([t, d]) => [t, every.find(x => x.day === d)]).filter(x => x[1]);
   return html`<${Page} title="Good and bad days" sub="1 to 100. Tap a day." back="more">
     <${Year} year=${year} setYear=${setYear} first=${first} today=${today} all=${all} open=${setDay}/>
     ${rated.size > 0 && html`<${Extremes} rated=${rated} open=${setDay}/>`}
     ${then.map(([t, x]) => html`<${DayRow} key=${t} x=${x} tag=${`${t}, ${dayDate(x.day)}`} open=${setDay}/>`)}
     ${rated.size ? html`<${Numbers} rated=${rated} year=${year} today=${today}/>` : html`<${Card} cls="wide" c="gold"><${Empty} icon="moon-stars" text=${year < +today.slice(0, 4) ? `No rated days in ${year}.` : 'Rate a night to color it.'} action=${nightOpen(today) && year === +today.slice(0, 4) ? 'Rate today' : null} onAction=${() => go('report/pm')}/></${Card}>`}
-    <section class="dy-find wide"><h2 class="rp-h">Look back</h2><input type="search" placeholder="Search your days" aria-label="Search your days" value=${q} onInput=${e => { setQ(e.target.value); setShown(14); }}/><${Seg} label="Show" options=${[['all', 'Everything'], ['good', 'Good things'], ['bad', 'Bad things']]} value=${filter} onChange=${v => { buzz(); setFilter(v); setShown(14); }}/>
+    <section class="dy-find wide"><h2 class="rp-h">Look back</h2><${Seg} label="Show" options=${[['all', 'Everything'], ['good', 'Good things'], ['bad', 'Bad things']]} value=${filter} onChange=${v => { buzz(); setFilter(v); setShown(14); }}/>
       <div class="chips"><button class="chip c-green" onClick=${() => { buzz(); openLog('good'); }}><${Icon} n="thumbs-up" fill size=${16}/>Add good</button><button class="chip c-red" onClick=${() => { buzz(); openLog('bad'); }}><${Icon} n="thumbs-down" fill size=${16}/>Add bad</button></div></section>
     ${feed.slice(0, shown).map(x => html`<${DayRow} key=${x.day} x=${x} open=${setDay}/>`)}
-    ${!feed.length && html`<p class="quiet wide">${q ? `Nothing found for "${q}".` : 'Nothing written yet.'}</p>`}
+    ${!feed.length && html`<p class="quiet wide">Nothing written yet.</p>`}
     ${feed.length > shown && html`<button class="btn soft wide" onClick=${() => { buzz(); setShown(shown + 30); }}>Show older days</button>`}
   <${QuoteLine} place="journal"/></${Page}>${day && html`<${DaySheet} day=${day} setDay=${setDay}/>`}`;
 }

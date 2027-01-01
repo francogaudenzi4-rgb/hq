@@ -1,7 +1,6 @@
-/* notes and files */
+/* files & notes */
 .fl-open{width:100%}.fl-open b,.fl-mail b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fl-cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fl-new b{font-weight:760}.fl-new .end::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
-.fl .row{min-height:48px}.fl .end{font-size:12px;font-weight:560;color:var(--ink-2)}.fl .star{color:var(--powder)}
-.fl-kinds{display:flex;align-items:center;gap:14px}.fl-kinds .donut{margin:0;flex:none}.fl-kinds .legend{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:4px 12px}
+.fl .row{min-height:48px}.fl .end{font-size:12px;font-weight:560;color:var(--ink-2)}
 .fl-more{margin:0 -6px -8px;display:block}.fl-note{font-size:16px;line-height:1.5;user-select:text;-webkit-user-select:text}
 .fl-done b{color:var(--ink-2)}.fl-chan{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:5px 0;font-size:13.5px}.fl-chan span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fl-chan b{font-family:var(--num)}.fl-chan .meter{grid-column:1/-1}.fl-subs{margin-top:8px}.fl-subs b{color:var(--ink)}

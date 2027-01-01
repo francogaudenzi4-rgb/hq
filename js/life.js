@@ -1,6 +1,7 @@
 // Facts about everyday life worked out from purchases that are already here. Rules are generic: no names, no places.
-import { html, useState, Card, Bars, LineChart, Donut, Heat, Meter, Facts, money, num, shortDate, dayDate, buzz } from './ui.js';
-import { list } from './store.js';
+import { html, useState, Card, Bars, LineChart, Donut, Heat, Meter, Facts, money, num, shortDate, dayDate, buzz, burst, toast } from './ui.js';
+import { add, list, remove } from './store.js';
+import { isReadingIdea } from './report-logic.js';
 import { dayKey, addDays, daysBetween, lastDays, weekday, sum } from './logic.js';
 import { startInfo } from './data.js';
 import { liftStats } from './insights.js';
@@ -101,14 +102,36 @@ export function LifeStrip() {
 
 // ---- fun ideas that have their own page ----
 // Narrow on purpose: an idea he invents stays a simple tap unless it is plainly one of these.
-const FUN_PAGES = [
-  [/\b(cook|cooking|bake|baking)\b/i, { list: 'Recipes to make', add: 'Add a recipe', photos: true }],
-  [/\bguitar\b/i, { list: 'Songs to learn', add: 'Add a song' }],
-  [/\bposter\b|\bcolou?r(ing)?\b/i, { list: 'Parts to finish', add: 'Add a part', photos: true }],
-  [/\bbible\b/i, { list: 'What to read next', add: 'Add a book or chapter' }],
-  [/\b(movies?|films?)\b/i, { movies: true }],
-];
-export const funPage = title => FUN_PAGES.find(([re]) => re.test(title || ''))?.[1] || null;
+const CLAUDE = /^work (?:on roblox(?: game)?|with claude)$/i;
+export const funTitle = title => CLAUDE.test(title?.trim()) ? 'Work with Claude' : title;
+export function funPage(title, icon) {
+  if (CLAUDE.test(title?.trim())) return { place: 'ai', label: 'Claude' };
+  if (/\bguitar\b/i.test(title)) return { place: 'guitar', label: 'Songs' };
+  if (/\bbible\b/i.test(title)) return { place: 'bible', label: 'Verses' };
+  if (/\b(movies?|films?)\b/i.test(title)) return { place: 'movies', label: 'Movies' };
+  if (isReadingIdea(title, icon)) return { place: 'books', label: 'Books' };
+  return null;
+}
+export function funRoute(f) {
+  const page = funPage(f.title, f.icon)?.place;
+  if (!page || page === 'ai') return page || null;
+  return 'fun/' + (page === 'books' || page === 'movies' ? page : f.id);
+}
+export function toggleFun(fun, day = dayKey()) {
+  const today = list('funlog').filter(l => l.day === day && l.fun === fun);
+  if (today.length) {
+    const restore = today.map(l => remove(l.id));
+    return { done: false, undo: () => restore.forEach(fn => fn()) };
+  }
+  const id = add('funlog', { day, fun, at: new Date().toISOString() });
+  return { done: true, undo: () => remove(id) };
+}
+
+export function doIt(f, el) {
+  const { done, undo } = toggleFun(f.id);
+  buzz(); if (done) burst(el);
+  toast(funTitle(f.title) + (done ? ', done today' : ', unmarked'), undo);
+}
 
 // ---- movies: one film, one entry, proper capitals. Stored titles are never rewritten. ----
 // The matching rules are the same as in supabase/functions/refresh/letterboxd.js; tests run both.

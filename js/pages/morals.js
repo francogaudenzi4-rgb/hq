@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Icon, Page, Card, useEditing, buzz, toast } from '../ui.js';
 import { useStore, list, add, patch, remove } from '../store.js';
 
@@ -30,5 +31,5 @@ export default function Morals() {
         <button class="icon-btn" aria-label=${'Remove ' + m.title} onClick=${() => { buzz(); if (id === m.id) reset(); toast('Removed', remove(m.id)); }}><${Icon} n="x"/></button>`}
       </div>`)}
     </${Card}>
-  </${Page}>`;
+  <${QuoteLine} place="morals"/></${Page}>`;
 }

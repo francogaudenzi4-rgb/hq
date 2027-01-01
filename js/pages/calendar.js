@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, Icon, Card, Empty, Page, go, buzz, dayDate } from '../ui.js';
 import { useStore, feed, syncedAt } from '../store.js';
 import { dayKey, addDays, weekday, toDate, fmtTime, eventTime, cleanTitle } from '../logic.js';
@@ -48,7 +49,7 @@ const OpenGoogle = () => html`<a class="btn soft wide" href="https://calendar.go
 
 export default function Calendar() {
   useStore(); const today = dayKey(), f = feed('calendar'); const [picked, setSel] = useState(null), sel = picked ?? today; // unpicked follows today, also after a night in the background
-  if (!f?.data) return html`<${Page} title="Calendar" back="more"><div class="wide"><${Empty} icon="calendar-blank" text=${f?.error ? 'Check the calendar address' : 'Not connected yet'} action="Open calendar settings" onAction=${() => go('settings/calendar')}/></div><${OpenGoogle}/></${Page}>`;
+  if (!f?.data) return html`<${Page} title="Calendar" back="more"><div class="wide"><${Empty} icon="calendar-blank" text=${f?.error ? 'Check the calendar address' : 'Not connected yet'} action="Open calendar settings" onAction=${() => go('settings/calendar')}/></div><${OpenGoogle}/><${QuoteLine} place="calendar"/></${Page}>`;
   const events = f.data.events || [], on = index(events), days = stripDays(sel, today);
   const pick = d => { buzz(); setSel(d === today ? null : d); };
   const next = countdowns(events, today, 4);
@@ -59,5 +60,5 @@ export default function Calendar() {
     ${next.length > 0 && html`<div class="cal-count wide">${next.map(e => { const [name, color] = TYPES[eventType(e.name)]; return html`<button key=${e.id} class="press" style=${`--e:${color}`} onClick=${() => pick(e.day)}><span class="big">${e.left}<small> days</small></span><b>${e.name}</b><small>${dayDate(e.day)}, ${name.toLowerCase()}</small></button>`; })}</div>`}
     <${Month} on=${on} sel=${sel} today=${today} onPick=${pick}/>
     <${Agenda} on=${on} sel=${sel} today=${today}/>
-    <${OpenGoogle}/></${Page}>`;
+    <${OpenGoogle}/><${QuoteLine} place="calendar"/></${Page}>`;
 }

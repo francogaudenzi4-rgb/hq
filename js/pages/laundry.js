@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, Icon, Card, Page, Bars, Facts, toast, buzz, burst, dayDate, shortDate } from '../ui.js';
 import { useStore, list, put, remove } from '../store.js';
 import { dayKey, daysBetween, toDate } from '../logic.js';
@@ -32,5 +33,5 @@ export default function Laundry() {
     <${Calendar} days=${days} today=${today}/>
     ${days.length > 0 && html`<${Card} cls="wide" c="cyan" title="Which weekdays" icon="chart-bar"><${Bars} rest="" label="Washes by weekday" format=${v => `${v} ${v === 1 ? 'wash' : 'washes'}`} bars=${WEEK.map(([s, full, i]) => ({ label: s, full, value: per[i] }))}/></${Card}>`}
     ${between.length > 0 && html`<${Card} cls="wide" c="cyan" title="Days between washes" icon="chart-bar"><${Bars} label="Days between washes" format=${days_} bars=${between.map(g => ({ label: String(+g.day.slice(8)), full: dayDate(g.day), value: g.n }))}/></${Card}>`}
-  </${Page}>`;
+  <${QuoteLine} place="laundry"/></${Page}>`;
 }

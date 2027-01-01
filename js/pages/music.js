@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Icon, Card, Facts, Page, Empty, Seg, Count, Bars, Spark, LineChart, buzz, go, num, shortDate, dayDate } from '../ui.js';
 import { useStore, feed, demo, syncedAt } from '../store.js';
 import { dayKey, addDays, lastDays, sum } from '../logic.js';
@@ -65,6 +66,6 @@ function Music() {
         : html`<${Player}/>${trouble && html`<div class="mu-trouble wide" role="alert"><${Icon} n="warning" fill size=${18}/><p>${trouble}</p>${again}</div>`}`}
       ${bad && html`<p class="quiet wide">Spotify check failed: ${bad}</p>`}${on && left != null && left <= 14 && html`<p class="quiet wide">Sign-in ends in ${left} days. <a href="#/music/connect">Renew</a></p>`}
       ${days.length ? html`<${Stats} days=${days} today=${today}/>` : problem !== 'premium' && html`<${Pick} top=${f?.data?.top} today=${today}/>${f?.data?.top?.short && html`<${Top} top=${f.data.top}/>`}`}
-      <p class="quiet wide mu-end"><a href="#/music/connect" onClick=${buzz}>Spotify connection</a></p>`}<${NoDevice}/></${Page}>`;
+      <p class="quiet wide mu-end"><a href="#/music/connect" onClick=${buzz}>Spotify connection</a></p>`}<${NoDevice}/><${QuoteLine} place="music"/></${Page}>`;
 }
 export default ({ arg }) => arg === 'connect' ? html`<${Page} title="Spotify" back="music" editable=${!!feed('spotify')?.data}><${SpotifySetup}/></${Page}>` : html`<${Music}/>`;

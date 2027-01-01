@@ -164,7 +164,7 @@ export const GUIDES = {
     stuck: 'If it says a note is empty or locked and it is neither, its second bubble is not set to Body.',
   },
   google: {
-    gives: 'Drive files, mail that matters, deliveries, YouTube likes',
+    gives: 'Important mail, deliveries, YouTube likes',
     steps: [
       { t: 'On the laptop, copy your script', d: ['Use "Your script" above. Make your address first if there is none, then press "Copy the script".', 'It only looks. It cannot open files, read the text of emails, or change, send or delete anything. Google does not share YouTube watch history with anyone.'], address: true },
       { t: 'Open a new Google script', d: ['Paste this in another tab. Sign in with the Google account whose files and mail you want.'], copy: ['https://script.new'] },
@@ -175,7 +175,7 @@ export const GUIDES = {
       { t: 'Press "Review permissions"', d: ['Pick the same Google account.'] },
       { t: 'Pass "Google hasn\'t verified this app"', d: ['Google shows this for any script it has not reviewed. You just pasted this one into your own account, so it lists you as the developer.', 'Click Advanced, then "Go to Untitled project (unsafe)".', 'Continue only for this script that you pasted yourself. If you ever see this screen anywhere else, close it.'] },
       { t: 'Allow the five permissions', d: ['Tick every box, then Continue: see information about your Drive files, see email labels and headers but not the email body, view your YouTube account, connect to an external service (HQ), and run when you are not there (the hourly update).', 'If it asks to read, send or delete email, press Cancel: the settings in step 5 were not saved.'] },
-      { t: 'Check that it worked', d: ['The log under the code says "Done". Open Notes and files in HQ.', 'To stop it later, open script.google.com, click the clock (Triggers) and delete "hourly".'] },
+      { t: 'Check that it worked', d: ['The log under the code says "Done". Open Files & notes in HQ.', 'To stop it later, open script.google.com, click the clock (Triggers) and delete "hourly".'] },
     ],
     stuck: 'The log shows a red line that says what to fix. Most often the script was copied before the address was made, or appsscript.json was not saved.',
   },

@@ -1,4 +1,5 @@
 // Things he wants to buy.
+import { QuoteLine } from '../parts.js';
 import { html, useState, Icon, Card, Page, toast, buzz, burst, dayDate } from '../ui.js';
 import { useStore, list, add, patch, remove } from '../store.js'; import { dayKey } from '../logic.js';
 export default function Wishlist() {
@@ -7,5 +8,5 @@ export default function Wishlist() {
   const flip = (w, el) => { buzz(); if (!w.done) burst(el); patch(w.id, w.done ? { done: false, doneDay: null } : { done: true, doneDay: dayKey() }); };
   const row = w => html`<div class="row" key=${w.id}><button class="icon-btn" aria-label=${w.done ? `Put ${w.title} back` : `Bought ${w.title}`} onClick=${e => flip(w, e.currentTarget)}><${Icon} n=${w.done ? 'check-circle' : 'circle'} fill=${w.done} size=${24}/></button><div style=${w.done ? 'opacity:.55' : ''}><b>${w.title}</b>${w.done && html`<small>${dayDate(w.doneDay)}</small>`}</div><button class="icon-btn end" aria-label=${`Remove ${w.title}`} onClick=${() => { buzz(); toast('Removed', remove(w.id)); }}><${Icon} n="x" size=${15}/></button></div>`;
   return html`<${Page} title="Wish list" back="more"><${Card} cls="wide" c="pink" title=${`To buy, ${open.length}`} icon="gift"><form style="display:flex;gap:8px;margin-bottom:8px" onSubmit=${save}><input placeholder="Add something" aria-label="Something you want to buy" value=${t} onInput=${e => set(e.target.value)}/><button class="btn soft" style="width:auto" disabled=${!t.trim()}>Add</button></form>${open.map(row)}</${Card}>
-    ${got.length > 0 && html`<${Card} cls="wide" c="green" title="Bought" icon="check-circle">${got.map(row)}</${Card}>`}</${Page}>`;
+    ${got.length > 0 && html`<${Card} cls="wide" c="green" title="Bought" icon="check-circle">${got.map(row)}</${Card}>`}<${QuoteLine} place="wishlist"/></${Page}>`;
 }

@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Icon, Card, Empty, Field, Page, Sheet, Rings, Bars, Heat, toast, buzz, go, setEditing, useEditing, shortDate, Facts, Ratio } from '../ui.js';
 import { useStore, list, add, patch, get } from '../store.js';
 import { dayKey, addDays, lastDays, weekday, daysBetween, isDue, isEnd, pauseHabit, resumeHabit, changeDays, checkId, fmtTime } from '../logic.js';
@@ -70,7 +71,7 @@ function Detail({ h }) {
     <${Card} cls="wide" c="gold" title="Done or missed" icon="list-checks"><${Heat} label=${`Last ${span} days`} cells=${days.map(d => { const m = mark(h, d, today); return { key: d, level: m, text: m === 1 ? 'Done' : m === 0 ? 'Missed' : 'Not counted' }; })} format=${c => c.text}/></${Card}>
     <${Card} cls="wide" c="gold" title="By weekday" icon="chart-bar"><${Bars} bars=${byWeekday} format=${v => v + '%'} goal=${100} label="Done by weekday"/></${Card}>
     ${edit && html`<${HabitSheet} h=${h} onClose=${() => setEdit(false)}/>`}
-  </${Page}>`;
+  <${QuoteLine} place="habits"/></${Page}>`;
 }
 // Read inside Page so it follows the Edit button.
 function Body({ h, onEdit }) {
@@ -97,5 +98,5 @@ export default function Habits({ arg }) {
     <${Card} cls="wide" c="gold" title="By weekday, 12 weeks" icon="chart-bar"><${Bars} bars=${weekdays} format=${v => v + '%'} goal=${100} label="Habits done by weekday"/></${Card}>`}
     ${paused.length > 0 && html`<${Card} cls="wide" title="Paused" icon="archive">${paused.map(h => html`<div class="row" key=${h.id}><span class="dot"><${Icon} n=${h.icon} fill/></span><a class="grow-link" href=${'#/habits/' + h.id}>${h.name}</a>${editing && html`<button class="chip" onClick=${() => { buzz(); patch(h.id, resumeHabit(h, dayKey())); toast(`${h.name} resumed`, () => patch(h.id, { archived: true, archivedOn: h.archivedOn ?? null, pauses: h.pauses || [] })); }}>Resume</button>`}</div>`)}</${Card}>`}
     ${edit && html`<${HabitSheet} key=${edit.id || 'new'} h=${edit} onClose=${() => setEdit(null)}/>`}
-  </${Page}>`;
+  <${QuoteLine} place="habits"/></${Page}>`;
 }

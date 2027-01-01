@@ -1,5 +1,7 @@
 // Claude: limits, time per project and spending. Numbers come from his laptop (laptop/hq-laptop.mjs) every 15 minutes.
-import { html, useState, Card, Facts, Page, Empty, Seg, Bars, LineChart, Donut, Heat, Gauge, Meter, Count, go, buzz, num, money, dayDate } from '../ui.js';
+import { funPage, doIt } from '../life.js';
+import { QuoteLine } from '../parts.js';
+import { html, useState, Icon, Ratio, Card, Facts, Page, Empty, Seg, Bars, LineChart, Donut, Heat, Gauge, Meter, Count, go, buzz, num, money, dayDate } from '../ui.js';
 import { useStore, feed, list, syncedAt } from '../store.js';
 import { dayKey, addDays, daysBetween, lastDays, weekday, keyOf, toDate, sum } from '../logic.js';
 import { merchantOf } from '../finance.js';
@@ -47,10 +49,22 @@ function Spending({ txns, today }) { const s = aiSpend(txns, today); if (!s.sinc
   return html`<${Card} title="Money spent on AI" icon="credit-card" c="green"><div class="lf-stats"><div><b>${money(now.total, true)}</b><small>this month</small></div><div><b>${money(s.total)}</b><small>since ${dayDate(s.since).slice(5)}</small></div></div>
     <${Bars} label="AI spending by month" rest="Per month" height=${92} format=${v => money(v, true)} bars=${s.months.map(m => ({ full: toDate(m.month + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), label: toDate(m.month + '-01').toLocaleDateString('en-US', { month: 'short' }), value: m.total || null, parts: m.parts.filter(p => p.value).map(p => ({ value: p.value, color: WHO.find(w => w[0] === p.name)[2] })) }))}/><div class="legend">${WHO.map(([name, , c]) => html`<span><i style=${`background:${c}`}></i>${name}</span>`)}</div></${Card}>`; }
 
+function ClaudeWork({ today }) {
+  const idea = list('fun').find(f => funPage(f.title, f.icon)?.place === 'ai');
+  if (!idea) return null;
+  const days = new Set(list('funlog').filter(l => l.fun === idea.id).map(l => l.day));
+  const done = days.has(today);
+  return html`<${Card} title="Work with Claude" c="orange" icon="sparkle" cls="wide" action="Fun" onAction=${() => { buzz(); go('fun'); }}>
+    <button class="row" aria-pressed=${done} onClick=${e => doIt(idea, e.currentTarget)}>
+      <${Icon} n=${done ? 'check-circle' : 'circle'} fill=${done}/><b>${done ? 'Done today' : 'Mark today'}</b><span class="end"><${Ratio} v=${lastDays(today, 7).filter(d => days.has(d)).length + '/7 days'}/></span>
+    </button>
+  </${Card}>`;
+}
+
 export default function Claude() {
   useStore(); const f = feed('claude')?.data, days = list('ai').sort((a, b) => a.day < b.day ? -1 : 1), today = dayKey(), txns = list('txn').filter(t => t.day && Number.isFinite(t.amount)), by = new Map(days.map(d => [d.day, d]));
-  if (!f && !days.length) return html`<${Page} title="Claude" back="more"><${Card} c="orange" cls="wide"><${Empty} icon="laptop" text="Not connected yet" action="How to connect" onAction=${() => go('settings/laptop')}/></${Card}><${Spending} txns=${txns} today=${today}/></${Page}>`;
-  if (!days.length) return html`<${Page} title="Claude" synced=${syncedAt('claude')} back="more"><${Limit} title="5-hour limit" icon="timer" k="five"/><${Limit} title="Weekly limit" icon="calendar-blank" k="week"/><p class="quiet wide">No days of use yet</p><${Spending} txns=${txns} today=${today}/></${Page}>`;
+  if (!f && !days.length) return html`<${Page} title="Claude" back="more"><${Card} c="orange" cls="wide"><${Empty} icon="laptop" text="Not connected yet" action="How to connect" onAction=${() => go('settings/laptop')}/></${Card}><${ClaudeWork} today=${today}/><${Spending} txns=${txns} today=${today}/><${QuoteLine} place="ai"/></${Page}>`;
+  if (!days.length) return html`<${Page} title="Claude" synced=${syncedAt('claude')} back="more"><${Limit} title="5-hour limit" icon="timer" k="five"/><${Limit} title="Weekly limit" icon="calendar-blank" k="week"/><p class="quiet wide">No days of use yet</p><${ClaudeWork} today=${today}/><${Spending} txns=${txns} today=${today}/><${QuoteLine} place="ai"/></${Page}>`;
   const get = (d, k) => by.get(d)?.[k] || 0, total = (from, n, k) => sum(lastDays(from, n).map(d => get(d, k))), t = by.get(today), st = aiStreak(days, today), w = total(today, 7, 'minutes');
   // The laptop sends hours as one 30-day total, so it waits until all 30 days are after the start day.
   const start = startInfo(today), hoursOk = start.before || start.n >= 30;
@@ -66,5 +80,5 @@ export default function Claude() {
     ${peak != null && html`<${Card} title="Hours used, 30 days" icon="moon-stars" c="violet"><${Bars} label="Time by hour of day" height=${88} format=${hm} bars=${order.map(h => ({ label: h % 6 !== 3 ? '' : name(h).replace(' ', '').replace('m', ''), full: `${name(h)}, last 30 days`, value: hours[h] || null, hi: h === peak }))}/></${Card}>`}
     <${Card} half title="Days you used Claude" icon="fire" c="orange"><${Heat} label="8 weeks" format=${c => c.text} cells=${heat.map(d => ({ key: d, level: !first || d < first ? null : get(d, 'minutes') / max, text: get(d, 'minutes') ? hm(get(d, 'minutes')) : 'Not used' }))}/></${Card}>
     <${Card} half title="Words, 30 days" icon="lightning" c="gold"><div class="big">${big(total(today, 30, 'tokens') * .75)}<small> words</small></div><p class="quiet">Estimate</p>${codex > 0 && html`<div class="mini"><b>Codex time</b><span>${hm(codex)}</span></div>`}</${Card}>
-    <${Spending} txns=${txns} today=${today}/></${Page}>`;
+    <${ClaudeWork} today=${today}/><${Spending} txns=${txns} today=${today}/><${QuoteLine} place="ai"/></${Page}>`;
 }

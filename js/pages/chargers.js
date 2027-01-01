@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Icon, Card, Empty, Seg, Page, Bars, LineChart, Gauge, Count, Synced, Facts, go, buzz, num, ago } from '../ui.js';
 import { useStore, feed, syncedAt, sb, demo, sync, settings, saveSettings } from '../store.js';
 import { loadNfl } from '../nfl.js';
@@ -152,5 +153,5 @@ export default function Chargers() {
   return html`<${Page} title="Chargers" back="more" sub=${d && f.error ? 'Last refresh failed' : null} synced=${syncedAt('nfl')}>
     ${d ? html`<${Matchup} d=${d}/><${Chance} d=${d}/><${Eliminated} d=${d}/><${Season} d=${d} games=${games}/><${Scoring} d=${d} games=${games}/><${Splits} games=${games}/><${Form} games=${games}/><${Leaders} list=${d.leaders}/><${Division} d=${d}/><${Playoffs} p=${d.playoffs}/><${Coming} games=${d.schedule}/><${Injuries} list=${d.injuries}/><${News} news=${d.news}/><${Scores} games=${d.scoreboard} week=${d.week}/>`
       : html`<div class="wide"><${Empty} icon="football" text=${f?.error ? 'Scores could not be loaded. Check your connection, then try again.' : 'Loading scores. They appear here once your phone is online.'} action="Try again" onAction=${() => { buzz(); loadNfl(true); }}/></div>`}
-    <${Fantasy}/></${Page}>`;
+    <${Fantasy}/><${QuoteLine} place="chargers"/></${Page}>`;
 }

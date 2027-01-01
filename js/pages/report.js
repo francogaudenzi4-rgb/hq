@@ -2,11 +2,11 @@
 import { html, useState, useEffect, useRef, useMemo, Icon, Card, Slider, LineChart, Gauge, Rings, Count, Ratio, Facts, go, buzz, burst, toast, num, money, shortDate, dayDate } from '../ui.js';
 import { useStore, list, get, has, hasDay, uid, add, put, patch, remove, feed, settings } from '../store.js';
 import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isEnd, fmtTime } from '../logic.js';
-import { movieList } from '../life.js'; import { dayFacts, dayColor, dayWord, isDone, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, streakOf, startInfo } from '../data.js';
+import { movieList, funTitle } from '../life.js'; import { dayFacts, dayColor, dayWord, isDone, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, streakOf, startInfo } from '../data.js';
 import { FEEL, habitColor, toggleHabit, eventsOn } from '../parts.js'; import { quoteFor } from '../quotes.js';
 import { WeatherCard } from '../weather.js'; import { https, schoolItems } from '../school-logic.js';
 import { findings } from '../insights.js'; import { dueToday } from '../collect-logic.js'; import { CollectStep, collectAnswered, collectCount } from '../collect.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
-import { bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
+import { bodyRating, bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
 
 const CLOSE = [['smiley-sad', 'Distant'], ['smiley-nervous', 'A bit off'], ['smiley-meh', 'Okay'], ['smiley', 'Close'], ['heart', 'Tight']];
 /** Word for a 1 to 10 answer. */
@@ -53,10 +53,10 @@ function RatingStep({ day, doc, save, setLive }) {
 function HabitStep({ day, ctx }) { const hs = ctx.habits, n = hs.filter(h => isDone(day, h.id)).length;
   return html`<p class="rp-fact"><b><${Ratio} v=${`${n}/${hs.length}`}/></b> done</p><div class="habits rp-habits">${hs.map(h => { const on = isDone(day, h.id); return html`<button key=${h.id} class=${`habit c-${habitColor(h)}${on ? ' done' : ''}`} aria-pressed=${on} onClick=${e => ['weight', 'workout'].includes(h.auto) && hasDay(h.auto, day) && !has(checkId(day, h.id)) ? toast('Marked done by Apple Health') : h.auto === 'weight' && !on ? toast('Ticks itself from Apple Health') : toggleHabit(h, day, e.currentTarget)}><div class="top"><${Icon} n=${h.icon} fill size=${22}/>${on && html`<${Icon} n="check-circle" fill size=${19} cls="tick"/>`}</div><span>${h.name}</span></button>`; })}</div>`; }
 function PeopleStep({ day, ctx }) {
-  const last = lastScores(list('relation'), day);
-  return html`${ctx.people.map(p => { const v = get(`relation:${day}:${p.id}`)?.score, was = last.get(p.id); return html`<section class="card c-pink rp-person" key=${p.id}><header><span class="rp-face" aria-hidden="true">${initials(p.name)}</span><div><b>${p.name}</b><small>${was && was.day < day ? html`<${Ratio} v=${`${num(was.score, 1)}/10`}/> ${dayDate(was.day)}` : p.group || ''}</small></div></header><${Slider} label=${`Relationship score for ${p.name}`} words=${words(CLOSE)} value=${v} prefill=${was?.score} onChange=${s => put('relation', `relation:${day}:${p.id}`, { day, person: p.id, score: s })}/></section>`; })}`;
+  const last = lastScores(list('relation'), addDays(day, -1));
+  return html`${ctx.people.map(p => { const v = get(`relation:${day}:${p.id}`)?.score, was = last.get(p.id); return html`<section class="card c-pink rp-person" key=${p.id}><header><span class="rp-face" aria-hidden="true">${initials(p.name)}</span><div><b>${p.name}</b><small>${was && was.day < day ? html`<${Ratio} v=${`${num(was.score, 1)}/10`}/> ${dayDate(was.day)}${v == null ? '' : ` · ${v > was.score ? '+' : ''}${num(v - was.score, 1)}`}` : p.group || ''}</small></div></header><${Slider} label=${`Relationship score for ${p.name}`} words=${words(CLOSE)} value=${v} prefill=${was?.score} onChange=${s => put('relation', `relation:${day}:${p.id}`, { day, person: p.id, score: s })}/></section>`; })}`;
 }
-const dataFor = () => ({ books: list('book'), movies: movieList(list('movie')), workouts: list('workout'), txns: list('txn'), funlogs: list('funlog'), funs: list('fun'), events: feed('calendar')?.data?.events || [], checkins: list('checkin') });
+const dataFor = () => ({ books: list('book'), movies: movieList(list('movie')), workouts: list('workout'), txns: list('txn'), funlogs: list('funlog'), funs: list('fun').map(f => ({ ...f, title: funTitle(f.title) })), events: feed('calendar')?.data?.events || [], checkins: list('checkin') });
 const personName = id => get(id)?.name;
 function saveRating(x, day, p) {
   if (x.kind === 'event') { const all = get('checkin:pm:' + day)?.events || []; return patch('checkin:pm:' + day, { day, part: 'pm', events: [...all.filter(e => e.title !== x.title), { title: x.title, rating: p.value }] }, 'checkin'); }
@@ -73,32 +73,48 @@ function FollowStep({ ctx, type }) {
 
 function Chips({ options, on, pick, label }) { return html`<div class="chips" role="group" aria-label=${label}>${options.map(([v, t]) => html`<button type="button" key=${v} class="chip" aria-pressed=${on(v)} onClick=${() => { buzz(); pick(v); }}>${t}</button>`)}</div>`; }
 const peopleChips = ctx => ctx.people.map(p => [p.id, p.name]);
-function Top3({ doc, type, save, day }) {
-  const have = new Set(list('todo').filter(t => !t.done).map(t => t.title.trim().toLowerCase())), left = (doc?.top3 || []).map(t => (t || '').trim()).filter(t => t && !have.has(t.toLowerCase()));
-  return html`${[0, 1, 2].map(i => html`<${Write} key=${i} rows=${1} label=${`Top thing ${i + 1}`} place=${['First', 'Second', 'Third'][i]} value=${doc?.top3?.[i]} onSave=${v => { const all = get('checkin:am:' + day)?.top3 || []; const top3 = [0, 1, 2].map(k => k === i ? v.trim() : all[k] || ''); save({ top3, plan: top3.find(filled) || '' }); }} onType=${type}/>`)}${left.length > 0 && html`<button class="chip rp-todo" onClick=${() => { buzz(); const ids = left.map(title => add('todo', { title })); toast('Added to your to-dos', () => ids.forEach(remove)); }}><${Icon} n="list-checks" fill size=${18}/>Add to to-dos</button>`}`;
+function Plans({ doc, type, save, day }) {
+  const plans = doc?.top3 || [], [count, setCount] = useState(1);
+  const have = new Set(list('todo').filter(t => !t.done).map(t => t.title.trim().toLowerCase()));
+  const left = plans.map(t => (t || '').trim()).filter(t => t && !have.has(t.toLowerCase()));
+  const keep = (i, v) => {
+    const top3 = [...(get('checkin:am:' + day)?.top3 || [])];
+    while (top3.length < i) top3.push('');
+    const previous = top3[i];
+    top3[i] = v.trim();
+    const pm = get('checkin:pm:' + day);
+    if (previous !== top3[i] && pm?.top3Done?.[i]) {
+      const top3Done = [...pm.top3Done]; top3Done[i] = false;
+      patch(pm.id, { top3Done }, 'checkin');
+    }
+    while (top3.length && !top3.at(-1)) top3.pop();
+    save({ top3, plan: top3.find(filled) || '', ...(!top3.length ? { startWhen: null } : {}) });
+  };
+  return html`${Array.from({ length: Math.max(count, plans.length + 1) }, (_, i) => html`
+    <${Write} key=${i} rows=${1} label=${'Plan ' + (i + 1)} place=${i ? 'Add another' : 'First thing'} value=${plans[i]}
+      onSave=${v => keep(i, v)} onType=${v => { type(v); if (v.trim()) setCount(n => Math.max(n, i + 2)); }}/>`)}
+    ${left.length > 0 && html`<button class="chip rp-todo" onClick=${() => { buzz(); const ids = left.map(title => add('todo', { title })); toast('Added to your to-dos', () => ids.forEach(remove)); }}><${Icon} n="list-checks" fill size=${18}/>Add to to-dos</button>`}`;
 }
 /** The control for one row of QUESTIONS, or nothing when it does not apply today. */
 function Question({ q, day, doc, save, ctx, type }) {
   const am = q.part === 'pm' ? get('checkin:am:' + day) || {} : {}, v = doc?.[q.id], set = x => save({ [q.id]: x }), tap = x => { const now = v === x ? null : x; q.id === 'studyHours' && !(now > 0) ? save({ studyHours: now, focus: null }) : set(now); }, many = x => set(v?.includes(x) ? v.filter(y => y !== x) : [...(v || []), x]);
   let label = q.label, body = null;
+  if (q.id === 'startWhen' && !filled(doc?.top3)) return null;
   if (!ctx.due.includes(q.id) && !filled(v)) return null;
   if (q.type === 'scale') body = html`<${Slider} label=${q.short} words=${q.words} value=${v} onChange=${set}/>`;
   else if (q.type === 'choice') { if (q.id === 'studyHours' && !ctx.school && v == null) return null; body = html`<${Chips} label=${q.label} options=${q.options} on=${x => v === x} pick=${tap}/>`; }
   else if (q.type === 'mg') body = html`<${MgField} v=${v} set=${set} type=${type}/>`;
   else if (q.type === 'tags') body = html`<${Chips} label=${q.label} options=${TAGS} on=${x => !!v?.includes(x)} pick=${many}/>`;
   else if (q.type === 'text') body = html`<${Write} rows=${1} label=${q.short} place=${q.place} value=${v} onSave=${set} onType=${type}/>`;
-  else if (q.type === 'top3') body = html`<${Top3} day=${day} doc=${doc} save=${save} type=${type}/>`;
-  else if (q.type === 'person') { if (!ctx.people.length) return null; body = html`<${Chips} label=${q.label} options=${peopleChips(ctx)} on=${x => v === x} pick=${tap}/>`; }
+  else if (q.type === 'top3') body = html`<${Plans} day=${day} doc=${doc} save=${save} type=${type}/>`;
   else if (q.type === 'people') { if (!ctx.people.length) return null; body = html`<${Chips} label=${q.label} options=${peopleChips(ctx)} on=${x => !!v?.includes(x)} pick=${many}/>`; }
   else if (q.type === 'scores') { if (!ctx.people.length) return null; body = html`<${PeopleStep} day=${day} ctx=${ctx}/>`; }
   else if (q.type === 'top3done') { const items = lookBack(am, doc).items; if (!items.length) return null; const done = am.top3.map((_, i) => !!v?.[i]);
     body = html`<${Chips} label=${label} options=${items.map(x => [x.i, x.text])} on=${i => done[i]} pick=${i => set(done.map((d, k) => k === i ? !d : d))}/>`; }
-  else if (q.type === 'reached') { const name = am.reach && personName(am.reach); if (!name) return null; label = `Talked to ${name}?`; body = html`<${Chips} label=${label} options=${[['yes', 'Yes'], ['no', 'No']]} on=${x => v === x} pick=${tap}/>`; }
   else if (q.type === 'met') body = html`<${MetStep} doc=${doc} save=${save} type=${type}/>`;
   else if (q.type === 'deep') { label = v?.q || deepFor(day); body = html`<${Write} rows=${2} label=${label} place="Optional" value=${v?.a} onSave=${a => set({ q: label, a })} onType=${type}/>`; }
   // Focus only means something on a day he studied.
   if (q.id === 'focus' && !(doc?.studyHours > 0) && v == null) return null;
-  if (q.id === 'body') return html`<details><summary class="row" style="min-height:44px;cursor:pointer" onClick=${() => buzz()}>Overall body rating ${v != null && html`<${Ratio} v=${v + '/10'}/>`}<${Icon} n="caret-down" size=${14}/></summary>${body}</details>`;
   return html`<div class="rp-q"><p>${label}</p>${body}</div>`;
 }
 const ThemeStep = props => QUESTIONS.filter(q => q.part === props.part && q.theme === props.step).map(q => html`<${Question} key=${q.id} q=${q} ...${props}/>`);
@@ -126,53 +142,54 @@ function MgField({ v, set, type }) {
 function BodyStep(props) {
   const { ctx, doc, save, part } = props, { ask, open } = ctx.body;
   const entries = doc?.symptoms || [], [name, setName, flush, reset] = useDraft(doc?.bodyDraft || '', bodyDraft => save({ bodyDraft }));
-  const items = [...open, ...entries.filter(e => !open.some(x => x.id === e.id))];
+  const items = [...entries.filter(e => !open.some(x => x.id === e.id)), ...open];
   const rate = (item, rating) => {
     const { id, name, newIssue } = item;
-    const entry = { id, name, rating, newIssue: !!newIssue };
+    const entry = { id, name, rating: bodyRating(newIssue, rating), newIssue: !!newIssue };
     save({ symptoms: [...entries.filter(e => e.id !== id), entry], ...(ask && newIssue ? { bodyAsked: true, bodyDraft: '' } : {}) });
   };
   const title = name.trim(), duplicate = items.some(x => x.name.toLowerCase() === title.toLowerCase());
   const words = ['Mild', 'Noticeable', 'Moderate', 'Strong', 'Severe'];
+  const added = entries.some(e => e.newIssue);
   return html`
+    ${ask && html`<div class="rp-q">
+      <p>${added ? 'Anything else?' : open.length ? 'Does anything new hurt or bother you?' : 'Does anything hurt or bother you?'}</p>
+      ${!added && !title && html`<div class="chips"><button class="chip" aria-pressed=${!!doc?.bodyAsked} onClick=${() => { buzz(); save({ bodyAsked: !doc?.bodyAsked }); }}>Nothing</button></div>`}
+      ${(!doc?.bodyAsked || added || title) && html`<input aria-label="New body issue" placeholder=${added ? 'Add another' : 'Soreness, congestion…'} value=${name} onInput=${e => setName(e.target.value, 1200)} onBlur=${flush}/>`}
+      ${duplicate ? html`<small>Already listed</small>` : title && html`<p>How much does it bother you?</p><small>1–10</small><${Slider} label="Discomfort" words=${words} onChange=${n => {
+        flush(); rate({ id: uid(), name: title, newIssue: true }, n); reset('');
+      }}/>`}
+    </div>`}
     ${items.map(x => {
       const answer = entries.find(e => e.id === x.id), gone = answer?.rating === null;
       return html`<div class="rp-q" key=${x.id}>
-        <p>${x.name}${!x.newIssue && !answer ? ' now?' : ''}${!gone && html`<small> · 1–10</small>`}</p>
-        ${!gone && html`<${Slider} label=${x.name} words=${words} value=${answer?.rating} onChange=${n => rate(x, n)}/>`}
-        ${!x.newIssue && html`<div class="chips"><button class="chip" aria-pressed=${gone} onClick=${() => {
-          buzz();
-          if (gone) save({ symptoms: entries.filter(e => e.id !== x.id) });
-          else rate(x, null);
-        }}>Gone</button></div>`}
+        <p>${x.newIssue ? x.name : 'How much does ' + x.name + ' bother you now?'}</p>
+        ${gone ? html`<div class="chips"><button class="chip" aria-pressed="true" onClick=${() => {
+          buzz(); save({ symptoms: entries.filter(e => e.id !== x.id) });
+        }}>Gone · Undo</button></div>` : html`
+          <small>${x.newIssue ? '1–10' : '1 = Gone · 10 = Severe'}</small>
+          <${Slider} label=${x.name} words=${words} value=${answer?.rating} onChange=${n => rate(x, n)}/>`}
       </div>`;
     })}
-    ${ask && html`<div class="rp-q">
-      ${!doc?.bodyAsked && html`<p>${items.length ? 'Anything else hurt or bother you?' : 'Does anything hurt or bother you?'}</p>`}
-      <input aria-label="New body issue" placeholder=${items.length ? 'Add another' : 'Soreness, congestion…'} value=${name} onInput=${e => setName(e.target.value, 1200)} onBlur=${flush}/>
-      ${duplicate ? html`<small>Already listed</small>` : title ? html`<small>Discomfort · 1–10</small><${Slider} label="Discomfort" words=${words} onChange=${n => {
-        flush(); rate({ id: uid(), name: title, newIssue: true }, n); reset('');
-      }}/>` : !entries.some(e => e.newIssue) && html`<div class="chips"><button class="chip" aria-pressed=${!!doc?.bodyAsked} onClick=${() => { buzz(); save({ bodyAsked: !doc?.bodyAsked }); }}>Nothing new</button></div>`}
-    </div>`}
     ${part === 'am' && html`<${ThemeStep} ...${props}/>`}`;
 }
 
 const SCREEN = { body: BodyStep, brief: BriefStep, lift: LiftStep, echo: EchoStep, rating: RatingStep, exam: ExamStep, follow: FollowStep, habits: HabitStep, ideas: CollectStep, journal: JournalStep };
 const answered = (id, { part, day, doc, ctx }) => { const of = good => list('moment').some(m => m.day === day && !!m.good === good), any = hs => hs.some(h => isDone(day, h.id));
-  return id === 'brief' ? true : id === 'habits' ? any(ctx.habits) : id === 'ideas' ? collectAnswered(day, part) : id === 'social' && ctx.people.some(p => has(`relation:${day}:${p.id}`)) ? true : id === 'lift' ? of(true) || of(false) : id === 'echo' ? !!get(ctx.echo.id)?.updates?.some(u => u.day === day) : id === 'follow' ? rateable(dataFor(), ctx.fday).some(x => x.value != null && ctx.follow.some(f => f.key === x.key)) : stepAnswered(part, id, doc); };
+  return id === 'brief' ? true : id === 'habits' ? any(ctx.habits) : id === 'ideas' ? collectAnswered(day, part) : id === 'relationships' && ctx.people.some(p => has(`relation:${day}:${p.id}`)) ? true : id === 'lift' ? of(true) || of(false) : id === 'echo' ? !!get(ctx.echo.id)?.updates?.some(u => u.day === day) : id === 'follow' ? rateable(dataFor(), ctx.fday).some(x => x.value != null && ctx.follow.some(f => f.key === x.key)) : stepAnswered(part, id, doc); };
 
 function Flow({ part, day, edit }) {
   useStore(); const id = `checkin:${part}:${day}`, doc = get(id), key = `${part}/${day}/`, body = useRef(), beat = useRef(), from = useRef(null);
   // Fixed when it opens, so answering something never removes the screen he is on.
-  const [ctx] = useState(() => { const f = dayFacts(day), am = f.am || {}, prev = addDays(day, -1), si = startInfo(), fday = part === 'pm' ? day : prev;
-    // A skipped night report hands its questions to the next morning, once.
-    const carry = part === 'pm' || (!get('checkin:pm:' + prev)?.doneAt && (si.before || prev >= si.start));
+  const [ctx] = useState(() => { const f = dayFacts(day), am = f.am || {}, prev = addDays(day, -1), fday = part === 'pm' ? day : prev;
     // Set on the first save and kept, so reopening asks the same things.
     const due = get(`checkin:${part}:${day}`)?.asked || dueToday(QUESTIONS.filter(q => q.part === part), list('checkin').filter(c => c.part === part && c.day < day).map(c => ({ day: c.day, asked: c.asked, skipped: (c.asked || []).filter(q => !filled(c[q]) && q !== 'scores' && QUESTIONS.some(x => x.id === q && x.every > 1)) })), day).map(q => q.id || q);
     const events = feed('calendar')?.data?.events, canvas = feed('canvas')?.data?.events;
     const check = bodyFor(list('checkin'), day, part);
-    const c = { body: check, fday, due, school: schoolOn(day, events, canvas), follow: !carry ? followups(dataFor(), fday).filter(x => x.kind === 'book') : edit ? rateable(dataFor(), fday).slice(0, 5) : followups(dataFor(), fday), habits: [...new Set([...f.p.due.filter(isEnd), ...f.p.now])], people: peopleFor(list('person')), exams: examsFor(day, canvas, events, list('checkin')) };
-    const echo = part === 'pm' ? echoFor(list('moment'), list('checkin').filter(x => x.part === 'pm'), day) : null; return { ...c, echo, steps: stepsFor(part, { body: check.ask || check.open.length || doc?.symptoms?.length, due, follow: c.follow.length, end: c.habits.length, people: c.people.length, exam: c.exams.length, echo: !!echo, top3: filled(am.top3), reach: am.reach, ideas: collectCount(day, part) }) }; });
+    const start = startInfo();
+    const missed = part === 'am' && !get('checkin:pm:' + prev)?.doneAt && (start.before || prev >= start.start);
+    const c = { body: check, fday, due, school: schoolOn(day, events, canvas), follow: part === 'am' ? followups(dataFor(), fday).filter(x => x.kind === 'book' || (missed && x.kind !== 'fun')) : edit ? rateable(dataFor(), fday).slice(0, 5) : followups(dataFor(), fday), habits: [...new Set([...f.p.due.filter(isEnd), ...f.p.now])], people: peopleFor(list('person')), exams: examsFor(day, canvas, events, list('checkin')) };
+    const echo = part === 'pm' ? echoFor(list('moment'), list('checkin').filter(x => x.part === 'pm'), day) : null; return { ...c, echo, steps: stepsFor(part, { body: check.ask || check.open.length || doc?.symptoms?.length, due, follow: c.follow.length, end: c.habits.length, people: c.people.length, exam: c.exams.length, echo: !!echo, top3: filled(am.top3), ideas: collectCount(day, part) }) }; });
   const [i, setI] = useState(() => { const s = localStorage.getItem('hq-report') || ''; return edit ? 0 : resumeStep(ctx.steps, doc, s.startsWith(key) ? s.slice(key.length) : null, part); });
   const [dir, setDir] = useState(1), [typed, setTyped] = useState(false), [live, setLive] = useState(null), [view, setView] = useState(null), n = ctx.steps.length, step = ctx.steps[i], end = i >= n;
   const save = p => patch(id, { day, part, asked: ctx.due, ...p }, 'checkin');
@@ -286,9 +303,9 @@ function MorningEnd({ day, brief }) {
   const f = dayFacts(day), prev = addDays(day, -1), si = startInfo(), now = day === dayKey(), todos = now ? list('todo').filter(t => !t.done).length : 0;
   const carry = si.before || prev >= si.start ? pointed(prev).misses : [];
   const plan = [...ahead(day), todos > 0 && { key: 'todo', icon: 'list-checks', n: String(todos), label: 'to-dos' }].filter(Boolean);
-  return html`<div class="rp-rep"><${Night} f=${f}/>${brief && filled(get('checkin:pm:' + prev)?.better) && html`<${Card} title="You wanted for today" icon="arrow-up" c="gold"><p>${get('checkin:pm:' + prev).better}</p></${Card}>`}${brief ? html`<${Three} title="From yesterday" icon="target" c="orange" items=${carry}/><${Extras} day=${day}/>` : html`<${Three} title="Today" icon="calendar-blank" c="blue" items=${plan}/>${now && html`<${WeatherCard}/>`}<${Three} title="From yesterday" icon="target" c="orange" items=${carry}/><${Surprise} day=${day} part="am"/><${Quote} day=${day}/>`}</div>`;
+  return html`<div class="rp-rep"><${Night} f=${f}/>${brief && filled(get('checkin:pm:' + prev)?.better) && html`<${Card} title="You wanted for today" icon="arrow-up" c="gold"><p>${get('checkin:pm:' + prev).better}</p></${Card}>`}${brief ? html`<${Three} title="From yesterday" icon="target" c="orange" items=${carry}/><${Extras} day=${day}/><${Memories} day=${day}/>` : html`<${Three} title="Today" icon="calendar-blank" c="blue" items=${plan}/>${now && html`<${WeatherCard}/>`}<${Three} title="From yesterday" icon="target" c="orange" items=${carry}/><${Surprise} day=${day} part="am"/><${Quote} day=${day}/>`}</div>`;
 }
-function Rates({ day, title }) { const done = rateable(dataFor(), day).filter(x => x.value != null);
+function Rates({ day, title }) { const done = rateable(dataFor(), day, new Date(), true).filter(x => x.value != null);
   return done.length > 0 && html`<${Card} title=${title} icon="star" c="violet"><div class="rp-ev">${done.map(x => html`<p key=${x.key}><b>${x.title}</b><span><${Ratio} v=${`${one(x.value)}/10`}/></span></p>${filled(x.thoughts) && html`<p class="quiet">${x.thoughts}</p>`}`)}</div></${Card}>`; }
 const top3Text = (am, pm) => lookBack(am, pm).items.map(x => pm ? `${x.text} (${x.done ? 'done' : 'not done'})` : x.text).join(', ');
 
@@ -299,7 +316,7 @@ export function DayReport({ day, part, brief }) {
   if (part === 'am') return html`<${MorningEnd} day=${day} brief=${brief}/>`;
   if (part === 'pm') return html`<${NightEnd} day=${day}/>`;
   const f = dayFacts(day), am = f.am || {}, pm = f.pm || {}, deep = pm.deep, top = top3Text(am, f.pm);
-  const back = [['target', WANTED[pm.planDone] || 'Wanted to', (am.top3 || []).some(t => t?.trim() === am.plan?.trim()) ? '' : am.plan], ['list-checks', 'Top 3', top], ['sparkle', 'Great day', am.great], ['sparkle', 'Excited for', am.excited], ['note-pencil', 'How it went', pm.note], ['thumbs-up', 'Best part', pm.best], ['mountains', 'Hardest part', pm.hard], ['book-open', 'Learned', pm.learned], ['heart', 'Thankful for', pm.thanks], ['chat-circle', deep?.q || 'Deeper question', deep?.a], ['chat-circle', 'Someone new', pm.newPeopleNote], ['arrow-up', 'Better tomorrow', pm.better], ...(pm.exams || []).map(e => ['graduation-cap', e.title, e.note]), ['mountains', 'Thinking ahead', pm.look], ['cloud-check', 'Dream', am.dream], ['notebook', 'Morning note', am.journal], ['notebook', 'Night note', pm.journal]];
+  const back = [['target', WANTED[pm.planDone] || 'Wanted to', (am.top3 || []).some(t => t?.trim() === am.plan?.trim()) ? '' : am.plan], ['list-checks', 'Plans', top], ['target', 'Distraction', am.distraction], ['sparkle', 'Great day', am.great], ['sparkle', 'Excited for', am.excited], ['note-pencil', 'How it went', pm.note], ['thumbs-up', 'Best part', pm.best], ['mountains', 'Hardest part', pm.hard], ['book-open', 'Learned', pm.learned], ['heart', 'Thankful for', pm.thanks], ['chat-circle', deep?.q || 'Deeper question', deep?.a], ['chat-circle', 'Someone new', pm.newPeopleNote], ['arrow-up', 'Better tomorrow', pm.better], ...(pm.exams || []).map(e => ['graduation-cap', e.title, e.note]), ['mountains', 'Thinking ahead', pm.look], ['cloud-check', 'Dream', am.dream], ['notebook', 'Morning note', am.journal], ['notebook', 'Night note', pm.journal]];
   if (!f.p.done.length && !f.am && !f.pm && !f.moments.length && !tilesOf(f).length) return html`<p class="quiet rp-none">Nothing recorded.</p>`;
   return html`<div class="rp-rep"><${Rated} f=${f}/><${Score} f=${f} title="Day score"/><${Tiles} f=${f}/><${Moments} f=${f}/><${Said} rows=${back}/><${Rates} day=${day} title="Rated"/><${Answers} f=${f}/><${Ticks} f=${f}/></div>`;
 }

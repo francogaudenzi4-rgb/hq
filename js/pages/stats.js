@@ -38,9 +38,9 @@ function Plans({ data }) {
   const am = new Map(), pm = (data.checkin || []).filter(c => c.part === 'pm'), reach = pm.filter(c => c.reached != null), items = []; let done = 0, of = 0;
   for (const c of data.checkin || []) if (c.part === 'am') am.set(c.day, c.top3?.filter(Boolean).length);
   for (const c of pm) if (c.top3Done?.length) { const planned = am.get(c.day) || c.top3Done.length; done += Math.min(planned, c.top3Done.filter(Boolean).length); of += planned; }
-  if (of) items.push([`${done}/${of}`, 'top 3 done']);
+  if (of) items.push([`${done}/${of}`, 'plans done']);
   if (reach.length) items.push([`${reach.filter(c => c.reached === 'yes').length}/${reach.length}`, 'reached out']);
-  return items.length > 0 && html`<${Card} title="Plans and people" icon="check-circle" c="gold" cls="wide"><${Facts} items=${items}/></${Card}>`;
+  return items.length > 0 && html`<${Card} title=${reach.length ? 'Plans and people' : 'Plans'} icon="check-circle" c="gold" cls="wide"><${Facts} items=${items}/></${Card}>`;
 }
 
 function Rating({ v, day, keys }) {

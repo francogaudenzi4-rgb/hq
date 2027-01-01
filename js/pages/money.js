@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Icon, Card, Sheet, Field, Seg, Page, Empty, Meter, LineChart, Spark, Bars, Donut, Heat, Count, toast, buzz, money, shortDate, dayDate, ago, go, Synced, Facts, Ratio, useEditing, setEditing } from '../ui.js';
 import { useStore, list, get, add, put, patch, remove, feed, syncedAt, settings, saveSettings } from '../store.js';
 import { dayKey, addDays, daysBetween, lastDays, toDate, weekday, eventTime, fmtTime, cleanTitle, sum } from '../logic.js';
@@ -204,14 +205,14 @@ function WorthIt({ txns, onTxn }) {
   return html`<${Card} title="Worth it?" icon="star" c="green" cls="wide">${[['Most worth it', w.best], ['Least worth it', w.worst]].map(([t, rows]) => html`<div key=${t}><h3 class="fin-h">${t}</h3>${rows.map(x => html`<${Txn} key=${x.id} t=${x} onTxn=${onTxn}/>`)}</div>`)}</${Card}>`;
 }
 function Transactions({ onTxn }) {
-  const [q, setQ] = useState(''), [cat, setCat] = useState(''), [n, setN] = useState(8), all = list('txn').sort((a, b) => a.day < b.day ? 1 : -1);
+  const [cat, setCat] = useState(''), [n, setN] = useState(8), all = list('txn').sort((a, b) => a.day < b.day ? 1 : -1);
   if (!all.length) return null;
-  const cats = [...new Set(all.map(t => t.category || 'Other'))].sort(), find = q.trim().toLowerCase();
-  const hits = all.filter(t => (!cat || (t.category || 'Other') === cat) && (!find || `${merchantOf(t)} ${t.note || ''} ${t.category} ${Math.abs(t.amount).toFixed(2)}`.toLowerCase().includes(find)));
+  const cats = [...new Set(all.map(t => t.category || 'Other'))].sort();
+  const hits = all.filter(t => !cat || (t.category || 'Other') === cat);
   const back = sum(hits.filter(t => t.amount < 0 && !['Transfer', 'Pay'].includes(t.category)).map(t => -t.amount));
   return html`<${Card} title="Transactions" icon="list-checks" c="green" cls="wide">
-    <div class="fin-find"><input type="search" aria-label="Search transactions" placeholder="Search" value=${q} onInput=${e => { setQ(e.target.value); setN(8); }}/><select aria-label="Category" value=${cat} onChange=${e => { setCat(e.target.value); setN(8); }}><option value="">All categories</option>${cats.map(c => html`<option value=${c}>${c}</option>`)}</select></div>
-    ${(find || cat) && html`<${Facts} items=${[[hits.length, 'found'], [money(sum(hits.filter(isSpend).map(t => t.amount)), true), 'spent'], [back ? money(back, true) : null, 'back']]}/>`}
+    <select aria-label="Category" value=${cat} onChange=${e => { setCat(e.target.value); setN(8); }}><option value="">All categories</option>${cats.map(c => html`<option value=${c}>${c}</option>`)}</select>
+    ${cat && html`<${Facts} items=${[[hits.length, 'found'], [money(sum(hits.filter(isSpend).map(t => t.amount)), true), 'spent'], [back ? money(back, true) : null, 'back']]}/>`}
     ${hits.slice(0, n).map(t => html`<${Txn} key=${t.id} t=${t} onTxn=${onTxn}/>`)}
     ${!hits.length && html`<p class="quiet gap">Nothing matches.</p>`}
     ${hits.length > n && html`<button class="link gap" onClick=${() => { buzz(); setN(n + 20); }}>Show more</button>`}</${Card}>`;
@@ -274,6 +275,7 @@ export default function Money() {
     <${Transactions} onTxn=${openTxn}/>
     <${Upcoming} today=${today}/>
     <${Work} today=${today} onJob=${j => setSheet({ type: 'job', j })}/>
+    <${QuoteLine} place="money"/>
     ${sheet?.type === 'account' && html`<${AccountSheet} id=${sheet.id} balances=${balances} synced=${synced} today=${today} s=${s} onClose=${close} onTxn=${openTxn}/>`}
     ${sheet?.type === 'add' && html`<${AddAccount} onClose=${close}/>`}
     ${sheet?.type === 'txn' && html`<${TxnSheet} id=${sheet.id} onClose=${close}/>`}

@@ -6,7 +6,8 @@ import { startInfo } from '../data.js';
 import { readingPace, parseTitles } from '../finance.js';
 import { dayStreak } from '../people-logic.js';
 import { IconPick } from './goals.js';
-import { funPage, movieList, sameFilm, watchedCsv, watchedMatches } from '../life.js';
+import { isCooking } from '../collect-logic.js';
+import { doIt, funTitle, funRoute, funPage, movieList, sameFilm, watchedCsv, watchedMatches } from '../life.js';
 import { PersonPhotos } from '../photos.js';
 import { Trends } from '../trends.js';
 
@@ -20,10 +21,6 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const RatingPick = ({ value, onPick }) => html`<div class="chips" role="group" aria-label="Your rating, 1 to 10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => html`<button type="button" class="chip" key=${i} aria-pressed=${Math.round(value) === i} onClick=${() => { buzz(); onPick(i); }}>${i}</button>`)}</div>`;
 /** Times done, last time and average rating, as facts. */
 const doneFacts = logs => { const r = logs.map(l => l.rating).filter(x => x != null), last = logs.map(l => l.day).sort().at(-1); return html`<${Facts} items=${[[String(logs.length), 'times'], last && [dayDate(last), 'last'], r.length && [`${num(r.reduce((a, x) => a + x, 0) / r.length, 1)}/10`, 'rating']].filter(Boolean)}/>`; };
-
-function doIt(f, el) {
-  const day = dayKey(), id = add('funlog', { day, fun: f.id, at: new Date().toISOString() }); buzz(); burst(el); toast(`${f.title}, done today`, () => remove(id));
-}
 
 /** Slot machine: names run past and slow down on the winner. Reduced motion jumps straight to it. */
 function Picker({ pool, doneToday, onMovie }) {
@@ -41,7 +38,7 @@ function Picker({ pool, doneToday, onMovie }) {
   return html`<${Card} cls="wide fn-pick" c="violet"><div ref=${box} class=${'fn-reel' + (spinning ? ' spin' : '')} style=${p ? `--hue:${hue(p.title)}` : ''} role="status" aria-live=${spinning ? 'off' : 'polite'}>
       ${p ? html`<div class="fn-slot" key=${p.id}><${Icon} n=${p.icon} fill size=${36}/><b>${p.title}</b><small>${p.sub}</small></div>` : html`<div class="fn-slot"><${Icon} n="shuffle" size=${36}/><b>Bored?</b><small>${pool.length ? `${pool.length} to pick from` : 'Add an idea first'}</small></div>`}</div>
     <div class="fn-actions"><button class=${'btn' + (p ? ' soft' : '')} disabled=${!pool.length || spinning} onClick=${roll}><${Icon} n="shuffle" size=${20}/>${p ? 'Spin again' : 'Pick for me'}</button>
-      ${p && !spinning && (p.movie ? html`<button class="btn" onClick=${() => { onMovie(p.id); set(null); }}>Watched it</button>` : html`<button class="btn" disabled=${doneToday.has(p.id)} onClick=${e => doIt(p, e.currentTarget)}>${doneToday.has(p.id) ? 'Done today' : 'I did it'}</button>`)}</div></${Card}>`;
+      ${p && !spinning && (p.movie ? html`<button class="btn" onClick=${() => { onMovie(p.id); set(null); }}>Watched it</button>` : html`<button class="btn" aria-pressed=${doneToday.has(p.id)} onClick=${e => doIt(p, e.currentTarget)}>${doneToday.has(p.id) ? 'Done today' : 'I did it'}</button>`)}</div></${Card}>`;
 }
 
 function IdeaSheet({ f, onClose }) {
@@ -50,22 +47,28 @@ function IdeaSheet({ f, onClose }) {
     <${Field} label="Idea"><input required value=${title} onInput=${e => setTitle(e.target.value)}/></${Field}><${IconPick} icons=${ICONS} value=${icon} onPick=${setIcon}/><button class="btn">Save</button></form>
     <button class="btn bad" onClick=${() => del(f.id, 'Idea', onClose)}>Delete</button></${Sheet}>`;
 }
-function DoSheet({ f, logs, onClose }) {
-  const own = logs.filter(l => l.fun === f.id).sort((a, b) => a.day < b.day ? 1 : -1), done = own[0]?.day === dayKey(), rated = own.find(l => l.rating != null);
-  return html`<${Sheet} title=${f.title} onClose=${onClose}>${own.length ? doneFacts(own) : html`<p class="quiet">Not done yet</p>`}
-    ${rated && html`<p class="quiet">Rating, ${dayDate(rated.day)}</p><${RatingPick} value=${rated.rating} onPick=${v => patch(rated.id, { rating: v })}/>`}
-    <button class="btn" disabled=${done} onClick=${e => { doIt(f, e.currentTarget); onClose(); }}>${done ? 'Done today' : 'I did it today'}</button></${Sheet}>`;
-}
-function AddLine({ label, onAdd }) {
+function AddLine({ label, onAdd, focus }) {
+  const input = useRef();
+  useEffect(() => { if (focus) input.current?.focus(); }, [focus]);
   const [t, set] = useState('');
-  return html`<form class="fn-add" onSubmit=${e => { e.preventDefault(); if (!t.trim()) return; onAdd(t.trim()); set(''); }}><input aria-label=${label} placeholder=${label} value=${t} onInput=${e => set(e.target.value)}/><button class="icon-btn" aria-label=${label}><${Icon} n="plus"/></button></form>`;
+  return html`<form class="fn-add" onSubmit=${e => { e.preventDefault(); if (!t.trim()) return; onAdd(t.trim()); set(''); }}><input ref=${input} aria-label=${label} placeholder=${label} value=${t} onInput=${e => set(e.target.value)}/><button class="icon-btn" aria-label=${label}><${Icon} n="plus"/></button></form>`;
 }
-function Things({ ideas, logs, editing, onOpen }) {
+function Things({ ideas, logs, editing, onOpen, focus }) {
   const today = dayKey();
   return html`<${Card} title="Fun ideas" icon="confetti" c="violet" cls="wide">
-    ${ideas.length ? html`<div class="fn-grid">${ideas.map(f => { const mine = logs.filter(l => l.fun === f.id), last = mine.map(l => l.day).sort().pop(), done = last === today;
-      const page = !!funPage(f.title); return html`<button class=${'fn-tile' + (page ? ' page' : '') + (done ? ' done' : '')} key=${f.id} style=${`--hue:${hue(f.title)}`} onClick=${e => { buzz(); editing || (!page && done) ? onOpen(f) : page ? go('fun/' + f.id) : doIt(f, e.currentTarget); }}><${Icon} n=${editing ? 'pencil-simple' : done ? 'check-circle' : f.icon || 'star'} fill=${!editing} size=${22}/><b>${f.title}</b><small>${done ? 'Done today' : last ? `${mine.length}x, ${shortDate(last)}` : 'Not yet'}</small>${page && html`<span class="fn-open">Open<${Icon} n="caret-right" size=${11}/></span>`}</button>`; })}</div>` : html`<p class="quiet">Add things you like.</p>`}
-    <${AddLine} label="Add an idea" onAdd=${title => { buzz(); add('fun', { title, icon: 'star', order: list('fun').length }); }}/></${Card}>`;
+    <div class="fn-grid">${ideas.map(f => {
+      const mine = logs.filter(l => l.fun === f.id), last = mine.map(l => l.day).sort().pop(), done = last === today;
+      const page = funPage(f.title, f.icon);
+      return html`<div class=${'fn-tile' + (page ? ' has-page' : '') + (done ? ' done' : '')} key=${f.id} style=${'--hue:' + hue(f.title)}>
+        <button class="fn-toggle" aria-pressed=${editing ? undefined : done} onClick=${e => { if (editing) { buzz(); onOpen(f); } else doIt(f, e.currentTarget); }}>
+          <${Icon} n=${editing ? 'pencil-simple' : done ? 'check-circle' : page?.place === 'ai' ? 'sparkle' : f.icon || 'star'} fill=${!editing} size=${22}/>
+          <b>${f.title}</b><small>${done ? 'Done today' : last ? dayDate(last) : 'Not yet'}</small>
+        </button>
+        ${page && html`<button class="fn-open" onClick=${() => { buzz(); go(funRoute(f)); }}>${page.label}<${Icon} n="caret-right" size=${14}/></button>`}
+      </div>`;
+    })}</div>
+    <${AddLine} focus=${focus} label="Add an idea" onAdd=${title => { buzz(); add('fun', { title, icon: 'star', order: list('fun').length }); }}/>
+  </${Card}>`;
 }
 function FunStats({ ideas, logs }) {
   const today = dayKey(), sunday = addDays(today, -weekday(today));
@@ -180,38 +183,85 @@ function Movies({ movies, onOpen, onPaste }) {
     <${Bars} label="Movies watched per month" format=${v => plural(v, 'movie')} bars=${months} rest=${`${months[5].value} this month${avgStars ? `, ${num(avgStars * 2, 1)}/10 average` : ''}`} height=${80}/>
     <input ref=${file} type="file" accept=".csv,text/csv" hidden onChange=${importWatched}/><button class="btn soft wide" onClick=${() => file.current.click()}>Import watched.csv</button></${Card}>`;
 }
-/** A fun idea's own page: did it today, a checklist, photos. The movie one is the movie list. */
-function IdeaPage({ f, spec, logs, editing, children }) {
-  const mine = logs.filter(l => l.fun === f.id), days = mine.map(l => l.day).sort(), today = dayKey(), done = days.includes(today), items = f.items || [];
-  const save = next => patch(f.id, { items: next }), week = lastDays(today, 14);
-  return html`<${Page} title=${f.title} back="fun" editable=${!!spec.list || editing} sub=${mine.length ? '' : 'Not done yet'}>
-    <${Card} c="violet" cls="wide"><button class="btn" disabled=${done} onClick=${e => doIt(f, e.currentTarget)}>${done ? 'Done today' : 'Did it today'}</button>${mine.length > 0 && doneFacts(mine)}<${Bars} label="Times in the last two weeks" height=${60} rest="Last 14 days" format=${v => plural(v, 'time')} bars=${week.map(d => ({ label: String(+d.slice(8)), full: dayDate(d), value: days.filter(x => x === d).length, hi: d === today }))}/></${Card}>
-    ${spec.list && html`<${Card} title=${`${spec.list}, ${items.filter(x => x.done).length}/${items.length}`} icon="list-checks" c="violet" cls="wide">${items.map((x, i) => html`<div class="fn-item" key=${i}><button class=${'row todo' + (x.done ? ' was-done' : '')} aria-pressed=${!!x.done} onClick=${e => { buzz(); if (!x.done) burst(e.currentTarget); save(items.map((y, j) => j === i ? { ...y, done: !y.done } : y)); }}><${Icon} n=${x.done ? 'check-circle' : 'circle'} fill=${!!x.done} size=${22}/><div class="todo-text"><b>${x.t}</b></div></button>${editing && html`<button class="icon-btn" aria-label=${`Remove ${x.t}`} onClick=${() => { save(items.filter((_, j) => j !== i)); toast('Removed', () => save(items)); }}><${Icon} n="x"/></button>`}</div>`)}
-      <${AddLine} label=${spec.add} onAdd=${t => { buzz(); save([...items, { t }]); }}/></${Card}>`}
-    ${spec.photos && html`<div class="wide"><${PersonPhotos} person=${f.id}/></div>`}
-    ${children}</${Page}>`;
+function IdeaList({ f, field = 'items', title, icon, addLabel, editing, completed, known, color = 'violet' }) {
+  const items = f[field] || [], save = next => patch(f.id, { [field]: next });
+  const row = (x, i) => {
+    const text = html`<div class="todo-text"><b>${x.t}</b></div>`;
+    return html`<div class="fn-item" key=${i}>
+      ${completed ? html`<button class="row todo" aria-pressed=${!!x.done} onClick=${e => {
+        buzz(); if (!x.done) burst(e.currentTarget);
+        save(items.map((y, j) => i === j ? { ...y, done: !y.done } : y));
+      }}><${Icon} n=${x.done ? 'check-circle' : 'circle'} fill=${!!x.done} size=${22}/>${text}</button>` : html`<div class="row">${text}</div>`}
+      ${editing && html`<button class="icon-btn" aria-label=${'Remove ' + x.t} onClick=${() => { buzz(); save(items.filter((_, j) => j !== i)); toast('Removed', () => save(items)); }}><${Icon} n="x"/></button>`}
+    </div>`;
+  };
+  const group = done => items.map((x, i) => (!completed || !!x.done === done) && row(x, i));
+  return html`<${Card} title=${title} icon=${icon} c=${color} cls="wide">
+    <${AddLine} label=${addLabel} onAdd=${t => { buzz(); save([...items, { t }]); }}/>
+    ${group(false)}
+  </${Card}>
+  ${completed && (known || items.some(x => x.done)) && html`<${Card} title=${completed} icon="check-circle" c="green" cls="wide">
+    ${known && html`<${AddLine} label="Add a song I know" onAdd=${t => { buzz(); save([...items, { t, done: true }]); }}/>`}
+    ${group(true)}</${Card}>`}`;
 }
 
+function DailyPick({ items, today, guitar }) {
+  const [offset, setOffset] = useState(0);
+  if (items.length < 2) return null;
+  const index = (Date.parse(today) / 86400000 + offset) % items.length;
+  return html`<${Card} title=${guitar ? 'Play again' : 'Verse of the day'} icon=${guitar ? 'guitar' : 'book-open'} c=${guitar ? 'cyan' : 'gold'} cls="wide" action="Another" onAction=${() => { buzz(); setOffset(offset + 1); }}>
+    <b style="overflow-wrap:anywhere">${items[index].t}</b>
+  </${Card}>`;
+}
+function IdeaPage({ f, spec, logs, editing, children }) {
+  const mine = logs.filter(l => l.fun === f.id), days = mine.map(l => l.day), today = dayKey(), done = days.includes(today);
+  const guitar = spec.place === 'guitar', bible = spec.place === 'bible';
+  return html`<${Page} title=${spec.place === 'movies' ? 'Movies' : spec.place === 'books' ? 'Books' : f.title} back="fun" editable>
+    ${children}
+    ${(guitar || bible) && html`<${DailyPick} today=${today} guitar=${guitar} items=${guitar ? (f.items || []).filter(x => x.done) : f.verses || []}/>`}
+    ${guitar && html`<${IdeaList} f=${f} editing=${editing} title="Songs to learn" completed="Songs I know" known addLabel="Add a song" icon="guitar"/>`}
+    ${bible && html`<${IdeaList} f=${f} field="verses" editing=${editing} title="Favorite verses" addLabel="Add a verse or reference" icon="heart" color="pink"/>
+      <${IdeaList} f=${f} editing=${editing} title="Read next" completed="Read" addLabel="Add a book or chapter" icon="book-open"/>`}
+    <${Card} title=${guitar ? 'Practice' : 'Activity'} icon="chart-bar" c="violet" cls="wide">
+      <button class="btn soft" aria-pressed=${done} onClick=${e => doIt(f, e.currentTarget)}>${done ? 'Done today' : 'Did it today'}</button>
+      ${mine.length > 0 && doneFacts(spec.place === 'books' ? mine.map(({ day }) => ({ day })) : mine)}
+      <${Bars} label="Times in the last two weeks" height=${60} rest="Last 14 days" format=${v => plural(v, 'time')} bars=${lastDays(today, 14).map(d => ({ label: String(+d.slice(8)), full: dayDate(d), value: days.filter(x => x === d).length, hi: d === today }))}/>
+    </${Card}>
+    <${QuoteLine} place=${spec.place}/>
+  </${Page}>`;
+}
 export default function Fun({ arg }) {
   useStore(); const editing = useEditing(), [sheet, setSheet] = useState(null), close = () => setSheet(null), counts = counted(), today = dayKey();
-  const ideas = list('fun').sort((a, b) => a.order - b.order), movies = movieList(list('movie')), books = list('book'), everyLog = list('funlog'), logs = everyLog.filter(counts), readlogs = list('readlog').filter(counts);
+  const ideas = list('fun').map(f => ({ ...f, title: funTitle(f.title) })).sort((a, b) => a.order - b.order), movies = movieList(list('movie')), books = list('book'), everyLog = list('funlog'), logs = everyLog.filter(counts), readlogs = list('readlog').filter(counts);
   const reading = books.filter(b => !b.doneDay), shelf = books.filter(b => b.doneDay).sort((a, b) => a.doneDay < b.doneDay ? -1 : 1);
   const pool = [...ideas.map(f => ({ id: f.id, title: f.title, icon: f.icon || 'star', sub: 'Your idea' })), ...movies.filter(m => !m.seen).map(m => ({ id: m.id, title: m.title, icon: 'film-slate', sub: 'Movie to watch', movie: true }))];
   const doneToday = new Set(everyLog.filter(l => l.day === today).map(l => l.fun));
   const movie = sheet?.type === 'movie' && movies.find(m => m.ids.includes(sheet.id)), month = logs.filter(l => l.day.slice(0, 7) === today.slice(0, 7)).length;
   const movieCard = () => html`<${Movies} movies=${movies} onOpen=${m => setSheet({ type: 'movie', id: m.id })} onPaste=${() => setSheet({ type: 'paste' })}/>`;
   const movieSheets = () => html`${movie && html`<${MovieSheet} key=${movie.id} m=${movie} editing=${editing} onClose=${close}/>`}${sheet?.type === 'paste' && html`<${PasteSheet} onClose=${close}/>`}`;
-  const own = arg && ideas.find(f => f.id === arg), spec = own && funPage(own.title);
-  if (spec) return html`<${IdeaPage} key=${own.id} f=${own} spec=${spec} logs=${everyLog} editing=${editing}>${spec.movies && movieCard()}${movieSheets()}</${IdeaPage}>`;
-  return html`<${Page} title="Fun" back="more" editable sub=${html`<${Count} value=${month} format=${v => num(Math.round(v))}/> this month`}>
-    <${Picker} pool=${pool} doneToday=${doneToday} onMovie=${id => { const m = movies.find(x => x.ids.includes(id)); if (m) markSeen(m); }}/>
-    <${Things} ideas=${ideas} logs=${everyLog} editing=${editing} onOpen=${f => setSheet({ type: editing ? 'idea' : 'do', f })}/>
-    ${reading.map(b => html`<${Reading} key=${b.id} b=${b} logs=${readlogs} editing=${editing} onEdit=${x => setSheet({ type: 'book', b: x })}/>`)}
+  const bookCards = html`${reading.map(b => html`<${Reading} key=${b.id} b=${b} logs=${readlogs} editing=${editing} onEdit=${x => setSheet({ type: 'book', b: x })}/>`)}
     <${Shelf} books=${shelf} reading=${reading.length} editing=${editing} onEdit=${x => setSheet({ type: 'book', b: x })} onAdd=${() => setSheet({ type: 'book' })}/>
-    ${movieCard()}
-    <${FunStats} ideas=${ideas} logs=${logs}/><${Trends} keys=${['scroll']} title="Scrolling" c="violet"/>
-    ${sheet?.type === 'do' && html`<${DoSheet} f=${sheet.f} logs=${everyLog} onClose=${close}/>`}
+    ${sheet?.type === 'book' && html`<${BookSheet} b=${sheet.b} onClose=${close}/>`}`;
+  const own = arg && ideas.find(f => f.id === arg), spec = own && funPage(own.title, own.icon);
+  const place = spec?.place || arg;
+  if (place === 'books' || place === 'movies') {
+    const content = place === 'books' ? bookCards : html`${movieCard()}${movieSheets()}`;
+    const idea = own || ideas.find(f => funPage(f.title, f.icon)?.place === place);
+    if (idea) return html`<${IdeaPage} f=${idea} spec=${{ place }} logs=${logs} editing=${editing}>${content}</${IdeaPage}>`;
+    return html`<${Page} title=${place === 'books' ? 'Books' : 'Movies'} back="fun" editable>${content}<${QuoteLine} place=${place}/></${Page}>`;
+  }
+  if (spec && place !== 'ai') return html`<${IdeaPage} key=${own.id} f=${own} spec=${spec} logs=${logs} editing=${editing}/>`;
+  return html`<${Page} title="Fun" back="more" editable sub=${html`<${Count} value=${month} format=${v => num(Math.round(v))}/> this month`}>
+    <${Things} ideas=${ideas} logs=${logs} editing=${editing} focus=${arg === 'add'} onOpen=${f => setSheet({ type: 'idea', f })}/>
+    <${Picker} pool=${pool} doneToday=${doneToday} onMovie=${id => { const m = movies.find(x => x.ids.includes(id)); if (m) markSeen(m); }}/>
+    <${FunStats} ideas=${ideas} logs=${logs}/><${Trends} keys=${['scroll', 'downtime', 'progress']} title="Free time" c="violet"/>
+    ${ideas.filter(f => isCooking(f.title)).map(f => html`<details key=${f.id} class="wide fn-archive"><summary onClick=${buzz}>Recipes & photos</summary>
+      <${IdeaList} f=${f} editing=${editing} title="Recipes to make" completed="Made" addLabel="Add a recipe" icon="bowl-food"/>
+      <${PersonPhotos} person=${f.id}/>
+    </details>`)}
+    ${bookCards}
+    ${movieCard()}${movieSheets()}
     ${sheet?.type === 'idea' && html`<${IdeaSheet} f=${sheet.f} onClose=${close}/>`}
-    ${sheet?.type === 'book' && html`<${BookSheet} b=${sheet.b} onClose=${close}/>`}
-    ${movieSheets()}<${QuoteLine} place="fun"/></${Page}>`;
+    <${QuoteLine} place="fun"/>
+  </${Page}>`;
 }

@@ -1,3 +1,4 @@
+import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Empty, Password, Icon, Card, Field, Page, Donut, Meter, Facts, Synced, toast, ago, num, money, go, buzz, burst, useEditing } from '../ui.js';
 import { useStore, sb, demo, status, sync, feed, conn, setConn, get, list, settings, saveSettings, exportAll, currentUser, notify } from '../store.js';
 import { SUPABASE_URL } from '../config.js';
@@ -35,7 +36,7 @@ export function connections() {
     ['polymarket', 'coins', 'Polymarket', 'blue', linkedFrom('polymarket'), 'Your balance and positions'],
     ['spotify', 'music-notes', 'Spotify', 'violet', !!feed('spotify')?.data, 'Top songs, song of the week, player'],
     ['laptop', 'sparkle', 'Claude', 'orange', !!feed('claude')?.data, 'Your limits and project time', 'laptop'],
-    ['google', 'cloud-check', 'Google Drive and Gmail', 'cyan', !!feed('google')?.data, 'Recent files and mail that matters', 'laptop'],
+    ['google', 'cloud-check', 'Google Drive and Gmail', 'cyan', !!feed('google')?.data, 'Important mail and YouTube likes', 'laptop'],
     ['notes', 'note-pencil', 'Apple Notes', 'gold', list('note').length > 0, 'Your notes in HQ', 'phone'],
     ['photos', 'images', 'Photos', 'violet', list('photo').some(p => p.auto), 'Favorite photos as daily memories', 'phone'],
     ['health', 'heartbeat', 'Apple Health', 'pink', hasHealth(), 'Sleep, weight, steps and workouts', 'phone'],
@@ -76,7 +77,7 @@ function Main() {
     <${Card} title="App" icon="gear"><${Row} to="goals" icon="target" c="orange" title="Goals and profile" sub=${`${num(s.waterGoal)} oz, ${num(s.calorieGoal)} cal`}/><${Row} to="byhand" icon="note-pencil" title="Add by hand"/><${Row} to="data" icon="cloud-check" c="blue" title="Your data" sub="Backup, password, sign out"/></${Card}>
     ${todo.length > 0 && html`<${Card} title=${count} icon="link">${todo.map(c => html`<${Row} key=${c.id} to=${c.id} icon=${c.icon} c=${c.c} title=${c.title} end=${c === next ? 'Next' : c.on && c.on !== here ? `On your ${c.on}` : ''}/>`)}</${Card}>`}
     ${done.length > 0 && html`<${Card} title=${todo.length ? 'Connected' : count} icon="check-circle">${done.map(c => html`<${Row} key=${c.id} to=${c.id} icon=${c.icon} c=${c.c} title=${c.title} end="Done" ok/>`)}</${Card}>`}</div>
-  </${Page}>`;
+  <${QuoteLine} place="settings"/></${Page}>`;
 }
 
 // ---- step by step guide ----

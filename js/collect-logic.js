@@ -46,39 +46,39 @@ export const COLLECT = [
   Q('stale', 'todo', 10, 'choice', 'Still need “{name}”?', 'stale', { am: true, pool: c => open(c).filter(t => t.created && daysBetween(t.created.slice(0, 10), c.day) >= 14).map(named), options: () => [['keep', 'Keep it'], ['done', 'Did it'], ['drop', 'Drop it']], have: c => open(c).length }),
   Q('wish', 'shopping', 5, 'text', 'Anything for your wish list?', 'wish', { am: true, place: 'Something you want to buy', have: c => (c.wishes || []).length }),
   Q('laundry', 'laundry', 2, 'choice', 'Did you do laundry?', 'laundry', { when: washDue, options: c => [['today', 'Today'], c.day !== c.startDay && ['yesterday', 'Yesterday'], ['no', 'Not yet']].filter(Boolean), have: c => c.washDays.length }),
-  Q('recipe', 'cooking', 5, 'text', 'Something to bake or cook?', 'recipe', { place: 'Banana bread', have: c => cooking(c)?.items?.length || 0 }),
-  Q('movie', 'movies', 10, 'text', 'A movie to watch?', 'movie', { place: 'Title', have: c => c.movies.filter(m => !m.seen).length }),
+  Q('recipe', 'cooking', 5, 'text', 'Something to bake or cook?', 'recipe', { am: true, place: 'Banana bread', have: c => cooking(c)?.items?.length || 0 }),
+  Q('movie', 'movies', 10, 'text', 'A movie to watch?', 'movie', { am: true, place: 'Title', have: c => c.movies.filter(m => !m.seen).length }),
   Q('page', 'books', 3, 'number', 'What page of {name}?', 'page', { place: 'Page', pool: c => untouched(c).map(named), have: c => c.readlogs.length }),
   Q('pages', 'books', 7, 'number', 'How many pages in {name}?', 'pages', { place: 'Pages', pool: c => reading(c).filter(b => !b.pages).map(named), have: () => 0 }),
-  Q('book', 'books', 7, 'text', 'What will you read next?', 'book', { place: 'Title', when: c => !reading(c).length, have: () => 0 }),
-  Q('song', 'guitar', 7, 'text', 'A song to learn on guitar?', 'item', { place: 'Song', pool: c => [guitar(c)].filter(Boolean).map(named), have: c => guitar(c)?.items?.length || 0 }),
-  Q('fun', 'fun', 7, 'text', 'Something fun to try?', 'fun', { icon: 'star', place: 'Go bowling', have: c => c.funs.length }),
+  Q('book', 'books', 7, 'text', 'What will you read next?', 'book', { am: true, place: 'Title', when: c => !reading(c).length, have: () => 0 }),
+  Q('song', 'guitar', 7, 'text', 'A song to learn on guitar?', 'item', { am: true, place: 'Song', pool: c => [guitar(c)].filter(Boolean).map(named), have: c => guitar(c)?.items?.length || 0 }),
+  Q('fun', 'fun', 7, 'text', 'Something fun to try?', 'fun', { am: true, icon: 'star', place: 'Go bowling', have: c => c.funs.length }),
   Q('project', 'fun', 14, 'text', 'What is next for “{name}”?', 'item', { place: 'Next part', pool: c => c.funs.filter(f => f.list && !isCooking(f.title) && !isGuitar(f.title)).map(named), have: c => c.funs.length }),
-  Q('place', 'places', 14, 'text', 'A place you want to go?', 'fun', { icon: 'map-pin', place: 'Restaurant, trail, city', have: c => c.funs.filter(f => f.icon === 'map-pin').length }),
-  Q('gift', 'partner', 14, 'text', 'A gift idea for {name}?', 'idea', { place: 'Gift', pool: partner, have: c => partner(c)[0].ideas?.length || 0 }),
-  Q('date', 'partner', 10, 'text', 'A date idea with {name}?', 'idea', { place: 'Mini golf', pool: partner, have: c => partner(c)[0].ideas?.length || 0 }),
+  Q('place', 'places', 14, 'text', 'A place you want to go?', 'fun', { am: true, icon: 'map-pin', place: 'Restaurant, trail, city', have: c => c.funs.filter(f => f.icon === 'map-pin').length }),
+  Q('gift', 'partner', 14, 'text', 'A gift idea for {name}?', 'idea', { am: true, place: 'Gift', pool: partner, have: c => partner(c)[0].ideas?.length || 0 }),
+  Q('date', 'partner', 10, 'text', 'A date idea with {name}?', 'idea', { am: true, place: 'Mini golf', pool: partner, have: c => partner(c)[0].ideas?.length || 0 }),
   Q('note', 'people', 10, 'text', 'Something {name} likes?', 'note', { place: 'Food, hobby, music', pool: partnerFirst, have: c => c.people.filter(p => p.notes).length }),
   Q('birthday', 'people', 10, 'date', 'When is {name}’s birthday?', 'birthday', { pool: c => partnerFirst(c).filter(p => !p.birthday), have: c => c.people.filter(p => p.birthday).length }),
   Q('present', 'people', 7, 'text', 'A birthday gift for {name}?', 'note', { lead: 'Gift idea:', place: 'Gift', pool: c => c.people.filter(p => !p.special && p.birthday && p.birthday <= c.day && nextAnniversary(p.birthday, c.day, 12).left <= 21), have: () => 0 }),
   Q('person', 'people', 30, 'text', 'Who else matters to you?', 'person', { place: 'Name', have: c => c.people.length }),
   Q('grade', 'school', 14, 'number', 'Grade in {name}, in percent?', 'grade', { place: '%', pool: c => gradesOld(c) ? byTerm(c.courses)[0]?.list || [] : [], have: c => c.courses.filter(x => x.percent != null).length }),
   Q('professor', 'school', 10, 'text', 'Something to ask a professor?', 'todo', { lead: 'Ask professor:', am: true, place: 'Question', when: c => c.schoolOn, have: c => c.courses.length }),
-  Q('habit', 'habits', 30, 'text', 'A habit to add?', 'habit', { place: 'Stretch', have: c => c.habits.length }),
+  Q('habit', 'habits', 30, 'text', 'A habit to add?', 'habit', { am: true, place: 'Stretch', have: c => c.habits.length }),
   Q('drop', 'habits', 30, 'choice', 'Pause one of these habits?', 'drop', { when: c => slipping(c).length > 0, options: c => [...slipping(c).map(h => [h.id, h.name]), ['keep', 'Keep all']], have: c => c.habits.length }),
   Q('sub', 'money', 21, 'yesno', 'Still using {name}?', 'sub', { pool: c => c.subs, have: () => 1 }),
   Q('plan', 'plans', 14, 'text', 'Something to plan this month?', 'todo', { lead: 'Plan', place: 'Trip, concert, dinner', have: c => open(c).filter(t => /^plan /i.test(t.title)).length }),
   Q('appointment', 'health', 30, 'text', 'Any appointment to book?', 'todo', { lead: 'Book', am: true, place: 'Dentist, haircut', have: () => 0 }),
-  Q('capsule', 'you', 30, 'text', 'A note to you in a month?', 'capsule', { place: 'Dear me', have: c => c.capsules.length }),
+  Q('capsule', 'you', 30, 'text', 'A note to you in a month?', 'capsule', { am: true, place: 'Dear me', have: c => c.capsules.length }),
 ];
 export const askText = (q, about) => q.text.replace('{name}', about?.name || '');
 export const optionsOf = (q, ctx) => q.type === 'yesno' ? [['yes', 'Yes'], ['no', 'No']] : q.options?.(ctx) || null;
 
-/** Today's questions, each with what it is `about`. At most 3 at night and 1 in the morning, one per section, nothing the other report already asked today. */
+/** Today's questions, each with what it is `about`. At most 3 at night and 2 in the morning, one per section, nothing the other report already asked today. */
 export function pickCollect(ctx, history, day, part) {
   const other = new Set(history.filter(h => h.day === day && h.part !== part).flatMap(h => h.asked || []).map(id => COLLECT.find(q => q.id === id)?.section)), c = { ...ctx, day }, used = new Set(), out = [];
   const best = dueList(COLLECT, history, day, c).filter(x => (part === 'pm' || x.q.am) && !other.has(x.q.section)).map(x => ({ ...x, score: x.late / x.q.every + 1 / (1 + x.q.have(c)) })).sort((a, b) => b.score - a.score);
   for (const { q, times } of best) {
-    if (out.length === (part === 'pm' ? 3 : 1)) break; if (used.has(q.section)) continue;
+    if (out.length === (part === 'pm' ? 3 : 2)) break; if (used.has(q.section)) continue;
     const pool = q.pool?.(c), about = pool && pool[times % pool.length]; used.add(q.section); out.push({ ...q, about: about ? { id: about.id, name: about.name } : null });
   }
   return out;

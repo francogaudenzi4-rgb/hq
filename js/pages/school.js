@@ -2,7 +2,7 @@ import { QuoteLine } from '../parts.js';
 import { html, useState, Icon, Card, Page, Sheet, Field, Bars, Gauge, LineChart, Meter, Facts, useEditing, go, toast, buzz, burst, num, dayDate } from '../ui.js';
 import { useStore, list, has, feed, syncedOldest, add, put, patch, remove, settings, saveSettings } from '../store.js';
 import { dayKey, addDays, toDate, fmtTime } from '../logic.js';
-import { POINTS, gpa, byTerm, schoolItems, neededGpa, semester, https, shownGpa } from '../school-logic.js';
+import { POINTS, gpa, byTerm, schoolItems, semester, https, shownGpa } from '../school-logic.js';
 import { Trends } from '../trends.js';
 
 const GRADES = [...Object.keys(POINTS), 'P', 'S', 'W', 'I'];
@@ -72,16 +72,6 @@ function CourseSheet({ c, term, onClose }) {
     <button class="btn">Save course</button>
     ${c.id && html`<button type="button" class="btn bad" onClick=${() => { buzz(); const undo = remove(c.id); toast('Course deleted', undo); onClose(); }}>Delete course</button>`}</form></${Sheet}>`;
 }
-function Slide({ label, value, min, max, step, show, onInput }) {
-  return html`<label class="sch-slide"><span>${label}</span><b>${show}</b><input type="range" min=${min} max=${max} step=${step} value=${value} style=${`--p:${(value - min) / (max - min) * 100}%`} onInput=${e => onInput(+e.target.value)}/></label>`;
-}
-function Target({ courses }) {
-  const [target, setTarget] = useState(3.5), [next, setNext] = useState(18), r = neededGpa(courses, target, next);
-  return html`<${Card} title="Target GPA" icon="target" c="gold"><div class="big">${r.met ? 'Secured' : r.possible ? `${two(r.need)}/4.00` : 'Out of reach'}${!r.met && r.possible && html`<small> needed</small>`}</div>
-    ${!r.met && (r.possible ? html`<${Meter} value=${r.need} max=${4} label="Average needed out of 4"/>` : html`<${Facts} items=${[[`${two(r.best)}/4.00`, 'best possible']]}/>`)}
-    <${Slide} label="Target" value=${target} min=${2} max=${4} step=${.05} show=${two(target)} onInput=${setTarget}/>
-    <${Slide} label="Credits still to take" value=${next} min=${3} max=${60} step=${1} show=${next} onInput=${setNext}/></${Card}>`;
-}
 // Saved as soon as a box is changed: nothing to press.
 function EnterGpa({ courses }) {
   const s = settings(), own = shownGpa(courses, null).gpa;
@@ -107,7 +97,7 @@ function Grades() {
       <button class="btn soft sch-gap" onClick=${add}><${Icon} n="plus" size=${18}/>Add course</button></${Card}>
     ${grades.length > 0 && html`<${Card} title="Credits per grade" icon="chart-bar" half><${Bars} label="Credits by grade" bars=${grades} format=${v => `${num(v, 1)} credits`} height=${88}/></${Card}>`}
     ${old.length > 0 && html`<${Card} title="GPA by semester" icon="trend-up" half><${LineChart} rest="Dashed: overall" label="GPA by term, dashed is overall" points=${old.map(t => ({ x: t.term, y: t.gpa }))} compare=${old.map((_, i) => gpa(old.slice(0, i + 1).flatMap(t => t.list)).gpa)} format=${two} height=${96}/></${Card}>`}
-    ${saved.length > 0 && html`<${Target} courses=${shown}/>`}
+    <${QuoteLine} place="grades"/>
   </${Page}>${edit && html`<${CourseSheet} c=${edit} term=${byTerm(saved)[0]?.term || ''} onClose=${() => setEdit(null)}/>`}`;
 }
 function Gpa() {
