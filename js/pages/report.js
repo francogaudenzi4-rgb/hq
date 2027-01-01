@@ -10,8 +10,8 @@ import { washes } from './laundry.js';
 import { changesFor, washReminder, readingFor, bodyRating, bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
 
 const CLOSE = [['smiley-sad', 'Distant'], ['smiley-nervous', 'A bit off'], ['smiley-meh', 'Okay'], ['smiley', 'Close'], ['heart', 'Tight']];
-/** Word for a 1 to 10 answer. */
-const words = set => set.map(x => x[1]), word = (set, v) => set[Math.round((v - 1) / 9 * (set.length - 1))];
+/** Word for a 0 to 10 answer. */
+const words = set => set.map(x => x[1]), word = (set, v) => set[Math.round(v / 10 * (set.length - 1))];
 export const longDay = d => toDate(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 const nowIso = () => new Date().toISOString();
 const ratings = () => ratingsOf(list('checkin'), settings().startDay, dayKey());
@@ -108,7 +108,7 @@ function Question({ q, day, doc, save, ctx, type }) {
   if (q.id === 'startWhen' && !filled(doc?.top3)) return null;
   if (!ctx.due.includes(q.id) && !filled(v)) return null;
   if (q.max === 100) label += ' (1–100)';
-  if (q.type === 'scale') body = html`<${Slider} label=${q.short} max=${q.max || 10} step=${q.max === 100 ? 1 : .1} words=${q.words} value=${v} onChange=${set}/>`;
+  if (q.type === 'scale') body = html`<${Slider} label=${q.short} min=${q.max === 100 ? 1 : 0} max=${q.max || 10} step=${q.max === 100 ? 1 : .1} words=${q.words} value=${v} onChange=${set}/>`;
   else if (q.type === 'choice') { if (q.id === 'studyHours' && !ctx.school && v == null) return null; body = html`<${Chips} label=${q.label} options=${q.options} on=${x => v === x} pick=${tap}/>`; }
   else if (q.type === 'mg') body = html`<${MgField} v=${v} set=${set} type=${type}/>`;
   else if (q.type === 'tags') body = html`<${Chips} label=${q.label} options=${TAGS} on=${x => !!v?.includes(x)} pick=${many}/>`;
@@ -155,14 +155,14 @@ function BodyStep(props) {
     save({ symptoms: [...entries.filter(e => e.id !== id), entry], ...(ask && newIssue ? { bodyAsked: true, bodyDraft: '' } : {}) });
   };
   const title = name.trim(), duplicate = items.some(x => x.name.toLowerCase() === title.toLowerCase());
-  const words = ['Mild', 'Noticeable', 'Moderate', 'Strong', 'Severe'];
+  const words = ['None', 'Mild', 'Moderate', 'Strong', 'Severe'];
   const added = entries.some(e => e.newIssue);
   return html`
     ${ask && html`<div class="rp-q">
       <p>${added ? 'Anything else?' : open.length ? 'Does anything new hurt or bother you?' : 'Does anything hurt or bother you?'}</p>
       ${!added && !title && html`<div class="chips"><button class="chip" aria-pressed=${!!doc?.bodyAsked} onClick=${() => { buzz(); save({ bodyAsked: !doc?.bodyAsked }); }}>Nothing</button></div>`}
       ${(!doc?.bodyAsked || added || title) && html`<input aria-label="New body issue" placeholder=${added ? 'Add another' : 'Soreness, congestion…'} value=${name} onInput=${e => setName(e.target.value, 1200)} onBlur=${flush}/>`}
-      ${duplicate ? html`<small>Already listed</small>` : title && html`<p>How much does it bother you?</p><small>1–10</small><${Slider} label="Discomfort" words=${words} onChange=${n => {
+      ${duplicate ? html`<small>Already listed</small>` : title && html`<p>How much does it bother you?</p><small>0–10</small><${Slider} label="Discomfort" words=${words} onChange=${n => {
         flush(); rate({ id: uid(), name: title, newIssue: true }, n); reset('');
       }}/>`}
     </div>`}
@@ -173,7 +173,7 @@ function BodyStep(props) {
         ${gone ? html`<div class="chips"><button class="chip" aria-pressed="true" onClick=${() => {
           buzz(); save({ symptoms: entries.filter(e => e.id !== x.id) });
         }}>Gone · Undo</button></div>` : html`
-          <small>${x.newIssue ? '1–10' : '1 = Gone · 10 = Severe'}</small>
+          <small>${x.newIssue ? '0–10' : '0 = Gone · 10 = Severe'}</small>
           <${Slider} label=${x.name} words=${words} value=${answer?.rating} onChange=${n => rate(x, n)}/>`}
       </div>`;
     })}

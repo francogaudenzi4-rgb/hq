@@ -167,7 +167,7 @@ export function favorites(data, today) {
   const top = (key, label, items) => ({ key, label, items: items.filter(i => i.score >= 7 && fresh(i.day)).sort((a, b) => b.score - a.score || (b.day || '').localeCompare(a.day || '') || a.title.localeCompare(b.title)).slice(0, 3) });
   return [
     top('book', 'Books', (data.book || []).map(b => ({ title: b.title, score: b.rating, day: b.doneDay }))),
-    top('movie', 'Movies', (data.movie || []).map(m => ({ title: m.title, score: m.stars ? m.stars * 2 : null, day: m.seenDay }))),
+    top('movie', 'Movies', (data.movie || []).map(m => ({ title: m.title, score: m.stars != null ? m.stars * 2 : null, day: m.seenDay }))),
     top('fun', 'Things you do', (data.fun || []).map(f => { const l = rated.filter(x => x.fun === f.id); return { title: f.title, score: mean(l.map(x => x.rating)), day: l.map(x => x.day).sort().at(-1), times: l.length }; })),
     top('txn', 'Purchases worth it', (data.txn || []).map(t => ({ title: merchantOf(t), score: t.worth, day: t.day, amount: t.amount }))),
   ].filter(g => g.items.length);

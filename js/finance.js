@@ -94,7 +94,7 @@ export function merchants(txns) {
   for (const t of txns.filter(t => ![...NOT_SPEND, 'Friends'].includes(t.category))) { const name = merchantOf(t), k = name.toLowerCase(), x = m.get(k) || { name, c: 0, count: 0 }; x.c += cents(t.amount); if (t.amount > 0) x.count++; m.set(k, x); }
   return [...m.values()].filter(x => x.c > 0).map(x => ({ name: x.name, total: x.c / 100, count: x.count })).sort((a, b) => b.total - a.total);
 }
-/** Purchases rated 1 to 10 at night, split into the best and the worst, at most 3 each. null under 3 ratings. */
+/** Purchases rated 0 to 10 at night, split into the best and the worst, at most 3 each. null under 3 ratings. */
 export function worthIt(txns) {
   const rated = txns.filter(t => t.worth != null).sort((a, b) => b.worth - a.worth || b.amount - a.amount);
   if (rated.length < 3) return null;

@@ -176,7 +176,7 @@ export function movieList(docs) {
   }
   return groups.map(({ rows }) => {
     const main = rows[0], spelled = rows.find(m => m.lbTitle)?.lbTitle || (fromFeed(main) ? main.title : rows.find(m => !TICK.test(m.title))?.title || main.title);
-    return { ...main, title: properTitle(spelled), seen: rows.some(m => m.seen ?? TICK.test(m.title)), seenDay: rows.map(m => m.seenDay).filter(Boolean).sort().pop() || null, stars: rows.find(m => m.stars)?.stars || null, thoughts: rows.find(m => m.thoughts)?.thoughts || '', ids: rows.map(m => m.id) };
+    return { ...main, title: properTitle(spelled), seen: rows.some(m => m.seen ?? TICK.test(m.title)), seenDay: rows.map(m => m.seenDay).filter(Boolean).sort().pop() || null, stars: rows.find(m => m.stars != null)?.stars ?? null, thoughts: rows.find(m => m.thoughts)?.thoughts || '', ids: rows.map(m => m.id) };
   });
 }
 /** Letterboxd's exported watched.csv -> [{title, year}], or null when it is some other file. */

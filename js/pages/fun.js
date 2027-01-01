@@ -18,7 +18,7 @@ const del = (id, what, close) => { toast(`${what} deleted`, remove(id)); close()
 const counted = () => { const { start, before } = startInfo(); return d => before || d.day >= start; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** Ratings are asked in the night report; this is only for changing one. */
-const RatingPick = ({ value, onPick }) => html`<div class="chips" role="group" aria-label="Your rating, 1 to 10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => html`<button type="button" class="chip" key=${i} aria-pressed=${Math.round(value) === i} onClick=${() => { buzz(); onPick(i); }}>${i}</button>`)}</div>`;
+const RatingPick = ({ value, onPick }) => html`<div class="chips" role="group" aria-label="Your rating, 0 to 10">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => html`<button type="button" class="chip" key=${i} aria-pressed=${value != null && Math.round(value) === i} onClick=${() => { buzz(); onPick(i); }}>${i}</button>`)}</div>`;
 /** Times done, last time and average rating, as facts. */
 const doneFacts = logs => { const r = logs.map(l => l.rating).filter(x => x != null), last = logs.map(l => l.day).sort().at(-1); return html`<${Facts} items=${[[String(logs.length), 'times'], last && [dayDate(last), 'last'], r.length && [`${num(r.reduce((a, x) => a + x, 0) / r.length, 1)}/10`, 'rating']].filter(Boolean)}/>`; };
 
@@ -132,16 +132,16 @@ function Shelf({ books, reading, editing, onEdit, onAdd }) {
 }
 
 const undoable = (m, change, text) => {
-  const before = m.ids.map(id => { const x = get(id); return [id, { seen: x.seen, seenDay: x.seenDay || null, stars: x.stars || null }]; });
+  const before = m.ids.map(id => { const x = get(id); return [id, { seen: x.seen, seenDay: x.seenDay || null, stars: x.stars ?? null }]; });
   m.ids.forEach(id => patch(id, change)); buzz(); toast(text, () => before.forEach(([id, was]) => patch(id, was)));
 };
 const markSeen = m => undoable(m, { seen: true, seenDay: m.seenDay || dayKey() }, `${m.title}, seen. Tonight's report will ask about it`);
 function MovieSheet({ m, editing, onClose }) {
   const [title, setTitle] = useState(m.title);
   const rate = v => { undoable(m, { seen: true, seenDay: m.seenDay || dayKey(), stars: v / 2 }, `${m.title}, ${v}/10`); onClose(); };
-  return html`<${Sheet} title=${m.title} onClose=${onClose}><p class="quiet">${m.seen ? html`Seen${m.seenDay ? ` ${dayDate(m.seenDay)}` : ''}${m.stars && html`, <${Ratio} v=${`${num(m.stars * 2, 1)}/10`}/>`}` : 'Not seen yet'}</p>
+  return html`<${Sheet} title=${m.title} onClose=${onClose}><p class="quiet">${m.seen ? html`Seen${m.seenDay ? ` ${dayDate(m.seenDay)}` : ''}${m.stars != null && html`, <${Ratio} v=${`${num(m.stars * 2, 1)}/10`}/>`}` : 'Not seen yet'}</p>
     ${m.thoughts && html`<p>${m.thoughts}</p>`}
-    ${m.seen && (editing || m.stars) && html`<p class="quiet">Change your rating</p><${RatingPick} value=${m.stars ? m.stars * 2 : null} onPick=${rate}/>`}
+    ${m.seen && (editing || m.stars != null) && html`<p class="quiet">Change your rating</p><${RatingPick} value=${m.stars != null ? m.stars * 2 : null} onPick=${rate}/>`}
     ${!m.seen && html`<button class="btn" onClick=${() => { markSeen(m); onClose(); }}>Mark seen</button>`}
     ${m.seen && html`<button class="btn soft" onClick=${() => { undoable(m, { seen: false, seenDay: null, stars: null }, 'Back on the watch list'); onClose(); }}>Move back to watch list</button>`}
     ${editing && html`<form class="form" onSubmit=${e => { e.preventDefault(); if (!title.trim()) return; m.ids.forEach(id => patch(id, { title: title.trim(), lbTitle: null })); onClose(); }}><${Field} label="Title"><input required value=${title} onInput=${e => setTitle(e.target.value)}/></${Field}><button class="btn soft">Save title</button></form><button class="btn bad" onClick=${() => { const undo = m.ids.map(remove); toast('Movie deleted', () => undo.forEach(u => u())); onClose(); }}>Delete</button>`}</${Sheet}>`;
@@ -172,15 +172,15 @@ function Movies({ movies, onOpen, onPaste }) {
   const unseen = movies.filter(m => !m.seen), seen = movies.filter(m => m.seen).sort((a, b) => (a.seenDay || '') < (b.seenDay || '') ? 1 : -1);
   const shown = tab === 'watch' ? unseen : seen, [y, mo] = dayKey().split('-').map(Number);
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(y, mo - 6 + i, 1), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return { label: d.toLocaleDateString('en-US', { month: 'short' }), value: seen.filter(m => m.seenDay?.startsWith(key) && counts({ day: m.seenDay })).length, hi: i === 5, color: 'var(--pink)' }; });
-  const rated = seen.filter(m => m.stars && counts({ day: m.seenDay || '' })), avgStars = rated.length ? rated.reduce((a, m) => a + m.stars, 0) / rated.length : null;
+  const rated = seen.filter(m => m.stars != null && counts({ day: m.seenDay || '' })), avgStars = rated.length ? rated.reduce((a, m) => a + m.stars, 0) / rated.length : null;
   return html`<${Card} title="Movies" icon="film-slate" c="pink" cls="wide" action="Paste a list" onAction=${onPaste}>
     <${AddLine} label="Add a movie" onAdd=${addMovies}/>
     <div class="fn-bar"><div class="chips" role="group" aria-label="Which movies"><button class="chip" aria-pressed=${tab === 'watch'} onClick=${() => { buzz(); setTab('watch'); setAll(false); }}>To watch ${unseen.length}</button><button class="chip" aria-pressed=${tab === 'seen'} onClick=${() => { buzz(); setTab('seen'); setAll(false); }}>Seen ${seen.length}</button></div>
       <button class="chip" disabled=${!unseen.length} onClick=${() => { buzz(); onOpen(unseen[Math.floor(Math.random() * unseen.length)]); }}><${Icon} n="shuffle" size=${16}/>Pick one</button></div>
     ${feed('letterboxd')?.data?.films === 0 && html`<p class="quiet">Letterboxd connected. No dated films.</p>`}
-    ${shown.length ? html`<div class="fn-posters">${(all ? shown : shown.slice(0, 8)).map(m => html`<div class="fn-wrap" key=${m.id}><button class="fn-poster" style=${`--hue:${hue(m.title)}`} onClick=${() => { buzz(); onOpen(m); }}><b>${m.title}</b>${m.seen && m.stars && html`<small><${Ratio} v=${`${num(m.stars * 2, 1)}/10`}/></small>`}</button>${!m.seen && html`<button class="fn-tick" aria-label=${`Mark ${m.title} seen`} onClick=${() => markSeen(m)}><${Icon} n="circle" size=${22}/></button>`}</div>`)}</div>` : html`<p class="quiet">${tab === 'watch' ? 'Add one or paste a list.' : 'Nothing seen yet.'}</p>`}
+    ${shown.length ? html`<div class="fn-posters">${(all ? shown : shown.slice(0, 8)).map(m => html`<div class="fn-wrap" key=${m.id}><button class="fn-poster" style=${`--hue:${hue(m.title)}`} onClick=${() => { buzz(); onOpen(m); }}><b>${m.title}</b>${m.seen && m.stars != null && html`<small><${Ratio} v=${`${num(m.stars * 2, 1)}/10`}/></small>`}</button>${!m.seen && html`<button class="fn-tick" aria-label=${`Mark ${m.title} seen`} onClick=${() => markSeen(m)}><${Icon} n="circle" size=${22}/></button>`}</div>`)}</div>` : html`<p class="quiet">${tab === 'watch' ? 'Add one or paste a list.' : 'Nothing seen yet.'}</p>`}
     ${shown.length > 8 && html`<button class="btn soft wide" onClick=${() => setAll(!all)}>${all ? 'Show fewer' : `Show all ${shown.length}`}</button>`}
-    <${Bars} label="Movies watched per month" format=${v => plural(v, 'movie')} bars=${months} rest=${`${months[5].value} this month${avgStars ? `, ${num(avgStars * 2, 1)}/10 average` : ''}`} height=${80}/>
+    <${Bars} label="Movies watched per month" format=${v => plural(v, 'movie')} bars=${months} rest=${`${months[5].value} this month${avgStars != null ? `, ${num(avgStars * 2, 1)}/10 average` : ''}`} height=${80}/>
     <input ref=${file} type="file" accept=".csv,text/csv" hidden onChange=${importWatched}/><button class="btn soft wide" onClick=${() => file.current.click()}>Import watched.csv</button></${Card}>`;
 }
 function IdeaList({ f, field = 'items', title, icon, addLabel, editing, completed, known, color = 'violet' }) {

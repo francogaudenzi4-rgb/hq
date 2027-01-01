@@ -230,11 +230,11 @@ export function betterDays(rows, min = 5) {
 const REMINDER = /\b(pay ?day|paycheck|due|bills?|rent|payments?|autopay|birthday|bday)\b/i;
 export const buys = t => t.amount > 0 && !['Transfer', 'Pay', 'Friends'].includes(t.category);
 export const isReadingIdea = (title = '', icon) => !/\bbible\b/i.test(title) && (icon === 'book-open' || /^(?:read(?:ing)?(?: (?:a|my|the|your|some))? books?|read(?:ing)?|books?)$/i.test(title.trim()));
-/** Everything from `day` worth a 1 to 10, most meaningful first. `value` is null until rated. */
+/** Everything from `day` worth a 0 to 10, most meaningful first. `value` is null until rated. */
 export function rateable({ books = [], movies = [], events = [], workouts = [], txns = [], funlogs = [], funs = [], checkins = [] } = {}, day, now = new Date(), history = false) {
   const item = (kind, id, title, ask, value, thoughts) => ({ key: `${kind}:${id}`, kind, id, title, ask, value: value ?? null, thoughts: thoughts || '' }), out = [];
   for (const b of books) if (b.doneDay === day) out.push(item('book', b.id, b.title, 'How good?', b.rating, b.thoughts));
-  for (const m of movies) if (m.seenDay === day) out.push(item('movie', m.id, m.title, 'How good?', m.stars ? m.stars * 2 : null, m.thoughts));
+  for (const m of movies) if (m.seenDay === day) out.push(item('movie', m.id, m.title, 'How good?', m.stars != null ? m.stars * 2 : null, m.thoughts));
   const told = checkins.find(c => c.part === 'pm' && c.day === day)?.events || [], times = new Map(); for (const e of events) times.set(e.title, (times.get(e.title) || 0) + 1);
   // Notable: timed, already over, ends that day and is in the calendar only once, so not a class or a weekly thing. Exams have their own question.
   for (const e of events.filter(e => e.title && times.get(e.title) === 1 && !isExam(e.title) && !REMINDER.test(e.title) && !e.allDay && new Date(e.end) <= now && eventDays(e).at(-1) === day).slice(0, 2)) out.push(item('event', e.title, e.title, 'How was it?', told.find(x => x.title === e.title)?.rating));
@@ -362,7 +362,7 @@ export function bodyHistory(checkins) {
 }
 
 // A new issue can be mild. On later check-ins the first stop means it no longer bothers you.
-export const bodyRating = (newIssue, rating) => !newIssue && rating === 1 ? null : rating;
+export const bodyRating = (newIssue, rating) => !newIssue && rating === 0 ? null : rating;
 
 export function bodyFor(checkins, day, part) {
   const earlier = checkins.filter(c => c.day < day || (c.day === day && c.part < part));

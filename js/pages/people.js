@@ -16,7 +16,7 @@ function facts() {
   const day = dayKey(), { start, before } = startInfo(day), counts = d => before || d.day >= start;
   return { day, counts, scores: list('relation').filter(counts) };
 }
-const Badge = ({ v }) => html`<span class="pp-score" style=${v == null ? '' : `background:${dayColor((v - 1) * 100 / 9)};color:#071018`} aria-label=${v == null ? 'No score yet' : `Relationship score ${fixed(v)}/10`}>${fixed(v)}${v != null && html`<small><i class="slash">/</i>10</small>`}</span>`;
+const Badge = ({ v }) => html`<span class="pp-score" style=${v == null ? '' : `background:${dayColor(v * 10)};color:#071018`} aria-label=${v == null ? 'No score yet' : `Relationship score ${fixed(v)}/10`}>${fixed(v)}${v != null && html`<small><i class="slash">/</i>10</small>`}</span>`;
 
 function PersonSheet({ p, onClose, onDelete }) {
   const [f, set] = useState({ name: '', birthday: '', notes: '', since: '', special: false, ...p });
@@ -86,8 +86,8 @@ function Special({ p, onEdit }) {
     ${editing && html`<button class="btn soft wide" onClick=${onEdit}><${Icon} n="pencil-simple" size=${18}/>Edit details</button>`}</${Page}>`;
 }
 
-const ABOUT = 'How close you felt, 1 to 10, from your newest night check-in about them.';
-const lastRated = (scores, id, day) => scores.filter(s => s.person === id && s.score >= 1 && s.day <= day).map(s => s.day).sort().at(-1);
+const ABOUT = 'How close you felt, 0 to 10, from your latest check-in about them.';
+const lastRated = (scores, id, day) => scores.filter(s => s.person === id && Number.isFinite(s.score) && s.score >= 0 && s.day <= day).map(s => s.day).sort().at(-1);
 /** Newest photo of them, shown whole, or their initials. */
 function Face({ p }) {
   const photo = list('photo').filter(x => x.person === p.id).sort((a, b) => a.day < b.day ? -1 : 1).at(-1);

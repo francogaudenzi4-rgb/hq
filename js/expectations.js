@@ -74,7 +74,7 @@ export function pairedDays(checks, pair) {
   const days = new Map();
   for (const c of checks) {
     const v = c[pair[c.part]];
-    if (!c.day || !Number.isFinite(v) || v < 1 || v > pair.max) continue;
+    if (!c.day || !Number.isFinite(v) || v < (pair.max === 100 ? 1 : 0) || v > pair.max) continue;
     if (!days.has(c.day)) days.set(c.day,{day:c.day});
     days.get(c.day)[c.part] = v;
   }

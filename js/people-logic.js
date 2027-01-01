@@ -60,12 +60,12 @@ export function safeLink(raw) {
   try { return !['javascript:', 'data:', 'vbscript:'].includes(new URL(raw).protocol); } catch { return false; }
 }
 
-// ---- relationship analytics, from daily `relation` scores of 1 to 10 ----
+// ---- relationship analytics, from daily `relation` scores of 0 to 10 ----
 const meanOf = a => { const v = a.filter(x => x != null); return v.length ? avg(v) : null; };
 const within = (day, today, n, back = 0) => { const a = daysBetween(day, today); return a >= back && a < back + n; };
 /** `now` is the newest score on or before today and `was` the newest one `back` days ago. History belongs in the graph, never in `now`. */
 export function closeness(scores, person, today, back = 14) {
-  const mine = scores.filter(s => s.person === person && s.score >= 1).sort((a, b) => a.day < b.day ? -1 : 1);
+  const mine = scores.filter(s => s.person === person && Number.isFinite(s.score) && s.score >= 0).sort((a, b) => a.day < b.day ? -1 : 1);
   const at = day => mine.findLast(s => s.day <= day)?.score ?? null;
   const now = at(today), was = at(addDays(today, -back));
   return { now, was, trend: now == null || was == null ? null : now - was };

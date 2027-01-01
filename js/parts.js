@@ -30,7 +30,7 @@ export function WaterControls({ day }) {
   return html`<div class="chips">${btns.map(b => html`<button class="chip wbtn" onClick=${e => { logWater(b.oz, b.name); burst(e.currentTarget, 'var(--cyan)'); }}><${Icon} n=${b.icon || 'drop'} fill size=${15}/><span>${b.name}<small>+${b.oz} oz</small></span></button>`)}</div>
     <form class="wform" onSubmit=${e => { e.preventDefault(); if (+oz > 0) { logWater(+oz); set(''); e.currentTarget.querySelector('input').blur(); } }}><input type="number" inputmode="decimal" min="1" max="200" step="any" placeholder="Any amount" aria-label="Ounces" value=${oz} onInput=${e => set(e.target.value)}/><button class="chip" disabled=${!(+oz > 0)}>Add</button><button type="button" class="chip" disabled=${!last} aria-label=${last ? `Remove last, ${last.oz} oz` : 'Nothing to remove'} onClick=${() => { buzz(); toast(`Removed ${last.oz} oz`, remove(last.id)); }}>Undo</button></form>`;
 }
-/** Word lists for 1 to 10 scales, one word per whole number. */
+/** Word lists for 0 to 10 scales, one word per whole number. */
 export const FEEL = [['smiley-sad', 'Awful'], ['smiley-sad', 'Rough'], ['smiley-nervous', 'Low'], ['smiley-nervous', 'Meh'], ['smiley-meh', 'Okay'], ['smiley-meh', 'Fine'], ['smiley', 'Good'], ['smiley', 'Very good'], ['smiley-wink', 'Great'], ['smiley-wink', 'Amazing']];
 export const lineOfHour = d => quoteFor('home', d);
 export const QuoteLine = ({ place }) => html`<figure class="quote wide"><blockquote><p>${quoteFor(place)}</p></blockquote></figure>`;

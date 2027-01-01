@@ -103,7 +103,7 @@ export function countsFrom(kind, d, start, today) {
 }
 const TEN = { relation: ['score'], stranger: ['feel'], checkin: ['feel', 'energy', 'mood', 'stress', 'motivation', 'outgoing'] };
 const ten = v => typeof v === 'number' ? Math.round((1 + (v - 1) * 2.25) * 10) / 10 : v;
-/** Ratings are 1 to 10. Records from when they were 1 to 5 are converted; `scale` marks the ones already done. */
+/** Ratings are 0 to 10. Records from when they were 1 to 5 are converted; `scale` marks the ones already done. */
 export function tenScale(kind, d) {
   if (!TEN[kind] || d.scale === 10) return d;
   const out = { ...d, scale: 10 }; for (const k of TEN[kind]) if (k in out) out[k] = ten(out[k]);

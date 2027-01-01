@@ -27,7 +27,7 @@ function ReportCard({ day, hour }) {
   if (!night && hour >= 16 && !done) return null;
   const icon = night ? 'moon-stars' : 'sun-horizon', tint = night ? 'violet' : 'orange';
   if (done) return html`<a class=${`card press done-line c-${tint}`} href=${`#/report/${part}`} onClick=${buzz}><${Icon} n=${icon} fill/><b>${night ? 'Night' : 'Morning'} report done</b>${night && pm.rating != null && html`<span class="rate" style=${`background:${dayColor(pm.rating)}`}><${Ratio} v=${`${pm.rating}/100`}/></span>`}<${Icon} n="caret-right" size=${14}/></a>`;
-  return html`<a class=${`card press report-go c-${tint}`} href=${`#/report/${part}`} onClick=${buzz}><${Icon} n=${icon} fill size=${34}/><div><b>${night ? 'Wrap up your day' : 'Start your morning'}</b></div><span class="btn">${c?.feel || c?.rating ? 'Continue' : 'Begin'}</span></a>`;
+  return html`<a class=${`card press report-go c-${tint}`} href=${`#/report/${part}`} onClick=${buzz}><${Icon} n=${icon} fill size=${34}/><div><b>${night ? 'Wrap up your day' : 'Start your morning'}</b></div><span class="btn">${c?.feel != null || c?.rating != null ? 'Continue' : 'Begin'}</span></a>`;
 }
 function HabitSheet({ h, day, onClose }) {
   const s = streakOf(h, day), y = addDays(day, -1), done = isDone(day, h.id), byHealth = d => !!h.auto && hasDay(h.auto, d), start = counting(h, day).start || day, cells = lastDays(day, 91).map(k => ({ key: k, level: k < start ? null : isDone(k, h.id) ? 1 : 0, text: isDone(k, h.id) ? 'Done' : 'Not done' }));
