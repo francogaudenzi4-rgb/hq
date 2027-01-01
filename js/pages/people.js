@@ -140,7 +140,7 @@ function Mine({ people, editing, onOpen, onAdd }) {
     <${TimeTogether} rows=${rows} onOpen=${onOpen}/>
     ${others.length > 0 && html`<${Card} title="Your people" icon="users" c="pink" cls="wide">${others.map(p => html`<div class="pp-row" key=${p.id}><button class="pp-who" onClick=${() => onOpen(p)}><${Face} p=${p}/><div><b>${p.name}</b></div><${Tiny} scores=${mine} p=${p} day=${day}/><${Badge} v=${now(p)}/></button>${editing && html`<button class="icon-btn" aria-label=${`Edit ${p.name}`} onClick=${() => onOpen(p, true)}><${Icon} n="pencil-simple"/></button>`}</div>`)}</${Card}>`}
     ${work.length > 0 && html`<${Card} title="Who could use some time" icon="target" c="pink">${work.map(w => html`<button class="pp-work" key=${w.person.id} onClick=${() => onOpen(w.person)}><b>${w.person.name}: ${w.text}</b><small>${w.idea}</small></button>`)}</${Card}>`}
-    <${Trends} title="Social life" c="pink" keys=${['outgoing', 'socialEnergy', 'connection', 'support', 'aloneTime', 'heard', 'belong']}/>`;
+    <${Trends} page="people" title="Social life" c="pink" keys=${['outgoing', 'socialEnergy', 'connection', 'support', 'aloneTime', 'heard', 'belong']}/>`;
 }
 
 export default function People({ arg }) {

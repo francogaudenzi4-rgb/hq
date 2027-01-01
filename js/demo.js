@@ -35,6 +35,9 @@ export function rows() {
   // Newer report answers, tied loosely to sleep and the day's rating so the trends have something to show.
   const hoursOf = new Map(out.filter(r => r.kind === 'sleep').map(r => [r.data.day, r.data.hours])), ten = v => Math.round(Math.max(1, Math.min(10, v)) * 10) / 10;
   out.filter(r => r.kind === 'checkin').forEach(({ data: c }, i) => { const h = hoursOf.get(c.day) || 7, w = (i * 7) % 5 / 2;
+    if (c.day !== T) Object.assign(c, c.part === 'am'
+      ? { dayGuess: Math.min(100,Math.round(9*h+w*6)), load:ten(4+w*2), stressGuess:ten(3+w), ambition:ten(h-w) }
+      : { actualLoad:ten(3+w*3), friendSelf:ten(h+w), selfTrust:ten(h-w), studyMethod:ten(h-2+w) });
     if (c.part === 'am') Object.assign(c, { body: ten(h - 1 + w), nerves: ten(8 - h / 2 + w), confidence: ten(h - 1.5 + w), phoneBed: h > 7.4 ? 'none' : i % 3 ? 'some' : 'a lot', top3: ['Finish the lab report', 'Go for a run'] });
     else Object.assign(c, { focus: ten(h - 2 + w), fun: ten(c.rating / 11 + w), social: ten(3 + w * 3), proud: ten(c.rating / 12 + w), eating: ten(5 + w * 2), body: ten(h - 1 + w), scroll: ten(11 - c.rating / 10 + w), studyHours: i % 7 / 2, outside: ['none', 'a little', 'a lot'][i % 3], caffeineMg: [0, 95, 190, 260][i % 4], with: [`person:${i % 5}`], top3Done: [true, i % 3 > 0] }); });
   ['Shampoo', 'Conditioner'].forEach(title => add('wish', { title }));

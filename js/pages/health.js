@@ -221,7 +221,7 @@ export default function Health() {
     <${Water} day=${day} onGoal=${setSheet}/><${Sleep} day=${day}/><${Steps} day=${day} onGoal=${setSheet}/><${Exercise} day=${day}/><${Weight} day=${day} onGoal=${setSheet}/><${Food} day=${day} onGoal=${setSheet}/>
     <${Running} day=${day}/><${WaterCharts} day=${day}/>
     <${Metrics} day=${day} kind="nutrition" list=${FOOD} daily title="Food" icon="bowl-food" c="orange"/><${Metrics} day=${day} kind="steps" list=${MOVING} daily title="Movement" icon="person-simple-walk" c="lime"/><${Metrics} day=${day} kind="steps" list=${BODY} title="Heart" icon="heartbeat" c="red"/>
-    <${Trends} title="How you felt" c="red" keys=${['feel', 'energy', 'body', 'moveReady', 'attention', 'unplug', 'caffeineMg', 'phoneBed', 'dreamRecall', 'wakeEase', 'decisions']}/>
+    <${Trends} page="health" title="How you felt" c="red" keys=${['feel', 'energy', 'body', 'moveReady', 'attention', 'unplug', 'caffeineMg', 'phoneBed', 'dreamRecall', 'wakeEase', 'decisions']}/>
   <${QuoteLine} place="health"/></${Page}>
     ${sheet === 'buttons' && html`<${ButtonsSheet} onClose=${close}/>`}${(sheet === 'goals' || sheet?.endsWith('Goal')) && html`<${GoalsSheet} focus=${sheet} onClose=${close}/>`}`;
 }

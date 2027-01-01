@@ -110,5 +110,5 @@ export default function Me() {
   const at = { day, done: v.rows.at(-1)?.day === day && v.rows.at(-1).rating != null }, live = v.tests.find(x => day <= x.to), plan = live || v.idea.pick, hint = plan && `${live ? 'Keep going with your experiment: ' : ''}${plan.title}`;
   return html`<${Page} title="About you" editable=${list('capsule').length > 0}>
     <${Learned} all=${v.all} have=${v.have.reports} at=${at}/><${Lifts} checkins=${counted(data, day).checkin}/><${Best} best=${v.best} idea=${hint} have=${v.have.rated} at=${at}/><${Week} week=${v.week} idea=${hint} have=${v.have.week} at=${at}/>
-    <${Experiment} tests=${v.tests} rows=${v.rows} idea=${v.idea} at=${at}/><${Favorites} groups=${v.favs}/><${Notes} day=${day}/><${Trends} title="Personal check-ins" keys=${['room', 'patience']} c="violet"/><${QuoteLine} place="me"/></${Page}>`;
+    <${Experiment} tests=${v.tests} rows=${v.rows} idea=${v.idea} at=${at}/><${Favorites} groups=${v.favs}/><${Notes} day=${day}/><${Trends} page="me" title="Personal check-ins" keys=${['room', 'patience']} c="violet"/><${QuoteLine} place="me"/></${Page}>`;
 }

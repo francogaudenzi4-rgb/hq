@@ -118,6 +118,6 @@ function Overview() {
     <${Semester} events=${cal?.data?.events} today=${today}/>
     <${Done} all=${all} color=${color}/>
     <${Connect} canvas=${canvas}/>
-    <${Trends} title="Focus and studying" c="blue" keys=${['focus', 'studyHours', 'nerves', 'learning', 'challenge']}/><${QuoteLine} place="school"/></${Page}>`;
+    <${Trends} page="school" title="Focus and studying" c="blue" keys=${['focus', 'studyHours', 'nerves', 'learning', 'challenge']}/><${QuoteLine} place="school"/></${Page}>`;
 }
 export default function School({ arg }) { return arg === 'grades' ? html`<${Grades}/>` : html`<${Overview}/>`; }

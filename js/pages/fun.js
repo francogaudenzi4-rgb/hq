@@ -254,7 +254,7 @@ export default function Fun({ arg }) {
   return html`<${Page} title="Fun" back="more" editable sub=${html`<${Count} value=${month} format=${v => num(Math.round(v))}/> this month`}>
     <${Things} ideas=${ideas} logs=${logs} editing=${editing} focus=${arg === 'add'} onOpen=${f => setSheet({ type: 'idea', f })}/>
     <${Picker} pool=${pool} doneToday=${doneToday} onMovie=${id => { const m = movies.find(x => x.ids.includes(id)); if (m) markSeen(m); }}/>
-    <${FunStats} ideas=${ideas} logs=${logs}/><${Trends} keys=${['scroll', 'downtime', 'progress', 'meaning', 'interruptions', 'creative', 'play']} title="Free time" c="violet"/>
+    <${FunStats} ideas=${ideas} logs=${logs}/><${Trends} page="fun" keys=${['scroll', 'downtime', 'progress', 'meaning', 'interruptions', 'creative', 'play']} title="Free time" c="violet"/>
     ${ideas.filter(f => isCooking(f.title)).map(f => html`<details key=${f.id} class="wide fn-archive"><summary onClick=${buzz}>Recipes & photos</summary>
       <${IdeaList} f=${f} editing=${editing} title="Recipes to make" completed="Made" addLabel="Add a recipe" icon="bowl-food"/>
       <${PersonPhotos} person=${f.id}/>

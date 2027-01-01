@@ -3,7 +3,7 @@ import { LifeCards, Lifts } from '../life.js';
 import { html, useState, Icon, Card, Page, Bars, LineChart, Radar, Heat, Meter, Facts, Ratio, buzz, num, shortDate, dayDate } from '../ui.js';
 import { useStore, list } from '../store.js';
 import { bodyHistory } from '../report-logic.js';
-import { BookTrends, Trends } from '../trends.js';
+import { BookTrends, Trends, Predictions } from '../trends.js';
 import { dayKey, weekday, addDays, lastDays, daysBetween, toDate, sum, avg } from '../logic.js';
 import { counted, findings, dailyCompletion, byWeekday, habitTable, trackedDays, daySeries, goodDays, habitPairs, finishHours, lifeBalance, isRun } from '../insights.js';
 import { gather } from '../gather.js';
@@ -126,7 +126,7 @@ export default function Stats() {
   const issues = bodyHistory(data.checkin), active = issues.filter(x => x.points.at(-1).rating != null).length;
   const wall = records(data, v, completion, table), st = startInfo(day);
   return html`<${Page} title="Stats" back="more" sub=${st.before ? `Resets ${shortDate(st.start)}` : `${days} ${days === 1 ? 'day' : 'days'} recorded`}>
-    <${Balance} data=${{ ...raw, balance: list('balance') }} day=${day}/><${Findings} data=${data} day=${day}/><${Rating} v=${v} day=${day} keys=${keys}/><${Lifts} checkins=${data.checkin}/><${GoodDay} data=${data} day=${day}/>
+    <${Balance} data=${{ ...raw, balance: list('balance') }} day=${day}/><${Predictions}/><${Findings} data=${data} day=${day}/><${Rating} v=${v} day=${day} keys=${keys}/><${Lifts} checkins=${data.checkin}/><${GoodDay} data=${data} day=${day}/>
     ${days > 0 && cells.length > 0 && html`<${Card} title="Habits, daily" icon="squares-four" c="gold" cls="wide"><${Heat} cells=${cells} label="Brighter: more done" format=${c => c.level == null ? 'No habits due' : `${Math.round(c.level * 100)}% of habits done`}/></${Card}>`}
     <${Habits} data=${data} day=${day}/><${BookTrends}/><${Trends} title="Report answers"/>
     ${issues.length > 0 && html`<${Card} title="Body check-ins" icon="heartbeat" c="lime" to="health"><${Facts} items=${[[active, "Active"], [issues.length - active, "Gone"]]}/></${Card}>`}

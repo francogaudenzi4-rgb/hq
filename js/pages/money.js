@@ -276,7 +276,7 @@ export default function Money() {
     <${Transactions} onTxn=${openTxn}/>
     <${Upcoming} today=${today}/>
     <${Work} today=${today} onJob=${j => setSheet({ type: 'job', j })}/>
-    <${Trends} title="Money check-in" keys=${['financialEase']} c="green"/><${QuoteLine} place="money"/>
+    <${Trends} page="money" title="Money check-in" keys=${['financialEase']} c="green"/><${QuoteLine} place="money"/>
     ${sheet?.type === 'account' && html`<${AccountSheet} id=${sheet.id} balances=${balances} synced=${synced} today=${today} s=${s} onClose=${close} onTxn=${openTxn}/>`}
     ${sheet?.type === 'add' && html`<${AddAccount} onClose=${close}/>`}
     ${sheet?.type === 'txn' && html`<${TxnSheet} id=${sheet.id} onClose=${close}/>`}

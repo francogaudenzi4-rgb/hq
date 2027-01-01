@@ -6,7 +6,7 @@ import { usualGap } from './laundry-logic.js';
 
 // ---- when to ask ----
 /** Due questions with how late they are, in days, and how often they were asked before. Entries from `day` on are ignored, so a day keeps its questions. */
-function dueList(questions, history, day, ctx) {
+export function dueList(questions, history, day, ctx) {
   const past = history.filter(h => h.asked && h.day < day).sort((a, b) => a.day < b.day ? 1 : -1), first = past.at(-1)?.day ?? day, rank = new Map();
   return questions.flatMap(q => {
     // New questions with the same rhythm start on different days, all within two weeks.
@@ -69,7 +69,6 @@ export const COLLECT = [
   Q('plan', 'plans', 14, 'text', 'Something to plan this month?', 'todo', { lead: 'Plan', place: 'Trip, concert, dinner', have: c => open(c).filter(t => /^plan /i.test(t.title)).length }),
   Q('appointment', 'health', 30, 'text', 'Any appointment to book?', 'todo', { lead: 'Book', am: true, place: 'Dentist, haircut', have: () => 0 }),
   Q('repair', 'home', 10, 'text', 'Anything that needs fixing?', 'todo', { am: true, lead: 'Fix', place: 'Loose cabinet hinge', have: () => 0 }),
-  Q('return', 'errands', 8, 'text', 'Anything to return or borrow?', 'todo', { am: true, place: 'Return library books', have: () => 0 }),
   Q('promise', 'commitments', 5, 'text', 'A promise to follow up on?', 'todo', { place: 'Send the photos', have: () => 0 }),
   Q('skill', 'fun', 9, 'text', 'A skill you want to try?', 'fun', { am: true, icon: 'star', place: 'Pottery', have: c => c.funs.length }),
   Q('outing', 'places', 8, 'text', 'An outdoor spot to explore?', 'fun', { am: true, icon: 'mountains', place: 'Trail or park', have: c => c.funs.length }),

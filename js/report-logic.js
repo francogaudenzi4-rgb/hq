@@ -1,4 +1,6 @@
 // Pure rules for the morning and night reports and the Good and bad days page. Tested with node.
+import { NEW, EXTRA, FORECASTS, PAIRS } from './expectations.js';
+import { dueList, dueToday } from './collect-logic.js';
 import { addDays, avg, compare, daysBetween, eventDays, keyOf, lastDays, toDate, weekday } from './logic.js';
 import { usualGap } from './laundry-logic.js';
 import { monthBack } from './people-logic.js';
@@ -23,7 +25,7 @@ export function washReminder(days, day) {
 
 export function changesFor(checks, days, part) {
   const byDay = new Map(checks.filter(c => c.part === part).map(c => [c.day,c]));
-  return QUESTIONS.filter(q => q.part === part && q.type === 'scale').flatMap(q => {
+  return QUESTIONS.filter(q => q.part === part && q.type === 'scale' && !q.max).flatMap(q => {
     const values = days.map(day => byDay.get(day)?.[q.id] ?? null);
     const past = values.slice(0,-1).filter(Number.isFinite);
     if (past.length < 2 || values.at(-1) == null) return [];
@@ -44,15 +46,12 @@ export function bookHistory(checks, id) {
 }
 
 export const QUESTIONS = [
-  scale('am', 'focusPlan', 'priorities', 'How clear are your priorities?', 'Clear priorities', ['Unclear', 'Vague', 'Okay', 'Clear', 'Very clear'], 1),
-  scale('am', 'focusPlan', 'realistic', 'How realistic are your plans?', 'Realistic plans', ['A stretch', 'Tough', 'Possible', 'Likely', 'Easy'], 1),
-  scale('am', 'drive', 'quietTime', 'How much uninterrupted time do you expect?', 'Uninterrupted time', ['None', 'Very little', 'Some', 'Plenty', 'All day'], 1),
-  scale('am', 'drive', 'control', 'How much of your schedule can you choose?', 'Control over time', ['None', 'A little', 'Half', 'Most', 'All'], 1),
+  ...NEW,
   scale('am', 'values', 'confidenceToday', 'How confident are you about sticking to these?', 'Confidence in your values', LEVEL, 3),
   scale('pm', 'wind', 'livedValues', 'How well did your choices match your values?', 'Living your values', LEVEL, 3),
-  scale('pm', 'time', 'meaning', 'How worthwhile did your time feel?', 'Time well spent', LEVEL, 1),
+  scale('pm', 'time', 'meaning', 'How happy are you with how you spent today?', 'Time well spent', ['Poor','Fair','Okay','Good','Great'], 1),
   scale('pm', 'time', 'interruptions', 'How often did you get interrupted?', 'Interruptions', AMOUNT, 1, { worse: true }),
-  scale('pm', 'wind', 'unplug', 'How easy was it to switch off tonight?', 'Switching off', ['Hard', 'Tricky', 'Okay', 'Easy', 'Effortless'], 1),
+  scale('pm', 'wind', 'unplug', 'How easy was it to stop thinking about work or school tonight?', 'Switching off', ['Hard', 'Tricky', 'Okay', 'Easy', 'Effortless'], 1),
   scale('pm', 'wind', 'readyTomorrow', 'How prepared do you feel for tomorrow?', 'Ready for tomorrow', LEVEL, 1),
   scale('pm', 'social', 'support', 'How supported did you feel today?', 'Feeling supported', LEVEL, 2),
   scale('am', 'rest', 'feel', 'How did you sleep?', 'Sleep quality', ['Poorly', 'Restless', 'Okay', 'Well', 'Great'], 1),
@@ -61,6 +60,8 @@ export const QUESTIONS = [
   Q('am', 'body', 'phoneBed', 'choice', 'Phone in bed last night?', 'Phone in bed', 2, { options: [['none', 'None'], ['some', 'Some'], ['a lot', 'A lot']] }),
   Q('am', 'today', 'top3', 'top3', 'What do you want to get done?', 'Plans', 1),
   Q('am', 'today', 'startWhen', 'choice', 'When will you start the first one?', 'Start time', 1, { options: [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']] }),
+  scale('am', 'today', 'realistic', 'How likely are you to finish everything on your list today?', 'Realistic plans', ['A stretch', 'Tough', 'Possible', 'Likely', 'Easy'], 1),
+  scale('am', 'today', 'taskFriction', 'How hard will it be to start your first task?', 'Starting difficulty', LEVEL, 3),
   text('am', 'ahead', 'excited', 'Excited for anything?', 'Excited for', 2, 'Big or small'),
   text('am', 'ahead', 'distraction', 'What could distract you today?', 'Distraction', 2, 'A distraction to watch for'),
   Q('pm', 'check', 'top3Done', 'top3done', 'Did you get these done?', 'Plans done', 1),
@@ -81,10 +82,9 @@ export const QUESTIONS = [
   scale('pm', 'better', 'connection', 'How connected did you feel to others?', 'Connection', LEVEL, 3),
   scale('pm', 'better', 'progress', 'How much progress did you make on personal projects?', 'Project progress', LEVEL, 3),
   scale('am', 'rest', 'dreamRecall', 'How clearly do you remember your dreams?', 'Dream recall', LEVEL, 5),
-  scale('am', 'drive', 'noise', 'How noisy is your workspace likely to be?', 'Expected noise', LEVEL, 5),
-  scale('am', 'focusPlan', 'taskFriction', 'How hard will it be to start your first task?', 'Starting difficulty', LEVEL, 3),
+  scale('am', 'focusPlan', 'noise', 'How much do you expect noise to distract you today?', 'Expected noise', LEVEL, 5),
   scale('am', 'pace', 'aloneTime', 'How much time do you want to yourself?', 'Time alone wanted', LEVEL, 4),
-  scale('am', 'drive', 'creative', 'How strong is the urge to make something?', 'Creative drive', LEVEL, 4),
+  scale('am', 'focusPlan', 'creative', 'How much do you feel like making something today?', 'Creative drive', LEVEL, 4),
   scale('am', 'rest', 'wakeEase', 'How easy was it to get out of bed?', 'Getting up', LEVEL, 3),
   scale('am', 'focusPlan', 'distractions', 'How distracting is your phone likely to be?', 'Phone temptation', LEVEL, 5),
   scale('pm', 'social', 'heard', 'How well did people listen to you?', 'Feeling heard', LEVEL, 3),
@@ -92,15 +92,18 @@ export const QUESTIONS = [
   scale('pm', 'time', 'learning', 'How much did you learn today?', 'Learning', LEVEL, 4),
   scale('pm', 'time', 'challenge', 'How challenging was your schoolwork?', 'Schoolwork difficulty', LEVEL, 3),
   scale('pm', 'wind', 'financialEase', 'How comfortable do you feel about money?', 'Money comfort', LEVEL, 7),
-  scale('pm', 'wind', 'room', 'How comfortable was your space today?', 'Comfort at home', LEVEL, 5),
   scale('pm', 'time', 'play', 'How much fun did you have in your free time?', 'Free time enjoyment', LEVEL, 4),
   scale('pm', 'wind', 'patience', 'How patient were you with yourself?', 'Patience with yourself', LEVEL, 4),
-  scale('pm', 'day', 'decisions', 'How tiring was making decisions today?', 'Decision fatigue', LEVEL, 5),
   text('pm', 'better', 'better', 'What would make tomorrow better?', 'What would make tomorrow better', 2, 'One change'),
   Q('pm', 'better', 'deep', 'deep', 'One deeper question', 'Deeper question', 2),
 ];
 /** No longer asked. Kept so past days still show their answers. */
 export const RETIRED = [
+  scale('am', 'focusPlan', 'priorities', 'How clear are your priorities?', 'Clear priorities', ['Unclear', 'Vague', 'Okay', 'Clear', 'Very clear'], 1),
+  scale('am', 'drive', 'quietTime', 'How much uninterrupted time do you expect?', 'Uninterrupted time', ['None', 'Very little', 'Some', 'Plenty', 'All day'], 1),
+  scale('am', 'drive', 'control', 'How much of your schedule can you choose?', 'Control over time', ['None', 'A little', 'Half', 'Most', 'All'], 1),
+  scale('pm', 'wind', 'room', 'How comfortable was your space today?', 'Comfort at home', LEVEL, 5),
+  scale('pm', 'day', 'decisions', 'How tiring was making decisions today?', 'Decision fatigue', LEVEL, 5),
   Q('am', '', 'body', 'ten', '', 'Morning body'),
   Q('am', '', 'reach', 'person', '', 'Wanted to talk to'), Q('pm', '', 'reached', 'reached', '', 'Talked to them'),
   Q('pm', '', 'caffeine', 'number', '', 'Caffeine drinks'), Q('pm', '', 'up', 'tags', '', 'Made it better'), Q('pm', '', 'down', 'tags', '', 'Made it worse'),
@@ -108,19 +111,51 @@ export const RETIRED = [
   Q('pm', '', 'energy', 'ten', '', 'Night energy'), Q('pm', '', 'mood', 'ten', '', 'Night mood'), Q('pm', '', 'fun', 'ten', '', 'Fun'), Q('pm', '', 'proud', 'ten', '', 'Proud'), Q('pm', '', 'body', 'ten', '', 'Night body'), Q('pm', '', 'eating', 'ten', '', 'Eating'), Q('pm', '', 'social', 'ten', '', 'Time with people'), Q('pm', '', 'outside', 'word', '', 'Time outside'),
 ];
 export const TITLES = {
-  am: { drive: 'Your time', focusPlan: 'Your priorities', extraIdeas: 'More ideas', values: 'Your morals', reading: 'On your bookshelf', brief: 'Good morning', follow: 'From yesterday', rest: 'Sleep and energy', relationships: 'Relationships', pace: 'Today’s pace', body: 'Body check-in', today: 'Your plans', ahead: 'Looking forward', ideas: 'Quick ideas' },
-  pm: { time: 'Your time', wind: 'Winding down', extraIdeas: 'More ideas', reading: 'On your bookshelf', body: 'Body check-in', rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Reflection', ideas: 'Quick ideas', journal: 'Anything else?' },
+  am: { drive: 'Your predictions', focusPlan: 'Looking ahead', extraIdeas: 'More ideas', values: 'Your morals', reading: 'On your bookshelf', brief: 'Good morning', follow: 'From yesterday', rest: 'Sleep and energy', relationships: 'Relationships', pace: 'Today’s pace', body: 'Body check-in', today: 'Your plans', ahead: 'Looking forward', ideas: 'Quick ideas' },
+  pm: { growth: 'A closer look', time: 'Your time', wind: 'Winding down', extraIdeas: 'More ideas', reading: 'On your bookshelf', body: 'Body check-in', rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Reflection', ideas: 'Quick ideas', journal: 'Anything else?' },
 };
 /** One per turn. An odd count over 31, so asking every other day still visits them all. */
 export const DEEP = ['What did you avoid today, and why?', 'What are you getting better at?', 'What did you want but not say?', 'What would you tell a friend with your day?', 'What surprised you?', 'What did you do just for you?', 'What do people get wrong about you?', 'When were you patient?', 'What do you want to be known for?', 'What did you change your mind about?', 'Where did you show courage?', 'Which habit is helping most?', 'What do you want more of?', 'What do you want less of?', 'What are you curious about?', 'When did you feel calm?', 'What would 10-year-old you think of you?', 'Who did you show up for?', 'What would last year’s you think?', 'What felt easy that used to be hard?', 'What did you learn?', 'Any dream lately?', 'Which rule of yours is worth keeping?', 'Whose opinion matters most right now?', 'What would you do with a free Saturday?', 'What skill do you wish you had?', 'What rule do you live by?', 'What belief are you testing?', 'What are you saving for?', 'What makes you lose track of time?', 'Who do you admire lately?', 'Which fear is smaller than it was?', 'What song fits this week?', 'What do people come to you for?', 'What would you make with free time?'];
 const spot = (day, n) => ((daysBetween('2027-01-01', day) % n) + n) % n;
 export const deepFor = day => DEEP[spot(day, DEEP.length)];
 
+
+// Preserve a started report. New forecasts only run in the morning.
+// A prediction brings its matching question into tonight's normal section.
+export function reportDue(part, day, checks, facts) {
+  const current = checks.find(c => c.day === day && c.part === part);
+  const morning = checks.find(c => c.day === day && c.part === 'am') || {};
+  const history = checks.filter(c => c.part === part && c.day < day).map(c => ({
+    day:c.day, asked:c.asked, skipped:(c.asked || []).filter(id => !filled(c[id]) && id !== 'scores')
+  }));
+  const core = QUESTIONS.filter(q => q.part === part && !NEW.includes(q));
+  const due = new Set(current?.asked || dueToday(core,history,day).map(q=>q.id));
+  for (const q of core) if (q.every === 1) due.add(q.id);
+  const available = q => !q.gate || q.gate === 'am' || facts[q.gate];
+  const take = (pool,n) => dueList(pool,history,day,{}).filter(x=>available(x.q))
+    .sort((a,b)=>b.late-a.late || a.times-b.times)
+    .slice(0,n).forEach(({q})=>due.add(q.id));
+  if (!current?.asked || !current.asked.some(id=>NEW.some(q=>q.id === id))) {
+    if (part === 'am') {
+      due.add('dayGuess');
+      take(FORECASTS.filter(q=>q.id !== 'dayGuess'),2);
+    }
+    const pool = EXTRA.filter(q=>q.part === part);
+    take(pool.filter(q=>!['workout','spent','company','study'].includes(q.gate)),part === 'am' ? 2 : 3);
+    for (const gate of ['workout','spent','company','study']) take(pool.filter(q=>q.gate === gate),1);
+  }
+  if (part === 'pm') {
+    for (const pair of PAIRS) if (Number.isFinite(morning[pair.am])) due.add(pair.pm);
+    if (!facts.company && !['newPeople','outgoing','support','belong'].some(id=>due.has(id))) due.add('newPeople');
+  }
+  return [...due];
+}
+
 const askedOn = (part, theme, due) => { const qs = QUESTIONS.filter(q => q.part === part && q.theme === theme); return !due || !qs.length || qs.some(q => due.includes(q.id)); };
 /** Which screens to show. Ones with nothing to ask about are left out. `due`: ids asked today, all when not given. */
 export const stepsFor = (part, s = {}) => (part === 'am'
   ? ['brief', s.follow && 'follow', 'rest', 'body', 'pace', 'today', 'ahead', 'relationships', 'drive', 'focusPlan', s.reading && 'reading', 'values', s.ideas && 'ideas', s.ideas > 2 && 'extraIdeas']
-  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', s.top3 && 'check', s.body && 'body', 'day', 'time', 'social', s.reading && 'reading', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', 'wind', s.ideas && 'ideas', 'journal'])
+  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', s.top3 && 'check', s.body && 'body', 'day', 'time', 'social', s.reading && 'reading', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', 'growth', 'wind', s.ideas && 'ideas', 'journal'])
   .filter(id => id && (id === 'relationships' || (id === 'body' && s.body) || askedOn(part, id, s.due)));
 
 export const filled = v => typeof v === 'string' ? !!v.trim() : Array.isArray(v) ? v.some(filled) : v != null && (typeof v !== 'object' || filled(v.a));
@@ -193,7 +228,7 @@ export function betterDays(rows, min = 5) {
 
 // Dates and money chores are not things to rate, even when timed.
 const REMINDER = /\b(pay ?day|paycheck|due|bills?|rent|payments?|autopay|birthday|bday)\b/i;
-const buys = t => t.amount > 0 && !['Transfer', 'Pay', 'Friends'].includes(t.category);
+export const buys = t => t.amount > 0 && !['Transfer', 'Pay', 'Friends'].includes(t.category);
 export const isReadingIdea = (title = '', icon) => !/\bbible\b/i.test(title) && (icon === 'book-open' || /^(?:read(?:ing)?(?: (?:a|my|the|your|some))? books?|read(?:ing)?|books?)$/i.test(title.trim()));
 /** Everything from `day` worth a 1 to 10, most meaningful first. `value` is null until rated. */
 export function rateable({ books = [], movies = [], events = [], workouts = [], txns = [], funlogs = [], funs = [], checkins = [] } = {}, day, now = new Date(), history = false) {
