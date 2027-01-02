@@ -32,7 +32,8 @@ export function appTotals(rows) {
 
 /** One foreground app at a time. A new open supersedes an unclosed session.
  * Attribute completed sessions to the HQ day of opening. Never fill missing time. */
-export function phoneUsage(records) {
+export function phoneUsage(records, fixes=[]) {
+  const visits=new Map();
   const events=records.flatMap(r=>r.events.map(e=>({...e,day:r.day}))).sort((a,b)=>a.at-b.at);
   const days=new Map();
   let start=null;
@@ -42,9 +43,17 @@ export function phoneUsage(records) {
     const elapsed=e.at-start.at, s=start;
     start=null;
     if(elapsed<=0 || elapsed>4*3600000) continue;
+    visits.set(String(s.at),{...s,minutes:elapsed/60000});
+  }
+  // Only override individual visits. Later synced sessions still count.
+  for(const fix of fixes) for(const [key,value] of Object.entries(fix.changes)) {
+    if(value===null) visits.delete(key);
+    else visits.set(key,{...value,day:fix.day});
+  }
+  for(const [key,s] of visits) {
     const row=days.get(s.day)||{day:s.day,minutes:0,sessions:[],apps:[],auto:true};
-    const minutes=elapsed/60000;
-    row.sessions.push({...s,minutes});
+    const minutes=s.minutes;
+    row.sessions.push({...s,key});
     row.minutes+=minutes;
     let app=row.apps.find(a=>a.name.toLowerCase()===s.name.toLowerCase());
     if(!app) {app={name:s.name,minutes:0};row.apps.push(app);}

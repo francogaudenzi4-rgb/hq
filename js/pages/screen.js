@@ -36,10 +36,47 @@ export function ScreenLog({day, close}) {
     </form></${Sheet}>`;
 }
 const colors=['cyan','violet','pink','orange','blue','lime'];
+function Visits({day,items,close}) {
+  const id='visitFix:'+day, saved=get(id);
+  const [pick,set]=useState(null);
+  const clock=s=>s.time??String(s.hour).padStart(2,'0')+':'+String(new Date(s.at).getUTCMinutes()).padStart(2,'0');
+  const change=(key,value)=>{
+    const changes={...get(id)?.changes,[key]:value};
+    put('visitFix',id,{day,changes}); buzz(); set(null);
+  };
+  const save=e=>{
+    e.preventDefault();
+    const f=Object.fromEntries(new FormData(e.currentTarget)), name=f.name.trim();
+    if(!name) return toast('Enter an app name');
+    const minutes=Number(f.minutes);
+    if(items.reduce((n,s)=>n+(s.key===pick.key?0:s.minutes),minutes)>1440) return toast('Over 24 hours in one day');
+    change(pick.key??'manual:'+crypto.randomUUID(),{name,time:f.time,hour:Number(f.time.slice(0,2)),minutes});
+  };
+  return html`<${Sheet} title=${'App visits · '+dayDate(day)} onClose=${close}>
+    ${pick?html`<form class="form" onSubmit=${save}>
+      <${Field} label="App"><input required name="name" maxlength="50" defaultValue=${pick.name||''}/></${Field}>
+      <div class="hq-fields">
+        <${Field} label="Start time"><input type="time" required name="time" defaultValue=${pick.key?clock(pick):''}/></${Field}>
+        <${Field} label="Minutes"><input type="number" inputmode="decimal" min="0.001" max="1440" step="any" required name="minutes" defaultValue=${pick.key?Math.max(.001,+pick.minutes.toFixed(3)):''}/></${Field}>
+      </div>
+      <button class="btn">Save visit</button>
+      <button type="button" class="btn soft" onClick=${()=>set(null)}>Cancel</button>
+      ${pick.key && html`<button type="button" class="btn bad" onClick=${()=>{change(pick.key,null);toast('Visit removed');}}>Remove visit</button>`}
+    </form>`:html`
+      <button class="btn" onClick=${()=>{buzz();set({});}}>Add visit</button>
+      <small>${items.length} ${items.length===1?'visit':'visits'} · Day starts at 4 am</small>
+      ${[...items].sort((a,b)=>((a.hour+20)%24)-((b.hour+20)%24)||clock(a).localeCompare(clock(b))).map(s=>html`<button class="row" key=${s.key} onClick=${()=>{buzz();set(s);}}>
+        <div style="overflow-wrap:anywhere"><b>${s.name}</b><small>${clock(s)}</small></div><b>${s.minutes<1?'<1m':duration(s.minutes)}</b><${Icon} n="pencil-simple" size=${16}/>
+      </button>`)}
+      ${saved && html`<button class="btn soft" onClick=${()=>{buzz();toast('Automatic visits restored',remove(id));}}>Restore automatic visits</button>`}
+    `}
+  </${Sheet}>`;
+}
+
 export default function Screen() {
   useStore();
   const editing=useEditing(), today=dayKey(), [picked,select]=useState(null), [open,show]=useState(false);
-  const events=list('phoneEvents'), auto=phoneUsage(events);
+  const events=list('phoneEvents'), auto=phoneUsage(events,list('visitFix'));
   const keys=lastDays(today,14), rows=keys.map(d=>get('screen:'+d)??auto.get(d)), week=rows.slice(-7).filter(Boolean);
   const sessions=keys.slice(-7).flatMap(d=>auto.get(d)?.sessions||[]);
   const periods=['4–8 am','8 am–noon','12–4 pm','4–8 pm','8 pm–midnight','12–4 am'];
@@ -66,6 +103,7 @@ export default function Screen() {
       <small>${manual?'Manual total':record?'Selected apps · estimate':last?'Waiting for a completed visit':'Set up automatic tracking above'}</small>
       ${record?.apps.map(a=>html`<div class="mini"><b style="overflow-wrap:anywhere">${a.name}</b><span>${duration(a.minutes)}</span></div>`)}
       <button class="btn soft" onClick=${()=>{buzz();show(true);}}>${manual?'Edit time':record?'Enter full total':'Log screen time'}</button>
+      <button class="chip" onClick=${()=>{buzz();show('visits');}}>Edit app visits · ${auto.get(day)?.sessions.length??0}</button>
       ${editing && manual && html`<button class="chip" onClick=${()=>{buzz();toast('Log removed',remove(record.id));}}>Remove this log</button>`}
     </${Card}>
     <${Card} title=${rows.some(r=>r?.auto)?'Daily use · includes estimates':'Daily use · 14 days'} info="Manual totals replace estimates for that day. Averages use logged days only." icon="chart-bar" c="cyan">
@@ -78,7 +116,7 @@ export default function Screen() {
         ${lead && html`<small style="overflow-wrap:anywhere">Top logged app · ${lead.name} · ${lead.days}/${week.length} logged days</small>`}
         ${parts.map(p=>html`<div class="row"><div style="overflow-wrap:anywhere"><b style=${'color:'+p.color}>${p.label}</b></div><b>${duration(p.value)}</b><small>${num(100*p.value/total)}%</small></div>`)}` : html`<${LineChart} points=${[]} label="App time" height=${90}/>`}
     </${Card}>
-    ${last && html`<${Card} title="App visits · 7 days" icon="clock" c="cyan" info="Completed visits by start hour. Missed triggers and visits over four hours are excluded. Switches and network delays can affect estimates.">
+    ${(last||sessions.length>0) && html`<${Card} title="App visits · 7 days" action="Edit" onAction=${()=>{buzz();show('visits');}} icon="clock" c="cyan" info="Completed visits by start hour. Missed triggers and visits over four hours are excluded. Switches and network delays can affect estimates.">
       <${Facts} items=${[[sessions.length,'Visits'],[duration(mean(sessions.map(s=>s.minutes))),'Avg visit'],sessions.length>0 && buckets.filter(b=>b.value===peak.value).length===1 && [peak.full,'Most opens']]}/>
       <${Bars} bars=${buckets} label="Completed visits by start hour" format=${v=>v+(v===1?' visit':' visits')}/>
       ${appTotals(keys.slice(-7).map(d=>auto.get(d)).filter(Boolean)).map(a=>html`<div class="row"><div style="overflow-wrap:anywhere"><b>${a.name}</b><small>Tracked estimate</small></div><b>${duration(a.minutes)}</b></div>`)}
@@ -88,6 +126,7 @@ export default function Screen() {
       <${LineChart} label="Phone time on rated days" format=${duration} points=${matched.map(r=>({x:dayDate(r.day)+' · scroll '+r.scroll+'/10',y:r.minutes}))} height=${92}/>
     </${Card}>
     <${Trends} title="Phone habits" page="screen" keys=${['scroll','phoneBed','distractions']} c="violet"/>
-    ${open && html`<${ScreenLog} day=${day} close=${()=>show(false)}/>`}
+    ${open==='visits' && html`<${Visits} day=${day} items=${auto.get(day)?.sessions||[]} close=${()=>show(false)}/>`}
+    ${open===true && html`<${ScreenLog} day=${day} close=${()=>show(false)}/>`}
   </${Page}>`;
 }

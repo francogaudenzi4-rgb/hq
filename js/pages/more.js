@@ -19,7 +19,7 @@ function tiles(day) {
   const due = (feed('canvas')?.data?.events || []).filter(e => { const d = dueDay(e); return d >= day && d < addDays(day, 7); }).length, days = lastDays(day, 14);
   const score = (id, d) => closeness(list('relation'), id, d).now, closeNow = d => overall(list('person').map(p => closeness(list('relation'), p.id, d))).now, close = closeNow(day), ten = v => v == null ? '--' : `${v.toFixed(1)}/10`;
   const todos = list('todo'), next = feed('nfl')?.data?.next;
-  const fun = list('fun'), done = new Set(list('funlog').filter(l=>l.day===day).map(l=>l.fun)), phone=get('screen:'+day)??phoneUsage(list('phoneEvents')).get(day);
+  const fun = list('fun'), done = new Set(list('funlog').filter(l=>l.day===day).map(l=>l.fun)), phone=get('screen:'+day)??phoneUsage(list('phoneEvents'),list('visitFix')).get(day);
   const ratings = days.map(d => get(`checkin:pm:${d}`)?.rating ?? null), last = [...ratings].reverse().find(v => v != null), rated = list('checkin').filter(c=>c.part==='pm' && c.rating!=null && c.day<=day).length;
   const wash = [...list('laundry').map(l => l.day), ...laundryFromPurchases()].sort().pop(), since = wash ? daysBetween(wash, day) : null;
   return [

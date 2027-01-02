@@ -125,7 +125,7 @@ export default function Stats() {
   const shown = completion.slice(-365), pad = shown.length ? weekday(shown[0].day) : 0;
   const cells = [...Array.from({ length: pad }, (_, i) => ({ key: addDays(shown[0].day, i - pad), level: null })), ...shown.map(c => ({ key: c.day, level: c.pct == null ? null : c.pct / 100 }))];
   const issues = bodyHistory(data.checkin), active = issues.filter(x => x.points.at(-1).rating != null).length;
-  const auto=phoneUsage(list("phoneEvents"));
+  const auto=phoneUsage(list('phoneEvents'),list('visitFix'));
   const wall = records(data, v, completion, table), st = startInfo(day);
   return html`<${Page} title="Stats" back="more" sub=${st.before ? `Resets ${shortDate(st.start)}` : `${days} ${days === 1 ? 'day' : 'days'} recorded`}>
     <${Balance} data=${{ ...raw, balance: list('balance') }} day=${day}/><${Predictions}/><${Findings} data=${data} day=${day}/><${Rating} v=${v} day=${day} keys=${keys}/><${Lifts} checkins=${data.checkin}/><${GoodDay} data=${data} day=${day}/>

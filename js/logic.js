@@ -94,7 +94,7 @@ export const fmtTime = t => t ? `${t.h % 12 || 12}${t.m ? ':' + pad(t.m) : ''} $
 export const dueDay = e => { if (e.allDay) return String(e.due).slice(0, 10); const d = new Date(e.due); return Number.isNaN(+d) ? null : keyOf(d); };
 
 // ---- the clean start ----
-const DATED = new Set(['screen', 'phoneEvents', 'readingFix', 'nutritionFix', 'check', 'water', 'weight', 'sleep', 'workout', 'nutrition', 'steps', 'checkin', 'moment', 'laundry', 'readlog', 'contact', 'relation', 'stranger', 'balance', 'txn', 'funlog', 'listen', 'ai']);
+const DATED = new Set(['screen', 'visitFix', 'phoneEvents', 'readingFix', 'nutritionFix', 'check', 'water', 'weight', 'sleep', 'workout', 'nutrition', 'steps', 'checkin', 'moment', 'laundry', 'readlog', 'contact', 'relation', 'stranger', 'balance', 'txn', 'funlog', 'listen', 'ai']);
 /** From the start day on, nothing dated before it is shown or counted. The first night is the one that begins on the start day. */
 export function countsFrom(kind, d, start, today) {
   if (!start || today < start) return true;

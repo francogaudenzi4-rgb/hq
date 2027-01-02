@@ -100,7 +100,7 @@ function Plans({ doc, type, save, day }) {
 }
 /** The control for one row of QUESTIONS, or nothing when it does not apply today. */
 function PhoneLog({day}) {
-  const [open,set]=useState(false), record=get('screen:'+day)??phoneUsage(list('phoneEvents')).get(day);
+  const [open,set]=useState(false), record=get('screen:'+day)??phoneUsage(list('phoneEvents'),list('visitFix')).get(day);
   return html`<button class="chip" onClick=${()=>{buzz();set(true);}}>${record?(record.auto?'Tracked est. · ':'Screen Time · ')+duration(record.minutes):'Log screen time'} · ${dayDate(day)}</button>
     ${open && html`<${ScreenLog} day=${day} close=${()=>set(false)}/>`}`;
 }
