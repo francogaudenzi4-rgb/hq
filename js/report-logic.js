@@ -153,7 +153,8 @@ export function practiceFor(day,workouts,checks) {
   const aliases=new Map([['run','running'],['bike','cycling'],['cycle','cycling'],['walk','walking'],['swim','swimming'],['hike','hiking']]);
   const activities=new Set();
   for(const w of workouts) if(w.day>=start && w.day<=day){
-    const name=w.type?.trim().toLowerCase().replace(/^(outdoor|indoor) /,'');
+    // Keep the reported sport even when the dashboard groups it with other workouts.
+    const name=(w.activityName||w.type)?.trim().toLowerCase().replace(/^(outdoor|indoor) (?=run(?:ning)?$)/,'');
     if(!name || /^(other|unknown|exercise|workout|activity)$/.test(name)) continue;
     const activity=aliases.get(name)||name;
     if(!recent.has(activity)) activities.add(activity);
