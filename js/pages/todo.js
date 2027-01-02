@@ -1,4 +1,4 @@
-import { Trends } from '../trends.js';
+import { trendRows } from '../trends.js';
 import { QuoteLine } from '../parts.js';
 import { html, useState, useEditing, Icon, Card, Page, Sheet, Field, Bars, toast, buzz, burst, go, dayDate } from '../ui.js';
 import { useStore, list, get, add, patch, remove } from '../store.js';
@@ -30,11 +30,12 @@ export default function Todo({ arg }) {
   const g = groups(list('todo')), t = open && get(open), week = lastDays(day, 7), doneOn = new Map(g.done.map(([d, x]) => [d, x.length]));
   const close = () => { setOpen(null); if (arg) go('todo'); };
   const rows = x => x.map(x => html`<${TodoRow} key=${x.id} t=${x} day=${day} onOpen=${x => setOpen(x.id)}/>`);
+  const ratings = trendRows("todo", ['priorities', 'realistic', 'control', 'quietTime', 'readyTomorrow', 'noise', 'taskFriction', 'distractions'], "Planning", "blue", 3);
   return html`<${Page} title="To do" editable back="today">
     <${Card} cls="wide" c="blue"><form class="wform" onSubmit=${e => { e.preventDefault(); if (!title.trim()) return; add('todo', { title: title.trim() }); buzz(); setTitle(''); }}><input placeholder="Add something" aria-label="New to-do" value=${title} onInput=${e => setTitle(e.target.value)}/><button class="chip" disabled=${!title.trim()}>Add</button></form></${Card}>
     <${Card} title=${`To do soon, ${g.none.length}`} c="blue" cls="wide">${g.none.length ? rows(g.none) : html`<p class="quiet">Nothing waiting</p>`}</${Card}>
-    <${Card} title="Finished, last 7 days" icon="chart-bar" c="gold"><${Bars} label="To-dos finished per day" height=${80} rest=${`${week.reduce((a, d) => a + (doneOn.get(d) || 0), 0)} finished`} bars=${week.map(d => ({ label: String(+d.slice(8)), full: dayDate(d), value: doneOn.get(d) || 0, hi: d === day }))}/></${Card}>
-    <${Card} title="Finished" icon="check-circle" c="gold" cls="wide">${g.done.length ? g.done.slice(0, days).map(([d, x]) => html`<div key=${d}><h3 class="todo-day">${!d ? 'Earlier' : (d === day ? 'Today, ' : '') + dayDate(d) + (d.slice(0, 4) === day.slice(0, 4) ? '' : `, ${d.slice(0, 4)}`)}</h3>${rows(x)}</div>`) : html`<p class="quiet">Nothing finished yet</p>`}
+    ${ratings[0]}<${Card} title="Finished, last 7 days" icon="chart-bar" c="gold"><${Bars} label="To-dos finished per day" height=${80} rest=${`${week.reduce((a, d) => a + (doneOn.get(d) || 0), 0)} finished`} bars=${week.map(d => ({ label: String(+d.slice(8)), full: dayDate(d), value: doneOn.get(d) || 0, hi: d === day }))}/></${Card}>
+    ${ratings[1]}<${Card} title="Finished" icon="check-circle" c="gold" cls="wide">${g.done.length ? g.done.slice(0, days).map(([d, x]) => html`<div key=${d}><h3 class="todo-day">${!d ? 'Earlier' : (d === day ? 'Today, ' : '') + dayDate(d) + (d.slice(0, 4) === day.slice(0, 4) ? '' : `, ${d.slice(0, 4)}`)}</h3>${rows(x)}</div>`) : html`<p class="quiet">Nothing finished yet</p>`}
       ${g.done.length > days && html`<button class="btn soft wide" onClick=${() => setDays(days + 30)}>Show older</button>`}</${Card}>
-    ${t && html`<${EditSheet} key=${t.id} t=${t} onClose=${close}/>`}<${Trends} page="todo" title="Planning" keys=${['priorities', 'realistic', 'control', 'quietTime', 'readyTomorrow', 'noise', 'taskFriction', 'distractions']} c="blue"/><${QuoteLine} place="todo"/></${Page}>`;
+    ${t && html`<${EditSheet} key=${t.id} t=${t} onClose=${close}/>`}${ratings[2]}<${QuoteLine} place="todo"/></${Page}>`;
 }

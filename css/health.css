@@ -26,3 +26,5 @@
 /* grade entry */
 .sch-examrow>span{flex:1;min-width:0}.row input.sch-pct{width:68px;flex:none}
 @media(min-width:900px){.cal-month button:has(span)::after{display:none}}
+
+@media(max-width:389px){.hx-sum{flex-direction:column;gap:10px}.hx-sum>div:last-child{width:100%}.hx-sum b,.hx-sum .hx-goal{font-size:15px}}

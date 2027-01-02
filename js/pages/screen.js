@@ -2,7 +2,7 @@ import {html, useState, Page, Card, Sheet, Field, Bars, Donut, Facts, LineChart,
 import {useStore, get, list, put, remove, settings, saveSettings} from '../store.js';
 import {dayKey, lastDays, toDate} from '../logic.js';
 import {mean} from '../data.js';
-import {Trends} from '../trends.js';
+import {trendRows} from '../trends.js';
 import {dailyOpens, phoneUsage, duration, screenEntry, appTotals} from '../screen-logic.js';
 
 const empty = () => ({name:'',minutes:''});
@@ -52,7 +52,7 @@ function Visits({day,items,close}) {
     if(items.reduce((n,s)=>n+(s.key===pick.key?0:s.minutes),minutes)>1440) return toast('Over 24 hours in one day');
     change(pick.key??'manual:'+crypto.randomUUID(),{name,time:f.time,hour:Number(f.time.slice(0,2)),minutes});
   };
-  return html`<${Sheet} title=${'Timed sessions · '+dayDate(day)} onClose=${close}>
+  return html`<${Sheet} title=${'Visit times · '+dayDate(day)} onClose=${close}>
     ${pick?html`<form class="form" onSubmit=${save}>
       <${Field} label="App"><input required name="name" maxlength="50" defaultValue=${pick.name||''}/></${Field}>
       <div class="hq-fields">
@@ -105,10 +105,6 @@ export default function Screen() {
   const editing=useEditing(), today=dayKey(), [picked,select]=useState(null), [open,show]=useState(false);
   const events=list('phoneEvents'), auto=phoneUsage(events,list('visitFix'));
   const keys=lastDays(today,14), rows=keys.map(d=>get('screen:'+d)??auto.get(d)), week=rows.slice(-7).filter(Boolean);
-  const sessions=keys.slice(-7).flatMap(d=>auto.get(d)?.sessions||[]);
-  const periods=['4–8 am','8 am–noon','12–4 pm','4–8 pm','8 pm–midnight','12–4 am'];
-  const buckets=periods.map((full,i)=>({full,label:['4a','8a','12p','4p','8p','12a'][i],value:sessions.filter(s=>(Math.floor(s.hour/4)+5)%6===i).length}));
-  const peak=buckets.reduce((a,b)=>a.value>b.value?a:b);
   const last=events.flatMap(r=>r.events).reduce((v,e)=>!v||e.at>v.at?e:v,null);
   const day=picked||today, manual=get('screen:'+day),record=manual??auto.get(day), limit=settings().phoneLimit;
   const dayEvents=get('phoneEvents:'+day)?.events??[];
@@ -126,6 +122,7 @@ export default function Screen() {
   const prior=rows.slice(0,7).filter(Boolean), diff=avg-mean(prior.map(r=>r.minutes));
   const lead=apps[0]?.minutes?apps[0]:null;
   const options=keys.filter(d=>d>=(settings().startDay||'') || d===today).reverse();
+  const ratings = trendRows("screen", ['scroll','phoneBed','distractions'], "Phone habits", "violet", 2);
   return html`<${Page} title="Screen Time" back="more" synced=${last?new Date(last.at).toISOString():null} editable>
     ${editing && html`<${Card} title="Daily target" icon="target" cls="wide"><form class="form" onSubmit=${e=>{e.preventDefault();const n=e.currentTarget.elements.limit.value;saveSettings({phoneLimit:n?+n:null});buzz();toast('Target saved');}}>
       <${Field} label="Minutes · blank for none"><input type="number" inputmode="numeric" min="1" max="1440" name="limit" defaultValue=${limit??''}/></${Field}><button class="btn soft">Save target</button></form></${Card}>`}
@@ -135,7 +132,7 @@ export default function Screen() {
       <small>${manual?'Manual total':record?'Selected apps · estimate':last?'Waiting for a completed visit':'Set up automatic tracking above'}</small>
       ${record?.apps.map(a=>html`<div class="mini"><b style="overflow-wrap:anywhere">${a.name}</b><span>${duration(a.minutes)}</span></div>`)}
       <button class="btn soft" onClick=${()=>{buzz();show(true);}}>${manual?'Edit time':record?'Enter full total':'Log screen time'}</button>
-      <button class="chip" onClick=${()=>{buzz();show('visits');}}>Edit timed sessions</button>
+      ${editing && html`<button class="chip" onClick=${()=>{buzz();show('visits');}}>Edit visit times</button>`}
       ${editing && manual && html`<button class="chip" onClick=${()=>{buzz();toast('Log removed',remove(record.id));}}>Remove this log</button>`}
     </${Card}>
     <${Card} title=${'App visits · '+dayDate(day)} icon="device-mobile" c="cyan" action="Edit opens" onAction=${()=>{buzz();show('opens');}}>
@@ -148,21 +145,16 @@ export default function Screen() {
       <${Facts} items=${[[duration(avg),'7-day avg'],[week.length+'/7','Days logged'],limit && [duration(limit),'Daily target']]}/>
       ${prior.length>=3 && week.length>=3 && html`<small>${duration(Math.abs(diff))} ${diff>0?'more':diff<0?'less':'change'} per day vs. prior week</small>`}
     </${Card}>
-    <${Card} title="Time by app · 7 days" icon="chart-pie-slice" c="cyan">
+    ${ratings[0]}<${Card} title="Time by app · 7 days" icon="chart-pie-slice" c="cyan">
       ${total>0 ? html`<${Donut} size=${130} parts=${parts} center=${duration(total)} sub="Total" format=${duration} label="Time by app"/>
         ${lead && html`<small style="overflow-wrap:anywhere">Top logged app · ${lead.name} · ${lead.days}/${week.length} logged days</small>`}
         ${parts.map(p=>html`<div class="row"><div style="overflow-wrap:anywhere"><b style=${'color:'+p.color}>${p.label}</b></div><b>${duration(p.value)}</b><small>${num(100*p.value/total)}%</small></div>`)}` : html`<${LineChart} points=${[]} label="App time" height=${90}/>`}
     </${Card}>
-    ${(last||sessions.length>0) && html`<${Card} title="Timed sessions · 7 days" action="Edit" onAction=${()=>{buzz();show('visits');}} icon="clock" c="cyan" info="Completed visits by start hour. Missed triggers and visits over four hours are excluded. Switches and network delays can affect estimates.">
-      <${Facts} items=${[[sessions.length,'Sessions'],[duration(mean(sessions.map(s=>s.minutes))),'Avg session'],sessions.length>0 && buckets.filter(b=>b.value===peak.value).length===1 && [peak.full,'Most sessions']]}/>
-      <${Bars} bars=${buckets} label="Completed visits by start hour" format=${v=>v+(v===1?' visit':' visits')}/>
-      ${appTotals(keys.slice(-7).map(d=>auto.get(d)).filter(Boolean)).map(a=>html`<div class="row"><div style="overflow-wrap:anywhere"><b>${a.name}</b><small>Tracked estimate</small></div><b>${duration(a.minutes)}</b></div>`)}
-    </${Card}>`}
     <${Card} title="Phone time by scrolling rating" icon="chart-line" c="violet" info="Average phone use on matched nights in the last 14 days, grouped by your mindless scrolling rating.">
       <${Facts} items=${[[byScroll(false),'Below 6/10'],[byScroll(true),'6/10 or more'],[matched.length,'Matched days']]}/>
       <${LineChart} label="Phone time on rated days" format=${duration} points=${matched.map(r=>({x:dayDate(r.day)+' · scroll '+r.scroll+'/10',y:r.minutes}))} height=${92}/>
     </${Card}>
-    <${Trends} title="Phone habits" page="screen" keys=${['scroll','phoneBed','distractions']} c="violet"/>
+    ${ratings[1]}
     ${open==='opens' && html`<${OpenEditor} day=${day} events=${dayEvents} apps=${editorApps} close=${()=>show(false)}/>`}
     ${open==='visits' && html`<${Visits} day=${day} items=${auto.get(day)?.sessions||[]} close=${()=>show(false)}/>`}
     ${open===true && html`<${ScreenLog} day=${day} close=${()=>show(false)}/>`}

@@ -4,7 +4,7 @@ import { useStore, list, get, add, patch, remove, feed, syncedAt } from '../stor
 import { dayKey, lastDays, daysBetween, toDate } from '../logic.js';
 import { startInfo, dayColor } from '../data.js';
 import { Photo, PersonPhotos } from '../photos.js';
-import { Trends } from '../trends.js';
+import { trendRows } from '../trends.js';
 import { nextAnniversary, monthsAfter, together, initials, closeness, workOn, timeTogether } from '../people-logic.js';
 
 const fixed = v => v == null ? '--' : v.toFixed(1);
@@ -134,13 +134,14 @@ function Mine({ people, editing, onOpen, onAdd }) {
   const rows = [...people].sort((a, b) => a.name.localeCompare(b.name)), others = rows.filter(p => !p.special);
   const work = workOn({ people: rows, scores: mine, moments: list('moment'), today: day });
   const now = p => closeness(mine, p.id, day).now;
+  const ratings = trendRows("people", ['outgoing', 'socialEnergy', 'connection', 'support', 'aloneTime', 'heard', 'belong'], "Social life", "pink", 3);
   return html`<${Scores} rows=${rows} scores=${mine} day=${day} onOpen=${onOpen}/>
     ${rows.filter(p => p.special).map(p => html`<${Card} key=${p.id} cls="wide pp-partner" c="pink" to=${'people/' + p.id}>
       <${Face} p=${p}/><h2>${p.name}</h2><div class="pp-head"><${Badge} v=${now(p)}/><${Tiny} scores=${mine} p=${p} day=${day}/></div></${Card}>`)}
-    <${TimeTogether} rows=${rows} onOpen=${onOpen}/>
-    ${others.length > 0 && html`<${Card} title="Your people" icon="users" c="pink" cls="wide">${others.map(p => html`<div class="pp-row" key=${p.id}><button class="pp-who" onClick=${() => onOpen(p)}><${Face} p=${p}/><div><b>${p.name}</b></div><${Tiny} scores=${mine} p=${p} day=${day}/><${Badge} v=${now(p)}/></button>${editing && html`<button class="icon-btn" aria-label=${`Edit ${p.name}`} onClick=${() => onOpen(p, true)}><${Icon} n="pencil-simple"/></button>`}</div>`)}</${Card}>`}
+    ${ratings[0]}<${TimeTogether} rows=${rows} onOpen=${onOpen}/>
+    ${ratings[1]}${others.length > 0 && html`<${Card} title="Your people" icon="users" c="pink" cls="wide">${others.map(p => html`<div class="pp-row" key=${p.id}><button class="pp-who" onClick=${() => onOpen(p)}><${Face} p=${p}/><div><b>${p.name}</b></div><${Tiny} scores=${mine} p=${p} day=${day}/><${Badge} v=${now(p)}/></button>${editing && html`<button class="icon-btn" aria-label=${`Edit ${p.name}`} onClick=${() => onOpen(p, true)}><${Icon} n="pencil-simple"/></button>`}</div>`)}</${Card}>`}
     ${work.length > 0 && html`<${Card} title="Who could use some time" icon="target" c="pink">${work.map(w => html`<button class="pp-work" key=${w.person.id} onClick=${() => onOpen(w.person)}><b>${w.person.name}: ${w.text}</b><small>${w.idea}</small></button>`)}</${Card}>`}
-    <${Trends} page="people" title="Social life" c="pink" keys=${['outgoing', 'socialEnergy', 'connection', 'support', 'aloneTime', 'heard', 'belong']}/>`;
+    ${ratings[2]}`;
 }
 
 export default function People({ arg }) {

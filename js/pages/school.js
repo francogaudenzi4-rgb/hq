@@ -3,7 +3,7 @@ import { html, useState, Icon, Card, Page, Sheet, Field, Bars, Gauge, LineChart,
 import { useStore, list, has, feed, syncedOldest, add, put, patch, remove, settings, saveSettings } from '../store.js';
 import { dayKey, addDays, toDate, fmtTime } from '../logic.js';
 import { POINTS, gpa, byTerm, schoolItems, semester, https, shownGpa } from '../school-logic.js';
-import { Trends } from '../trends.js';
+import { trendRows } from '../trends.js';
 
 const GRADES = [...Object.keys(POINTS), 'P', 'S', 'W', 'I'];
 const HUES = ['var(--blue)', 'var(--pink)', 'var(--lime)', 'var(--orange)', 'var(--violet)', 'var(--cyan)', 'var(--green)', 'var(--red)'];
@@ -123,14 +123,15 @@ function Overview() {
   const all = schoolItems(canvas?.data?.events, cal?.data?.events, today), open = all.filter(x => !isDone(x));
   const names = [...new Set([...all.map(x => x.course), ...list('course').map(c => c.name)].filter(Boolean))].sort();
   const color = course => course ? HUES[names.indexOf(course) % HUES.length] : 'var(--ink-2)';
+  const ratings = trendRows("school", ['focus', 'studyHours', 'nerves', 'learning', 'challenge'], "Focus and studying", "blue", 3);
   return html`<${Page} title="School" editable back="more" sub=${feed('canvas')?.error ? 'Canvas is not updating' : null} synced=${syncedOldest('canvas', 'calendar')}>
     <${Semester} events=${cal?.data?.events} today=${today}/>
     ${(canvas?.data || cal?.data || all.length > 0) && html`<${Exams} open=${open}/><${Workload} all=${all} today=${today} color=${color}/>`}
     <${Due} all=${all} color=${color}/>
-    <${Gpa}/>
+    ${ratings[0]}<${Gpa}/>
 
-    <${Done} all=${all} color=${color}/>
+    ${ratings[1]}<${Done} all=${all} color=${color}/>
     <${Connect} canvas=${canvas}/>
-    <${Trends} page="school" title="Focus and studying" c="blue" keys=${['focus', 'studyHours', 'nerves', 'learning', 'challenge']}/><${QuoteLine} place="school"/></${Page}>`;
+    ${ratings[2]}<${QuoteLine} place="school"/></${Page}>`;
 }
 export default function School({ arg }) { return arg === 'grades' ? html`<${Grades}/>` : html`<${Overview}/>`; }

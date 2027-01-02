@@ -18,7 +18,7 @@ const pairs = [
   ['rest', 'Time to unwind', 'restGuess', 'downtime', 'How much time do you think you’ll get to relax?', many, 'health'],
   ['people', 'Speaking up', 'speakGuess', 'speakUp', 'How easy do you think it’ll be to say what you think today?', ease, 'people'],
 ];
-export const PAIRS = pairs.map(([id,label,am,pm,ask,words,page]) => ({id,label,am,pm,ask,words,page,max:id === 'day' ? 100 : 10}));
+const allPairs = pairs.map(([id,label,am,pm,ask,words,page]) => ({id,label,am,pm,ask,words,page,max:id === 'day' ? 100 : 10}));
 const topics = [
   ['screen','phonePurpose','Purposeful use','How often did you pick up your phone with a specific task in mind?',4],
   ['screen','phoneStop','Stopping on time','How easy was it to put your phone down when you meant to?',4,null,ease],
@@ -62,16 +62,21 @@ const topics = [
   ['me','practiceTime','Skill practice','How much time did you spend getting better at a skill today?',5],
   ['me','resilience','Bouncing back','How easy was it to get back on track after a mistake?',6,null,ease],
 ];
-export const EXTRA = topics.map(([page,id,short,label,every,gate,words=levels]) => {
+const allTopics = topics.map(([page,id,short,label,every,gate,words=levels]) => {
   const part = ['am','term'].includes(gate) ? 'am' : 'pm';
   const theme = gate === 'study' ? 'day' : gate === 'company' ? 'social' : part === 'am' ? 'focusPlan' : 'growth';
   return {page,id,short,label,every,gate,words,part,theme,type:'scale'};
 });
-export const FORECASTS = PAIRS.filter(p=>p.ask).map(p=>({
+const allForecasts = allPairs.filter(p=>p.ask).map(p=>({
   page:p.page,id:p.am,short:p.label + ' · expected',label:p.ask,words:p.words,part:'am',theme:'drive',
   type:'scale',max:p.max,every:p.max === 100 ? 1 : 4
 }));
 export const actualLoad = {page:'todo',id:'actualLoad',short:'Busyness · actual',label:'How busy did today end up being?',part:'pm',theme:'time',type:'scale',every:1,words:['Wide open','Light','Steady','Busy','Packed']};
+export const PAIRS = allPairs.filter(p=>p.id !== 'learning');
+export const EXTRA = allTopics.filter(q=>q.id !== 'friendTrust');
+export const FORECASTS = allForecasts.filter(q=>q.id !== 'learnGuess');
+export const pastPairs = allPairs.filter(p=>!PAIRS.includes(p));
+export const pastTopics = [...allTopics,...allForecasts].filter(q=>!EXTRA.includes(q) && !FORECASTS.includes(q));
 export const NEW = [...EXTRA,...FORECASTS,actualLoad];
 
 export function pairedDays(checks, pair) {

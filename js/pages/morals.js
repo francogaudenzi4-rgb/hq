@@ -1,4 +1,4 @@
-import { Trends } from '../trends.js';
+import { trendRows } from '../trends.js';
 import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Icon, Page, Card, useEditing, buzz, toast } from '../ui.js';
 import { useStore, list, add, patch, remove } from '../store.js';
@@ -20,6 +20,7 @@ export default function Morals() {
     else add('moral', { title });
     reset();
   };
+  const ratings = trendRows(null, ['confidenceToday', 'livedValues'], "Living your morals", "pink", 1);
   return html`<${Page} title="Morals" editable back="more">
     <${Card} title="My values" icon="heart" c="pink" cls="wide">
       <form onSubmit=${save} style="display:flex;gap:8px">
@@ -32,5 +33,5 @@ export default function Morals() {
         <button class="icon-btn" aria-label=${'Remove ' + m.title} onClick=${() => { buzz(); if (id === m.id) reset(); toast('Removed', remove(m.id)); }}><${Icon} n="x"/></button>`}
       </div>`)}
     </${Card}>
-  <${Trends} title="Living your morals" keys=${['confidenceToday', 'livedValues']} c="pink"/><${QuoteLine} place="morals"/></${Page}>`;
+  ${ratings[0]}<${QuoteLine} place="morals"/></${Page}>`;
 }

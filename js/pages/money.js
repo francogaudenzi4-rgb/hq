@@ -1,4 +1,4 @@
-import { Trends } from '../trends.js';
+import { trendRows } from '../trends.js';
 import { QuoteLine } from '../parts.js';
 import { html, useState, useEffect, Icon, Card, Sheet, Field, Seg, Page, Empty, Meter, LineChart, Spark, Bars, Donut, Heat, Count, toast, buzz, money, shortDate, dayDate, ago, go, Synced, Facts, Ratio, useEditing, setEditing } from '../ui.js';
 import { useStore, list, get, add, put, patch, remove, feed, syncedAt, settings, saveSettings } from '../store.js';
@@ -264,6 +264,7 @@ export default function Money() {
   const links = useLinks(), synced = Object.fromEntries((links || []).map(l => [l.id, l.updatedAt]));
   const balances = list('balance'), txns = counted(list('txn'), s.start, s.before);
   const openTxn = id => setSheet({ type: 'txn', id }), addAccount = () => { setEditing(true); setSheet({ type: 'add' }); };
+  const ratings = trendRows("money", ['financialEase'], "Money check-in", "green", 2);
   return html`<${Page} title="Money" sub=${s.before ? `Resets ${dayDate(s.start)}` : null} synced=${Object.values(synced).filter(Boolean).sort().pop()} editable action="Add account" onAction=${addAccount}>
     <${Connect} accounts=${accounts} links=${links}/>
     ${accounts.length > 0 && html`<${Worth} accounts=${accounts} balances=${balances} today=${today} s=${s}/>`}
@@ -272,11 +273,11 @@ export default function Money() {
     <${Invest} accounts=${accounts} balances=${balances} today=${today} s=${s}/>
     <${Spending} txns=${txns} today=${today} onTxn=${openTxn} onLimit=${() => setSheet({ type: 'limit' })}/>
     ${txns.length > 0 && html`<${Recurring} txns=${txns} today=${today}/><${InOut} txns=${txns} today=${today}/><${Friends} txns=${txns} today=${today}/>`}
-    <${WorthIt} txns=${txns} onTxn=${openTxn}/>
+    ${ratings[0]}<${WorthIt} txns=${txns} onTxn=${openTxn}/>
     <${Transactions} onTxn=${openTxn}/>
     <${Upcoming} today=${today}/>
     <${Work} today=${today} onJob=${j => setSheet({ type: 'job', j })}/>
-    <${Trends} page="money" title="Money check-in" keys=${['financialEase']} c="green"/><${QuoteLine} place="money"/>
+    ${ratings[1]}<${QuoteLine} place="money"/>
     ${sheet?.type === 'account' && html`<${AccountSheet} id=${sheet.id} balances=${balances} synced=${synced} today=${today} s=${s} onClose=${close} onTxn=${openTxn}/>`}
     ${sheet?.type === 'add' && html`<${AddAccount} onClose=${close}/>`}
     ${sheet?.type === 'txn' && html`<${TxnSheet} id=${sheet.id} onClose=${close}/>`}

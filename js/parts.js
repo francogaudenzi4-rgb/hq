@@ -1,15 +1,15 @@
 // Pieces shared by several screens.
 import { quoteFor } from './quotes.js';
 import { html, useState, useRef, Icon, buzz, burst, toast } from './ui.js';
-import { list, has, hasDay, put, remove, feed } from './store.js';
+import { list, has, put, remove, feed } from './store.js';
 import { dayKey, checkId, eventDays, eventTime, cleanTitle } from './logic.js';
-import { isDone, startInfo, streakOf } from './data.js'; import { logWater } from './log.js';
+import { isDone, autoDone, startInfo, streakOf } from './data.js'; import { logWater } from './log.js';
 export const eventsOn = day => (feed('calendar')?.data?.events || []).filter(e => eventDays(e).includes(day)).map(e => ({ ...e, t: !e.allDay && eventDays(e)[0] !== day ? null : eventTime(e), name: cleanTitle(e.title) })).sort((a, b) => (a.t ? a.t.h * 60 + a.t.m : -1) - (b.t ? b.t.h * 60 + b.t.m : -1));
 export function toggleHabit(h, day, el) {
   const id = checkId(day, h.id); buzz();
   // Done by an Apple Health record: a tap changes nothing. Weight is never ticked by hand.
-  if (h.auto && hasDay(h.auto, day)) return toast('Already done, from Apple Health');
-  if (has(id)) return remove(id);
+  if (autoDone(day,h)) return toast('Already done, from Apple Health');
+  if (has(id) && isDone(day,h.id)) return remove(id);
   if (h.auto === 'weight') return toast('Marks itself from Apple Health');
   put('check', id, { day, habit: h.id, at: new Date().toISOString() }); burst(el, `var(--${habitColor(h)})`);
 }

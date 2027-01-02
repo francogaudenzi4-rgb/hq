@@ -2,7 +2,7 @@
 import { ScreenLog } from './screen.js';
 import { duration, phoneUsage } from '../screen-logic.js';
 import { html, useState, useEffect, useRef, useMemo, Icon, Card, Slider, LineChart, Gauge, Rings, Count, Ratio, Facts, go, buzz, burst, toast, num, money, shortDate, dayDate } from '../ui.js';
-import { useStore, list, get, has, hasDay, uid, add, put, patch, remove, feed, settings } from '../store.js';
+import { useStore, list, get, has, uid, add, put, patch, remove, feed, settings } from '../store.js';
 import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isEnd, fmtTime } from '../logic.js';
 import { movieList, funTitle } from '../life.js'; import { dayFacts, dayColor, dayWord, isDone, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, streakOf, startInfo } from '../data.js';
 import { FEEL, habitColor, toggleHabit, eventsOn } from '../parts.js'; import { quoteFor } from '../quotes.js';
@@ -54,7 +54,7 @@ function RatingStep({ day, doc, save, setLive }) {
     <div class="rp-fine"><button aria-label="One less" onClick=${() => { to(at - 1); flush(); }}><${Icon} n="minus" size=${20}/></button><span>${yesterday != null ? `Yesterday ${yesterday}` : '1 to 100'}</span><button aria-label="One more" onClick=${() => { to(at + 1); flush(); }}><${Icon} n="plus" size=${20}/></button></div></div>`;
 }
 function HabitStep({ day, ctx }) { const hs = ctx.habits, n = hs.filter(h => isDone(day, h.id)).length;
-  return html`<p class="rp-fact"><b><${Ratio} v=${`${n}/${hs.length}`}/></b> done</p><div class="habits rp-habits">${hs.map(h => { const on = isDone(day, h.id); return html`<button key=${h.id} class=${`habit c-${habitColor(h)}${on ? ' done' : ''}`} aria-pressed=${on} onClick=${e => ['weight', 'workout'].includes(h.auto) && hasDay(h.auto, day) && !has(checkId(day, h.id)) ? toast('Marked done by Apple Health') : h.auto === 'weight' && !on ? toast('Ticks itself from Apple Health') : toggleHabit(h, day, e.currentTarget)}><div class="top"><${Icon} n=${h.icon} fill size=${22}/>${on && html`<${Icon} n="check-circle" fill size=${19} cls="tick"/>`}</div><span>${h.name}</span></button>`; })}</div>`; }
+  return html`<p class="rp-fact"><b><${Ratio} v=${`${n}/${hs.length}`}/></b> done</p><div class="habits rp-habits">${hs.map(h => { const on = isDone(day, h.id); return html`<button key=${h.id} class=${`habit c-${habitColor(h)}${on ? ' done' : ''}`} aria-pressed=${on} onClick=${e => toggleHabit(h, day, e.currentTarget)}><div class="top"><${Icon} n=${h.icon} fill size=${22}/>${on && html`<${Icon} n="check-circle" fill size=${19} cls="tick"/>`}</div><span>${h.name}</span></button>`; })}</div>`; }
 function PeopleStep({ day, ctx }) {
   const last = lastScores(list('relation'), addDays(day, -1));
   return html`${ctx.people.map(p => { const v = get(`relation:${day}:${p.id}`)?.score, was = last.get(p.id); return html`<section class="card c-pink rp-person" key=${p.id}><header><span class="rp-face" aria-hidden="true">${initials(p.name)}</span><div><b>${p.name}</b><small>${was && was.day < day ? html`<${Ratio} v=${`${num(was.score, 1)}/10`}/> ${dayDate(was.day)}${v == null ? '' : ` · ${v > was.score ? '+' : ''}${num(v - was.score, 1)}`}` : p.group || ''}</small></div></header><${Slider} label=${`Relationship score for ${p.name}`} words=${words(CLOSE)} value=${v} prefill=${was?.score} onChange=${s => put('relation', `relation:${day}:${p.id}`, { day, person: p.id, score: s })}/></section>`; })}`;

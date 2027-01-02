@@ -4,7 +4,7 @@ import { duration, phoneUsage } from '../screen-logic.js';
 import { html, useState, Icon, Card, Page, Bars, LineChart, Radar, Heat, Meter, Facts, Ratio, buzz, num, shortDate, dayDate } from '../ui.js';
 import { get, useStore, list } from '../store.js';
 import { bodyHistory } from '../report-logic.js';
-import { BookTrends, Trends, Predictions } from '../trends.js';
+import { BookTrends, trendRows, Predictions } from '../trends.js';
 import { dayKey, weekday, addDays, lastDays, daysBetween, toDate, sum, avg } from '../logic.js';
 import { counted, findings, dailyCompletion, byWeekday, habitTable, trackedDays, daySeries, goodDays, habitPairs, finishHours, lifeBalance, isRun } from '../insights.js';
 import { gather } from '../gather.js';
@@ -62,7 +62,7 @@ function Weekdays({ v, completion, day }) {
   const [key, set] = useState('done'), done = byWeekday(completion, day);
   const values = key === 'done' ? done : [0, 1, 2, 3, 4, 5, 6].map(i => mean([...v[key]].filter(([d]) => weekday(d) === i && d < day).map(x => x[1])));
   const have = values.filter(x => x != null), best = have.length ? values.indexOf(Math.max(...have)) : -1, f = key === 'done' ? x => `${num(x)}%` : metric(key)[2];
-  return html`<${Card} half title="By weekday" icon="calendar-blank" c="blue"><select class="hx-select" aria-label="Measure" value=${key} onChange=${e => { buzz(); set(e.target.value); }}><option value="done">Habits done (%)</option>${METRICS.filter(m => v[m[0]].size && m[0] !== 'habits').map(m => html`<option value=${m[0]}>${m[1]}</option>`)}</select>
+  return html`<${Card} half title="By weekday" icon="calendar-blank" c="blue"><div class="chips" aria-label="Measure">${[['done','Habits done (%)'],...METRICS.filter(m=>v[m[0]].size && m[0]!=='habits')].map(([id,name])=>html`<button class="chip" aria-pressed=${key===id} onClick=${()=>{buzz();set(id);}}>${name}</button>`)}</div>
     <${Bars} label="Average by weekday" format=${f} bars=${[1, 2, 3, 4, 5, 6, 0].map(i => ({ label: 'SMTWTFS'[i], full: WEEKDAYS[i], value: values[i], hi: i === best }))}/>${best < 0 && html`<p class="quiet">No full days yet</p>`}</${Card}>`;
 }
 
@@ -127,16 +127,17 @@ export default function Stats() {
   const issues = bodyHistory(data.checkin), active = issues.filter(x => x.points.at(-1).rating != null).length;
   const auto=phoneUsage(list('phoneEvents'),list('visitFix'));
   const wall = records(data, v, completion, table), st = startInfo(day);
+  const ratings = trendRows(null, [], "Report answers", "violet", 10);
   return html`<${Page} title="Stats" back="more" sub=${st.before ? `Resets ${shortDate(st.start)}` : `${days} ${days === 1 ? 'day' : 'days'} recorded`}>
-    <${Balance} data=${{ ...raw, balance: list('balance') }} day=${day}/><${Predictions}/><${Findings} data=${data} day=${day}/><${Rating} v=${v} day=${day} keys=${keys}/><${Lifts} checkins=${data.checkin}/><${GoodDay} data=${data} day=${day}/>
+    <${Balance} data=${{ ...raw, balance: list('balance') }} day=${day}/><${Predictions}/>${ratings[0]}<${Findings} data=${data} day=${day}/><${Rating} v=${v} day=${day} keys=${keys}/><${Lifts} checkins=${data.checkin}/>${ratings[1]}<${GoodDay} data=${data} day=${day}/>
     ${days > 0 && cells.length > 0 && html`<${Card} title="Habits, daily" icon="squares-four" c="gold" cls="wide"><${Heat} cells=${cells} label="Brighter: more done" format=${c => c.level == null ? 'No habits due' : `${Math.round(c.level * 100)}% of habits done`}/></${Card}>`}
-    <${Card} title=${auto.size?'Screen Time · 7 days incl. estimates':'Screen Time · 7 days'} icon="device-mobile" c="cyan" to="screen" action="Details">
+    ${ratings[2]}<${Card} title=${auto.size?'Screen Time · 7 days incl. estimates':'Screen Time · 7 days'} icon="device-mobile" c="cyan" to="screen" action="Details">
       <${Bars} label="Daily phone use" format=${duration} bars=${lastDays(day,7).map(d=>({label:dayDate(d).slice(0,3),full:dayDate(d),value:get('screen:'+d)?.minutes??auto.get(d)?.minutes??null,hi:d===day}))}/>
     </${Card}>
-    <${Habits} data=${data} day=${day}/><${BookTrends}/><${Trends} title="Report answers"/>
+    ${ratings[3]}<${Habits} data=${data} day=${day}/><${BookTrends}/>${ratings[4]}
     ${issues.length > 0 && html`<${Card} title="Body check-ins" icon="heartbeat" c="lime" to="health"><${Facts} items=${[[active, "Active"], [issues.length - active, "Gone"]]}/></${Card}>`}
-    ${days > 0 && html`<${Weekdays} v=${v} completion=${completion} day=${day}/>`}<${Hours} data=${data} day=${day}/><${Plans} data=${data}/>
+    ${days > 0 && html`<${Weekdays} v=${v} completion=${completion} day=${day}/>`}${ratings[5]}<${Hours} data=${data} day=${day}/><${Plans} data=${data}/>
     ${wall.length > 0 && html`<${Card} title="Records" icon="trophy" c="gold" cls="wide"><div class="hx-wall">${wall.map(([n, t, s]) => html`<${Stat} v=${n} t=${t} s=${s}/>`)}</div></${Card}>`}
-    <${LifeCards}/><${Totals} data=${data} day=${day}/><${Months} data=${data} v=${v} completion=${completion} day=${day}/><${Pace} data=${data} day=${day} first=${first} days=${days}/><${Unlocks} v=${v} days=${days}/>
-  <${QuoteLine} place="stats"/></${Page}>`;
+    ${ratings[6]}<${LifeCards}/><${Totals} data=${data} day=${day}/>${ratings[7]}<${Months} data=${data} v=${v} completion=${completion} day=${day}/><${Pace} data=${data} day=${day} first=${first} days=${days}/>${ratings[8]}<${Unlocks} v=${v} days=${days}/>
+  ${ratings[9]}<${QuoteLine} place="stats"/></${Page}>`;
 }

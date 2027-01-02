@@ -9,7 +9,7 @@ import { IconPick } from './goals.js';
 import { isCooking } from '../collect-logic.js';
 import { doIt, funTitle, funRoute, funPage, movieList, sameFilm, watchedCsv, watchedMatches } from '../life.js';
 import { PersonPhotos } from '../photos.js';
-import { BookTrends, Trends } from '../trends.js';
+import { BookTrends, trendRows } from '../trends.js';
 
 const ICONS = ['star', 'palette', 'golf', 'guitar', 'film-slate', 'game-controller', 'basketball', 'tennis-ball', 'bicycle', 'mountains', 'book-open', 'music-notes', 'camera', 'users', 'car'];
 const PARTS = ['#ff6fae', '#a48bff', '#32d3ff', '#b4f03c', '#ff9f43', '#7f8aa6'];
@@ -251,10 +251,11 @@ export default function Fun({ arg }) {
     return html`<${Page} title=${place === 'books' ? 'Books' : 'Movies'} back="fun" editable>${content}<${QuoteLine} place=${place}/></${Page}>`;
   }
   if (spec && place !== 'ai') return html`<${IdeaPage} key=${own.id} f=${own} spec=${spec} logs=${logs} editing=${editing}/>`;
+  const ratings = trendRows("fun", ['scroll', 'downtime', 'progress', 'meaning', 'interruptions', 'creative', 'play'], "Free time", "violet", 3);
   return html`<${Page} title="Fun" back="more" editable sub=${html`<${Count} value=${month} format=${v => num(Math.round(v))}/> this month`}>
     <${Things} ideas=${ideas} logs=${logs} editing=${editing} focus=${arg === 'add'} onOpen=${f => setSheet({ type: 'idea', f })}/>
-    <${Picker} pool=${pool} doneToday=${doneToday} onMovie=${id => { const m = movies.find(x => x.ids.includes(id)); if (m) markSeen(m); }}/>
-    <${FunStats} ideas=${ideas} logs=${logs}/><${Trends} page="fun" keys=${['scroll', 'downtime', 'progress', 'meaning', 'interruptions', 'creative', 'play']} title="Free time" c="violet"/>
+    ${ratings[0]}<${Picker} pool=${pool} doneToday=${doneToday} onMovie=${id => { const m = movies.find(x => x.ids.includes(id)); if (m) markSeen(m); }}/>
+    ${ratings[1]}<${FunStats} ideas=${ideas} logs=${logs}/>${ratings[2]}
     ${ideas.filter(f => isCooking(f.title)).map(f => html`<details key=${f.id} class="wide fn-archive"><summary onClick=${buzz}>Recipes & photos</summary>
       <${IdeaList} f=${f} editing=${editing} title="Recipes to make" completed="Made" addLabel="Add a recipe" icon="bowl-food"/>
       <${PersonPhotos} person=${f.id}/>

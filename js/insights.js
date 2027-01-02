@@ -5,7 +5,8 @@ import { TAGS } from './report-logic.js';
 import { exerciseMinutes, addDays, daysBetween, weekday, lastDays, toDate, checkId, habitStats, dayProgress, compare, sum, avg } from './logic.js';
 
 export const KINDS = ['habit', 'check', 'water', 'sleep', 'workout', 'weight', 'checkin', 'nutrition', 'steps', 'readlog'];
-export const isRun = w => /run/i.test(w.type || '');
+export const isRun = w => /\b(run|running|jog|jogging)\b/i.test(w.type || '');
+export const runHabit = h => h?.auto==='workout' && (h.id==='habit:run' || isRun({type:h.name}));
 export const weekStart = day => addDays(day, -((weekday(day) + 6) % 7)); // Monday
 
 const sumBy = (docs = [], val) => { const m = new Map(); for (const d of docs) { const v = val(d); if (d.day && v != null) m.set(d.day, (m.get(d.day) || 0) + v); } return m; };
@@ -23,7 +24,12 @@ export function bedOffset(sleep, day) {
   return now == null || !before.length ? null : Math.round(Math.abs(now - avg(before)));
 }
 
-const doneFn = data => { const s = new Set((data.check || []).map(c => checkId(c.day, c.habit))); return (day, id) => s.has(checkId(day, id)); };
+const doneFn = data => {
+  const runs = new Set((data.habit || []).filter(runHabit).map(h=>h.id));
+  const runDays = new Set((data.workout || []).filter(isRun).map(w=>w.day));
+  const s = new Set((data.check || []).filter(c=>!c.auto || !runs.has(c.habit) || runDays.has(c.day)).map(c=>checkId(c.day,c.habit)));
+  return (day,id)=>s.has(checkId(day,id)) || (runs.has(id) && runDays.has(day));
+};
 // Before the start day everything is a trial run: it shows until the start day arrives, then stops counting.
 const trimmed = new WeakMap();
 export function counted(data, today) {

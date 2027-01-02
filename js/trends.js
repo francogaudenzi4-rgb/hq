@@ -1,14 +1,14 @@
 // Answers from the morning and night reports over time. Shown on the page each one belongs to.
-import { PAIRS, NEW, pairedDays, pairStats } from './expectations.js';
+import { PAIRS, pastPairs, pastTopics, NEW, pairedDays, pairStats } from './expectations.js';
 import { bookHistory, QUESTIONS, ratingQuestion, ratingName } from './report-logic.js';
-import { useEditing, buzz, html, useState, Card, Facts, LineChart, num, dayDate } from './ui.js';
+import { useEditing, buzz, html, useState, Sheet, Spark, Ratio, shortDate, Card, Facts, LineChart, num, dayDate } from './ui.js';
 import { list } from './store.js'; import { mean } from './data.js';
-import { weekday } from './logic.js';
+import { weekday, dayKey } from './logic.js';
 const current = new Set(QUESTIONS.map(q=>q.id));
 const OF10 = ', out of 10', LEVEL = { none: 0, some: 1, 'a little': 1, 'a lot': 2 };
 /** key -> [name, what it is, the report it comes from] */
 export const ANSWERS = {
-  ...Object.fromEntries(NEW.map(q=>[q.id,[q.short,q.short+(q.max===100?', out of 100':OF10),q.part]])),
+  ...Object.fromEntries([...NEW,...pastTopics].map(q=>[q.id,[q.short,q.short+(q.max===100?', out of 100':OF10),q.part]])),
   dreamRecall: ['Dream recall', 'Dream recall' + OF10, 'am'],
   noise: ['Expected noise', 'Expected noise' + OF10, 'am'],
   taskFriction: ['Starting difficulty', 'Starting difficulty' + OF10, 'am'],
@@ -69,14 +69,14 @@ export function BookTrends() {
   return html`<${Card} title="Enjoyment by page" icon="book-open" c="orange" cls="wide">
     ${books.length > 1 ? html`<div class="chips">${books.map(x => html`<button class="chip" aria-pressed=${b.id === x.id} onClick=${() => { buzz(); set(x.id); }}>${x.title}</button>`)}</div>` : html`<b>${b.title}</b>`}
     <div class="hq-reading"><${LineChart} key=${b.id} points=${points} label="Enjoyment by page" format=${v => num(v,1) + '/10'}/></div>
-    ${notes.length > 0 && html`<details><summary>Reading notes (${notes.length})</summary>${notes.map(x => html`<div class="row"><div style="overflow-wrap:anywhere"><small>p. ${x.page} · ${dayDate(x.day)}</small>${x.note}</div></div>`)}</details>`}
+    ${notes.length > 0 && html`<section class="reading-notes"><h3>Reading notes · ${notes.length}</h3>${notes.map(x=>html`<article><header><b>Page ${x.page}</b><small>${dayDate(x.day)}</small></header><p>${x.note}</p></article>`)}</section>`}
   </${Card}>`;
 }
 
 export function Predictions({ day }) {
   const checks = list('checkin');
   const [choice, setChoice] = useState(null);
-  const groups = PAIRS.map(pair => ({pair, rows:pairedDays(checks,pair).filter(r=>!day || r.day === day).slice(-30)})).filter(g=>g.rows.length);
+  const groups = [...PAIRS,...pastPairs].map(pair => ({pair, rows:pairedDays(checks,pair).filter(r=>!day || r.day === day).slice(-30)})).filter(g=>g.rows.length);
   if (!groups.length) return !day
     ? html`<${Card} title="Expected vs. actual" icon="chart-line" c="cyan"><${LineChart} points=${[]} label="Matched days" height=${92}/></${Card}>` : null;
   if (day) return html`<${Card} title="Morning vs. tonight" icon="chart-line" c="cyan">
@@ -86,9 +86,7 @@ export function Predictions({ day }) {
   const {pair,rows} = groups.find(g=>g.pair.id === choice) || groups[0], stats = pairStats(rows);
   const fmt = n => num(n,1) + '/' + pair.max;
   return html`<${Card} title="Expected vs. actual" icon="chart-line" c="cyan" cls="wide">
-    ${groups.length > 1 ? html`<select class="hq-metric" aria-label="Compare predictions" onChange=${e=>{buzz();setChoice(e.target.value);}}>
-      ${groups.map(g=>html`<option value=${g.pair.id} selected=${g.pair.id === pair.id}>${g.pair.label}</option>`)}
-    </select>` : html`<b>${pair.label}</b>`}
+    ${groups.length > 1 ? html`<div class="chips" aria-label="Compare predictions">${groups.map(g=>html`<button class="chip" aria-pressed=${g.pair===pair} onClick=${()=>{buzz();setChoice(g.pair.id);}}>${g.pair.label}</button>`)}</div>` : html`<b>${pair.label}</b>`}
     <${Prompt} id=${pair.am} part="am"/><${Prompt} id=${pair.pm} part="pm"/>
     <${Facts} items=${[[fmt(stats.am),'AM avg'],[fmt(stats.pm),'PM avg'],[num(stats.error,1),'Avg miss']]}/>
     <div class="hq-key"><span>AM expected</span><span>PM actual</span><small>${stats.n} matched ${stats.n===1?'day':'days'}</small></div>
@@ -97,21 +95,61 @@ export function Predictions({ day }) {
   </${Card}>`;
 }
 
-export function Trends({ page, keys = Object.keys(ANSWERS), title = 'How you have been feeling', c = 'violet' }) {
-  if (page) keys = [...new Set([...keys, ...NEW.filter(q=>q.page===page).map(q=>q.id)])];
+// Rotate within a planning day, keeping each measure in exactly one group.
+export function trendGroups(keys, checks, day, count) {
+  const recorded = new Set();
+  for (const row of checks) for (const [k,v] of Object.entries(row))
+    if (row.day && Number.isFinite(LEVEL[v] ?? v)) recorded.add(k);
+  const available = [...new Set(keys)].filter(k=>ANSWERS[k]);
+  const answered = available.filter(k=>recorded.has(k));
+  // Leave just one preview row on pages with little history.
+  const visible = answered.concat(available.filter(k=>current.has(k) && !recorded.has(k)).slice(0,Math.max(0,2-answered.length)));
+  count=Math.min(count,Math.max(1,Math.floor(visible.length/2)));
+  const start = Math.floor(Date.parse(day)/86400000) % (visible.length || 1);
+  const ordered = visible.slice(start).concat(visible.slice(0,start));
+  return Array.from({length:count},(_,i)=>ordered.slice(Math.round(i*ordered.length/count),Math.round((i+1)*ordered.length/count)));
+}
+
+export function trendRows(page, keys, title, c, count) {
+  const checks = list('checkin');
+  const all = page ? [...keys,...[...NEW,...pastTopics].filter(q=>q.page===page).map(q=>q.id)] : keys.length ? keys : Object.keys(ANSWERS);
+  return trendGroups(all,checks,dayKey(),count).map((group,i)=>group.length
+    ? html`<${TrendGrid} key=${title+i} keys=${group} checks=${checks} title=${title} c=${c}/>` : null);
+}
+
+function formatAnswer(key, v) {
+  if (v == null) return '—';
+  if (key === 'phoneBed') return ['None','Some','A lot'][v];
+  return num(v,1)+(key==='dayGuess'?'/100':key==='caffeineMg'?' mg':key==='studyHours'?' h':'/10');
+}
+
+function TrendGrid({ keys, checks, title, c }) {
+  const [pick,set] = useState(null);
   const editing = useEditing();
-  const checks = list('checkin'), has = keys.filter(k => ANSWERS[k]).map(k => [k, answers(checks, k)]).filter(([k,m]) => m.size || (current.has(k) && (!!page || keys.length<=4))).sort((a,b)=>Number(!!b[1].size)-Number(!!a[1].size)), [pick, set] = useState(null); if (!has.length) return null;
-  const [key, map] = has.find(([k]) => k === pick) || has[0], [, what] = ANSWERS[key], days = [...map.keys()].sort().slice(-30), top = topWeekday(map);
+  const items = keys.map(key=>{
+    const map=answers(checks,key), days=[...map.keys()].sort().slice(-30);
+    return {key,map,days,values:days.map(d=>map.get(d))};
+  });
+  const chosen=items.find(x=>x.key===pick);
+  return html`<section class="wide trend-grid" aria-label=${title}>
+    ${items.map(({key,days,values})=>html`<button key=${key} class=${'card trend c-'+c} onClick=${()=>{buzz();set(key);}} aria-haspopup="dialog">
+      <span>${ANSWERS[key][0]}</span>
+      ${days.length ? html`<div><b><${Ratio} v=${formatAnswer(key,values.at(-1))}/></b><small>${shortDate(days.at(-1))}</small></div>
+        <div class="trend-plot" aria-hidden="true"><${Spark} values=${values} dates=${days} height=${25}/></div>` : html`<small>No ratings yet</small>`}
+    </button>`)}
+  </section>
+  ${chosen && html`<${Sheet} title=${ANSWERS[pick][0]} onClose=${()=>set(null)}>
+    <${TrendDetail} item=${chosen} editing=${editing}/>
+  </${Sheet}>`}`;
+}
+
+function TrendDetail({item:{key,map,days},editing}) {
+  const top = topWeekday(map), fmt = v=>formatAnswer(key,v);
   const latest = map.get(days.at(-1)), previous = map.get(days.at(-2));
-  const of10 = what.endsWith(OF10) || key === 'scroll', fmt = v => v == null ? "—" : key === "phoneBed" ? ["None","Some","A lot"][v] : `${num(v, 1)}${key === 'dayGuess' ? '/100' : of10 ? '/10' : key === 'caffeineMg' ? ' mg' : key === 'studyHours' ? ' h' : ''}`;
-  return html`<${Card} cls="wide" title=${title} icon="chart-line" c=${c} info=${key === 'scroll' || key === 'phoneBed' ? `${what}.` : undefined}>
-    ${has.length === 1 && html`<p class="quiet">${ANSWERS[key][0]}</p>`}
-    ${has.length > 4 ? html`<select aria-label="Choose an answer" style="width:100%;min-width:0;max-width:100%;min-height:44px;font-size:16px" onChange=${e => { buzz(); set(e.target.value); }}>
-      ${has.map(([k]) => html`<option value=${k} selected=${key === k}>${ANSWERS[k][0]}</option>`)}
-    </select>` : has.length > 1 && html`<div class="chips" role="group" aria-label="Choose an answer">${has.map(([k]) => html`<button key=${k} class="chip" aria-pressed=${k === key} onClick=${() => { buzz(); set(k); }}>${ANSWERS[k][0]}</button>`)}</div>`}
+  return html`<div class="c-blue">
     <${Prompt} id=${key} part=${ANSWERS[key][2]}/>
     <div class="hq-reading"><${LineChart} key=${key} label=${ANSWERS[key][0]} points=${days.map(d => ({x:dayDate(d), y:map.get(d)}))} format=${fmt} height=${112}/></div>
     ${editing && days.length>0 && html`<a class="chip" href=${'#/report/'+ANSWERS[key][2]+'/'+days.at(-1)+'/edit'}>Edit latest report · ${dayDate(days.at(-1))}</a>`}
     ${map.size > 1 && html`<${Facts} items=${[[key === 'phoneBed' ? num(mean([...map.values()]),1)+'/2' : fmt(mean([...map.values()])), 'All-time avg'], [(latest > previous ? '+' : '') + num(latest-previous,1), 'vs. last'], top && [top.name, 'Highest avg']]}/>`}
-  </${Card}>`;
+  </div>`;
 }

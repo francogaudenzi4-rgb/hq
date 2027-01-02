@@ -1,5 +1,5 @@
 // Pure rules for the morning and night reports and the Good and bad days page. Tested with node.
-import { NEW, EXTRA, FORECASTS, PAIRS } from './expectations.js';
+import { pastTopics, NEW, EXTRA, FORECASTS, PAIRS } from './expectations.js';
 import { dueList, dueToday } from './collect-logic.js';
 import { addDays, avg, compare, daysBetween, eventDays, keyOf, lastDays, toDate, weekday } from './logic.js';
 import { usualGap } from './laundry-logic.js';
@@ -53,7 +53,6 @@ export const QUESTIONS = [
   scale('pm', 'time', 'interruptions', 'How often did you get interrupted?', 'Interruptions', AMOUNT, 1, { worse: true }),
   scale('pm', 'wind', 'unplug', 'How easy was it to stop thinking about work or school tonight?', 'Switching off', ['Hard', 'Tricky', 'Okay', 'Easy', 'Effortless'], 1),
   scale('pm', 'wind', 'readyTomorrow', 'How prepared do you feel for tomorrow?', 'Ready for tomorrow', LEVEL, 1),
-  scale('pm', 'social', 'support', 'How supported did you feel today?', 'Feeling supported', LEVEL, 2),
   scale('am', 'rest', 'feel', 'How did you sleep?', 'Sleep quality', ['Poorly', 'Restless', 'Okay', 'Well', 'Great'], 1),
   scale('am', 'rest', 'energy', 'How\'s your energy?', 'Morning energy', ['Drained', 'Tired', 'Steady', 'Fresh', 'Charged'], 1),
   scale('am', 'body', 'nerves', 'How worried are you about today?', 'Worry', ['Calm', 'A little', 'Some', 'Worried', 'Anxious'], 2, { worse: true }),
@@ -76,20 +75,17 @@ export const QUESTIONS = [
   Q('am', 'relationships', 'scores', 'scores', 'How close do you feel?', 'Relationship scores', 1),
   scale('am', 'pace', 'load', 'How packed does today feel?', 'Day ahead', ['Wide open', 'Light', 'Steady', 'Busy', 'Packed'], 1),
   scale('am', 'pace', 'moveReady', 'How ready do you feel to exercise?', 'Exercise readiness', LEVEL, 3),
-  scale('am', 'pace', 'socialEnergy', 'How much time around people sounds good?', 'Social time wanted', AMOUNT, 3),
   scale('am', 'pace', 'attention', 'How clear is your head?', 'Mental clarity', ['Foggy', 'Hazy', 'Okay', 'Clear', 'Sharp'], 3),
   scale('pm', 'better', 'downtime', 'How much time did you get to unwind?', 'Time to unwind', AMOUNT, 3),
   scale('pm', 'better', 'connection', 'How connected did you feel to others?', 'Connection', LEVEL, 3),
   scale('pm', 'better', 'progress', 'How much progress did you make on personal projects?', 'Project progress', LEVEL, 3),
   scale('am', 'rest', 'dreamRecall', 'How clearly do you remember your dreams?', 'Dream recall', LEVEL, 5),
   scale('am', 'focusPlan', 'noise', 'How much do you expect noise to distract you today?', 'Expected noise', LEVEL, 5),
-  scale('am', 'pace', 'aloneTime', 'How much time do you want to yourself?', 'Time alone wanted', LEVEL, 4),
   scale('am', 'focusPlan', 'creative', 'How much do you feel like making something today?', 'Creative drive', LEVEL, 4),
   scale('am', 'rest', 'wakeEase', 'How easy was it to get out of bed?', 'Getting up', LEVEL, 3),
   scale('am', 'focusPlan', 'distractions', 'How distracting is your phone likely to be?', 'Phone temptation', LEVEL, 5),
   scale('pm', 'social', 'heard', 'How well did people listen to you?', 'Feeling heard', LEVEL, 3),
   scale('pm', 'social', 'belong', 'How much did you feel like you belonged?', 'Belonging', LEVEL, 5),
-  scale('pm', 'time', 'learning', 'How much did you learn today?', 'Learning', LEVEL, 4),
   scale('pm', 'time', 'challenge', 'How challenging was your schoolwork?', 'Schoolwork difficulty', LEVEL, 3),
   scale('pm', 'wind', 'financialEase', 'How comfortable do you feel about money?', 'Money comfort', LEVEL, 7),
   scale('pm', 'time', 'play', 'How much fun did you have in your free time?', 'Free time enjoyment', LEVEL, 4),
@@ -99,6 +95,11 @@ export const QUESTIONS = [
 ];
 /** No longer asked. Kept so past days still show their answers. */
 export const RETIRED = [
+  ...pastTopics,
+  scale('pm', 'social', 'support', 'How supported did you feel today?', 'Feeling supported', LEVEL, 2),
+  scale('am', 'pace', 'socialEnergy', 'How much time around people sounds good?', 'Social time wanted', AMOUNT, 3),
+  scale('am', 'pace', 'aloneTime', 'How much time do you want to yourself?', 'Time alone wanted', LEVEL, 4),
+  scale('pm', 'time', 'learning', 'How much did you learn today?', 'Learning', LEVEL, 4),
   scale('am', 'focusPlan', 'priorities', 'How clear are your priorities?', 'Clear priorities', ['Unclear', 'Vague', 'Okay', 'Clear', 'Very clear'], 1),
   scale('am', 'drive', 'quietTime', 'How much uninterrupted time do you expect?', 'Uninterrupted time', ['None', 'Very little', 'Some', 'Plenty', 'All day'], 1),
   scale('am', 'drive', 'control', 'How much of your schedule can you choose?', 'Control over time', ['None', 'A little', 'Half', 'Most', 'All'], 1),
@@ -129,7 +130,7 @@ export function reportDue(part, day, checks, facts) {
     day:c.day, asked:c.asked, skipped:(c.asked || []).filter(id => !filled(c[id]) && id !== 'scores')
   }));
   const core = QUESTIONS.filter(q => q.part === part && !NEW.includes(q));
-  const due = new Set(current?.asked || dueToday(core,history,day).map(q=>q.id));
+  const due = new Set(current?.asked?.filter(id=>!RETIRED.some(q=>q.id===id && q.part===part)) || dueToday(core,history,day).map(q=>q.id));
   for (const q of core) if (q.every === 1) due.add(q.id);
   const available = q => !q.gate || q.gate === 'am' || facts[q.gate];
   const take = (pool,n) => dueList(pool,history,day,{}).filter(x=>available(x.q))
@@ -146,7 +147,7 @@ export function reportDue(part, day, checks, facts) {
   }
   if (part === 'pm') {
     for (const pair of PAIRS) if (Number.isFinite(morning[pair.am])) due.add(pair.pm);
-    if (!facts.company && !['newPeople','outgoing','support','belong'].some(id=>due.has(id))) due.add('newPeople');
+    if (!facts.company && !['newPeople','outgoing','belong'].some(id=>due.has(id))) due.add('newPeople');
   }
   return [...due];
 }

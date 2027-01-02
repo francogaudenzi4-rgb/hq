@@ -1,8 +1,8 @@
 import { HabitSheet as HabitEditor, pause } from './habits.js';
 import { html, EditButton, useState, useEffect, Icon, Card, Sheet, UndoButton, Spark, Rings, Count, Heat, Meter, Synced, Ratio, go, buzz, num, money, shortDate, dayDate } from '../ui.js';
-import { useStore, list, feed, syncedOldest, settings, saveSettings, status, get, add, hasDay } from '../store.js';
+import { useStore, list, feed, syncedOldest, settings, saveSettings, status, get, add } from '../store.js';
 import { dayKey, addDays, daysBetween, greeting, fmtTime, sum, keyOf, lastDays, weekday, isEnd, dueDay } from '../logic.js';
-import { isDone, dayFacts, startInfo, sleepHours, minutes, spend, weights, lastN, mean, netWorth, perfectRun, streakOf, counting, dayColor, scoreOf, steps } from '../data.js'; import { netWorthSeries, firstDays, monthSpend, counted } from '../finance.js';
+import { autoDone, isDone, dayFacts, startInfo, sleepHours, minutes, spend, weights, lastN, mean, netWorth, perfectRun, streakOf, counting, dayColor, scoreOf, steps } from '../data.js'; import { netWorthSeries, firstDays, monthSpend, counted } from '../finance.js';
 import { findings } from '../insights.js'; import { gather } from '../gather.js';
 import { Scene } from '../scene.js'; import { Memory } from '../photos.js'; import { loadNfl } from '../nfl.js';
 import { DeliveriesCard } from './files.js'; import { ClaudeCard } from './ai.js'; import { MusicCard } from '../music.js'; import { WeatherCard } from '../weather.js'; import { LifeStrip, funTitle, doIt } from '../life.js'; import { groups, TodoRow } from './todo.js';
@@ -31,7 +31,7 @@ function ReportCard({ day, hour }) {
   return html`<a class=${`card press report-go c-${tint}`} href=${`#/report/${part}`} onClick=${buzz}><${Icon} n=${icon} fill size=${34}/><div><b>${night ? 'Wrap up your day' : 'Start your morning'}</b></div><span class="btn">${c?.feel != null || c?.rating != null ? 'Continue' : 'Begin'}</span></a>`;
 }
 function HabitSheet({ h, day, onClose }) {
-  const s = streakOf(h, day), y = addDays(day, -1), done = isDone(day, h.id), byHealth = d => !!h.auto && hasDay(h.auto, d), start = counting(h, day).start || day, cells = lastDays(day, 91).map(k => ({ key: k, level: k < start ? null : isDone(k, h.id) ? 1 : 0, text: isDone(k, h.id) ? 'Done' : 'Not done' }));
+  const s = streakOf(h, day), y = addDays(day, -1), done = isDone(day, h.id), byHealth = d => autoDone(d,h), start = counting(h, day).start || day, cells = lastDays(day, 91).map(k => ({ key: k, level: k < start ? null : isDone(k, h.id) ? 1 : 0, text: isDone(k, h.id) ? 'Done' : 'Not done' }));
   return html`<${Sheet} title=${h.name} onClose=${onClose}><div class="split"><div><div class="big">${s.streak}</div><small>day streak, best ${s.best}</small></div><div><div class="big"><${Ratio} v=${`${s.kept}/${s.total}`}/></div><small>days done</small></div></div><${Heat} cells=${cells} label="Last 13 weeks"/>
     <div class="split"><button class="btn soft" disabled=${byHealth(day)} onClick=${() => toggleHabit(h, day)}><${Icon} n=${done ? 'check-circle' : 'circle'} fill=${done} size=${18}/>${byHealth(day) ? 'Done, from Apple Health' : done ? 'Undo today' : 'Done today'}</button>${y >= start && html`<button class="btn soft" disabled=${byHealth(y)} onClick=${() => toggleHabit(h, y)}><${Icon} n=${isDone(y, h.id) ? 'check-circle' : 'circle'} fill=${isDone(y, h.id)} size=${18}/>Yesterday</button>`}</div>
     ${h.link && html`<a class="btn" href=${h.link}>Open app</a>`}</${Sheet}>`;
@@ -81,8 +81,7 @@ export default function Today() {
     quote: html`<figure class="quote" key="quote"><blockquote><p>${lineOfHour(now)}</p></blockquote></figure>`, bored: html`<${Bored} key="bored"/>`, memory: html`<${Memory} key="memory"/>`, links: html`<${QuickLinks} key="links"/>`,
   };
   const order = homeOrder({ reportDone: !!get(`checkin:${night ? 'pm' : 'am'}:${day}`)?.doneAt, schoolSoon: schoolDue(day).some(x => daysBetween(day, dueDay(x)) <= 1), gameDay: !!(nfl?.live || nfl?.next && dayKey(new Date(nfl.next.date)) === day) });
-  return html`<${Scene} hour=${hour} done=${f.p.done.length} total=${all} title=${`${greeting(hour)}${s.name ? ', ' + s.name : ''}`} sub=${new Date(day+'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} side=${html`<${UndoButton}/>`}>${!st.before && html`<span class="pill">Day ${st.n}</span>`}<${Synced} at=${syncedOldest('shortcut_1', 'shortcut_2')}/></${Scene}>
-  <${EditButton} on=${editing} toggle=${setEditing}/>
+  return html`<${Scene} hour=${hour} done=${f.p.done.length} total=${all} title=${`${greeting(hour)}${s.name ? ', ' + s.name : ''}`} sub=${new Date(day+'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} side=${html`<${UndoButton}/><${EditButton} on=${editing} toggle=${setEditing}/>`}>${!st.before && html`<span class="pill">Day ${st.n}</span>`}<${Synced} at=${syncedOldest('shortcut_1', 'shortcut_2')}/></${Scene}>
   <div class="stack home">
     ${editing && html`<${Card} title="Daily habits" cls="wide" icon="list-checks" c="gold" action="Add habit" onAction=${()=>{buzz();setHabit({});}}>
       ${list('habit').filter(h=>!h.archived).sort((a,b)=>a.order-b.order).map(h=>html`<div class="row" key=${h.id}><div><b>${h.name}</b><small>${isEnd(h)?'Tonight':'Any time'}</small></div>
