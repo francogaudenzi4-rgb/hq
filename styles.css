@@ -112,3 +112,6 @@ main:has(.hq-edit){padding-bottom:calc(var(--nav) + 65px)}
 
 .hq-app{display:grid;grid-template-columns:minmax(0,1fr) 78px 44px;gap:6px}.hq-app input{min-width:0}
 .hq-fields select{font-size:16px;min-height:44px}.hq-fields{align-items:center;margin-bottom:8px}
+
+.hq-prompt{font-size:14px;line-height:1.4;color:var(--ink);margin:8px 0 4px;text-wrap:pretty}
+.hq-prompt b{color:var(--c);font-size:12px;margin-right:5px}

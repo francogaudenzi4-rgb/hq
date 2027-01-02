@@ -30,7 +30,7 @@ export function changesFor(checks, days, part) {
     const past = values.slice(0,-1).filter(Number.isFinite);
     if (past.length < 2 || values.at(-1) == null) return [];
     const delta = Math.round((values.at(-1) - past.reduce((a,b) => a+b,0) / past.length) * 10) / 10;
-    return delta ? [{ label: q.short, values, count: past.length, delta }] : [];
+    return delta ? [{ label: ratingName(q.id,q.short), question: ratingQuestion(q.id), values, count: past.length, delta }] : [];
   }).sort((a,b) => Math.abs(b.delta) - Math.abs(a.delta));
 }
 
@@ -375,4 +375,47 @@ export function moralFor(values, day, part) {
   if (!values.length) return;
   const sorted = [...values].sort((a, b) => a.id.localeCompare(b.id));
   return sorted[(spot(day, sorted.length) * 2 + (part === 'pm' ? 1 : 0)) % sorted.length].title;
+}
+
+// Keep stored answer keys stable. Charts and recaps share these short labels.
+const ratingNames = {
+  phonePurpose:'Picking up your phone for a reason', phoneStop:'Ease of putting your phone down',
+  phoneBored:'Opening apps out of boredom', phoneMeals:'Phone use during meals',
+  friendEffort:'Effort making plans with friends', friendTrust:'Opening up to a friend',
+  friendBalance:'Friends’ effort to stay in touch', friendSelf:'Being yourself around others',
+  curiosity:'Interest in trying something new', adapt:'Handling unexpected changes',
+  independent:'Influence of others’ opinions', initiative:'Taking the lead',
+  ambition:'Excitement about your main goal', direction:'Knowing your next step toward a goal',
+  future:'Progress toward next year’s goals', hardGoal:'Pushing beyond your usual effort',
+  buyAgain:'Repeating your biggest purchase', recall:'Study recall without notes',
+  classReady:'Readiness for your next class', studyMethod:'How well studying worked',
+  explain:'Explaining what you studied', fuel:'Energy left after exercise',
+  workoutGoal:'Progress toward your workout goal', speakUp:'Ease of speaking your mind',
+  risk:'Willingness to risk failure', choice:'Satisfaction with your biggest decision',
+  avoidChoice:'Delaying a decision', tradeoff:'Considering tomorrow’s consequences',
+  growth:'Skill improvement over a month', practiceTime:'Time spent practicing a skill',
+  resilience:'Recovering after a mistake', actualLoad:'How busy the day was',
+  noise:'Expected distraction from noise', taskFriction:'Difficulty starting your first task',
+  creative:'Desire to make something', wakeEase:'Ease of getting out of bed',
+  distractions:'Expected distraction from your phone', heard:'How well others listened',
+  financialEase:'Comfort with your finances', priorities:'Clarity of today’s priorities',
+  realistic:'Chance of finishing today’s list', quietTime:'Expected time without interruptions',
+  control:'Freedom to choose your schedule', confidenceToday:'Confidence in following your values',
+  meaning:'Satisfaction with how you spent time', unplug:'Switching off from work or school',
+  readyTomorrow:'Feeling prepared for tomorrow', load:'How busy you expect today to be',
+  connection:'Feeling connected to others', progress:'Progress on personal projects',
+  feel:'Last night’s sleep quality', energy:'Energy level', body:'How your body felt',
+  nerves:'Worry about the day ahead', phoneBed:'Phone use in bed last night',
+  scroll:'Mindless scrolling', studyHours:'Time spent studying', caffeineMg:'Caffeine intake',
+  connectGuess:'Expected connection with others', projectGuess:'Expected personal project progress',
+  speakGuess:'Expected ease of speaking up', restGuess:'Expected time to relax',
+};
+export const ratingName = (id,fallback) => ratingNames[id] ?? fallback;
+const prompts = new Map([...RETIRED,...QUESTIONS].map(q=>[q.id,q.label]));
+export function ratingQuestion(id) {
+  if (id==='confidenceToday') return 'How confident are you about sticking to your values today?';
+  if (id==='body') return 'How did your body feel this morning?';
+  if (id==='rating') return 'How was today?';
+  if (id==='studyHours') return 'How long did you study today?';
+  return prompts.get(id);
 }

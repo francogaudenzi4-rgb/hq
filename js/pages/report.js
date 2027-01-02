@@ -9,7 +9,7 @@ import { FEEL, habitColor, toggleHabit, eventsOn } from '../parts.js'; import { 
 import { WeatherCard } from '../weather.js'; import { https, schoolItems } from '../school-logic.js';
 import { findings } from '../insights.js'; import { Predictions } from '../trends.js'; import { reportDue, buys } from '../report-logic.js'; import { CollectStep, collectAnswered, collectPicks } from '../collect.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
 import { washes } from './laundry.js';
-import { changesFor, washReminder, readingFor, bodyRating, bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
+import { ratingName, changesFor, washReminder, readingFor, bodyRating, bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
 
 const CLOSE = [['smiley-sad', 'Distant'], ['smiley-nervous', 'A bit off'], ['smiley-meh', 'Okay'], ['smiley', 'Close'], ['heart', 'Tight']];
 /** Word for a 0 to 10 answer. */
@@ -382,6 +382,7 @@ function Highlights({ f, part }) {
     ${due && html`<${Card} half title=${'Due ' + dayDate(due.due)} icon="list-checks" c="gold" to="todo"><b style="overflow-wrap:anywhere">${due.title}</b></${Card}>`}
     ${book && html`<${Card} half title="Pages left" icon="book-open" c="orange" to="fun/books"><div class="big">${book.pages - book.page}</div><small style="overflow-wrap:anywhere">${book.title}</small></${Card}>`}
     ${trend && html`<${Card} title=${trend.label} icon="chart-line" c="violet" to="stats">
+      <p class="hq-prompt">${trend.question}</p>
       <div class="big">${trend.delta > 0 ? '+' : ''}${num(trend.delta,1)}</div><small>vs. prior 7 days · ${trend.count} ratings</small>
       <${LineChart} label=${trend.label} points=${days.map((d,i) => ({ x: dayDate(d), y: trend.values[i] }))} height=${84} format=${v => num(v,1) + '/10'}/>
     </${Card}>`}`;
@@ -418,7 +419,7 @@ export function DayReport({ day, part, brief }) {
 function Answers({ f }) {
   const tag = k => TAGS.find(t => t[0] === k)?.[1] || k, ten = v => `${one(v)}/10`;
   const show = (q, v) => q.type === 'mg' ? `${num(v)} mg` : q.max === 100 ? v + '/100' : q.type === 'scale' || q.type === 'ten' ? ten(v) : q.type === 'hours' ? `${one(v)} h` : q.type === 'choice' ? q.options.find(o => o[0] === v)?.[1] || `${one(v)} h` : q.type === 'word' ? v : q.type === 'tags' ? v.map(tag).join(', ') : q.type === 'person' ? personName(v) : q.type === 'people' ? v.map(personName).filter(Boolean).join(', ') : q.type === 'met' || q.type === 'reached' ? v === 'yes' ? 'Yes' : 'No' : null;
-  const rows = [...QUESTIONS, ...RETIRED].map(q => { const v = f[q.part]?.[q.id]; return [q.part + q.id, q.type === 'mg' ? 'Caffeine' : q.short, filled(v) ? show(q, v) : null]; });
+  const rows = [...QUESTIONS, ...RETIRED].map(q => { const v = f[q.part]?.[q.id]; return [q.part + q.id, ratingName(q.id,q.short), filled(v) ? show(q, v) : null]; });
   for (const r of list('relation').filter(r => r.day === f.day && r.score != null)) if (personName(r.person)) rows.push([r.id, personName(r.person), ten(r.score)]);
   for (const c of [f.am, f.pm]) for (const x of c?.symptoms || []) rows.push([c.part + x.id, x.name + ' · ' + c.part.toUpperCase(), x.rating == null ? 'Gone' : ten(x.rating)]);
   const on = rows.filter(r => filled(r[2]));
