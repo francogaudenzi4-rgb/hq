@@ -1,5 +1,5 @@
 // About you: what his own records say about him, one small experiment at a time, and notes to open later.
-import { SkillTrends, trendRows } from '../trends.js';
+import { trendRows } from '../trends.js';
 import { QuoteLine } from '../parts.js';
 import { html, useState, useMemo, Icon, Card, Page, Sheet, Field, Bars, Meter, Facts, Ratio, useEditing, buzz, burst, toast, num, money, dayDate, shortDate } from '../ui.js';
 import { useStore, list, add, patch, remove, feed, settings } from '../store.js';
@@ -111,5 +111,5 @@ export default function Me() {
   const ratings = trendRows("me", ['nerves','stress'], "Personal check-ins", "violet", 4);
   return html`<${Page} title="About you" editable>
     <${Learned} all=${v.all} have=${v.have.reports} at=${at}/><${Lifts} checkins=${counted(data, day).checkin}/>${ratings[0]}<${Best} best=${v.best} idea=${hint} have=${v.have.rated} at=${at}/><${Week} week=${v.week} idea=${hint} have=${v.have.week} at=${at}/>
-    ${ratings[1]}<${SkillTrends}/><${Experiment} tests=${v.tests} rows=${v.rows} idea=${v.idea} at=${at}/><${Favorites} groups=${v.favs}/>${ratings[2]}<${Notes} day=${day}/>${ratings[3]}<${QuoteLine} place="me"/></${Page}>`;
+    ${ratings[1]}<${Experiment} tests=${v.tests} rows=${v.rows} idea=${v.idea} at=${at}/><${Favorites} groups=${v.favs}/>${ratings[2]}<${Notes} day=${day}/>${ratings[3]}<${QuoteLine} place="me"/></${Page}>`;
 }

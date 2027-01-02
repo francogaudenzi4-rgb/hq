@@ -4,7 +4,7 @@ import { duration, phoneUsage } from '../screen-logic.js';
 import { html, useState, Icon, Card, Page, Bars, LineChart, Radar, Heat, Meter, Facts, Ratio, buzz, num, shortDate, dayDate } from '../ui.js';
 import { get, useStore, list } from '../store.js';
 import { bodyHistory } from '../report-logic.js';
-import { SkillTrends, BookTrends, trendRows, Predictions } from '../trends.js';
+import { BookTrends, trendRows, Predictions } from '../trends.js';
 import { dayKey, weekday, addDays, lastDays, daysBetween, toDate, sum, avg } from '../logic.js';
 import { counted, findings, dailyCompletion, byWeekday, habitTable, trackedDays, daySeries, goodDays, habitPairs, finishHours, lifeBalance, isRun } from '../insights.js';
 import { gather } from '../gather.js';
@@ -134,7 +134,7 @@ export default function Stats() {
     ${ratings[2]}<${Card} title=${auto.size?'Screen Time · 7 days incl. estimates':'Screen Time · 7 days'} icon="device-mobile" c="cyan" to="screen" action="Details">
       <${Bars} label="Daily phone use" format=${duration} bars=${lastDays(day,7).map(d=>({label:dayDate(d).slice(0,3),full:dayDate(d),value:get('screen:'+d)?.minutes??auto.get(d)?.minutes??null,hi:d===day}))}/>
     </${Card}>
-    ${ratings[3]}<${Habits} data=${data} day=${day}/><${BookTrends}/><${SkillTrends}/>${ratings[4]}
+    ${ratings[3]}<${Habits} data=${data} day=${day}/><${BookTrends}/>${ratings[4]}
     ${issues.length > 0 && html`<${Card} title="Body check-ins" icon="heartbeat" c="lime" to="health"><${Facts} items=${[[active, "Active"], [issues.length - active, "Gone"]]}/></${Card}>`}
     ${days > 0 && html`<${Weekdays} v=${v} completion=${completion} day=${day}/>`}${ratings[5]}<${Hours} data=${data} day=${day}/><${Plans} data=${data}/>
     ${wall.length > 0 && html`<${Card} title="Records" icon="trophy" c="gold" cls="wide"><div class="hx-wall">${wall.map(([n, t, s]) => html`<${Stat} v=${n} t=${t} s=${s}/>`)}</div></${Card}>`}

@@ -2,7 +2,7 @@ import { html, Ratio, useState, Icon, Card, Sheet, Page, Field, Seg, Bars, LineC
 import { useStore, list, get, healthReading, add, put, patch, remove, settings, saveSettings, syncedOldest } from '../store.js';
 import { keyOf, dayKey, addDays, lastDays, toDate, sum } from '../logic.js';
 import { findings, weekStart, isRun, predict5k, weightTrend, sleepDebt } from '../insights.js';
-import { bodyHistory } from '../report-logic.js';
+import { practiceHistory, bodyHistory } from '../report-logic.js';
 import { trendRows } from '../trends.js';
 import { gather } from '../gather.js'; import { logWater } from '../log.js'; import { QuoteLine, Bottle } from '../parts.js';
 import { startInfo, scoreOf, mean, minutes } from '../data.js';
@@ -94,6 +94,19 @@ function Weight({ day, onGoal }) {
 
 const onFoot = w => /run|walk|hik/i.test(w.type);
 const details = w => [`${num(w.minutes)} min`, w.miles > 0 && `${num(w.miles, 2)} mi`, isRun(w) && w.miles > 0 && w.minutes > 0 && `${pace(w.minutes * 60 / w.miles)}/mi`, w.calories > 0 && `${num(w.calories)} cal`, w.avgHr && `${num(w.avgHr)} bpm`, w.feel != null && `${num(w.feel, 1)}/10`].filter(Boolean).join(' · ');
+
+function PracticeNotes({day}){
+  const groups=practiceHistory(list('checkin'),day);
+  if(!groups.size) return null;
+  return html`<${Card} title="Next workout" icon="notebook" c="lime">
+    ${[...groups].map(([activity,notes])=>html`<div key=${activity} style="overflow-wrap:anywhere;margin-block:12px">
+      <b>${activity[0].toUpperCase()+activity.slice(1)}</b> <small>· ${dayDate(notes[0].day)}</small>
+      <p>${notes[0].text}</p>
+      ${notes.length>1 && html`<details><summary>Earlier notes (${notes.length-1})</summary>
+        ${notes.slice(1).map(n=>html`<p><small>${dayDate(n.day)}</small> · ${n.text}</p>`)}
+      </details>`}</div>`)}
+    </${Card}>`;
+}
 
 function Exercise({ day }) {
   const [every, setEvery] = useState(false), all = newest(rows('workout', day)), from = weekStart(day), week = all.filter(w => w.day >= from);
@@ -270,7 +283,7 @@ export default function Health() {
     <${Manage} onOpen=${setSheet}/><${Summary} day=${day} oz=${oz} hours=${hours} onGoal=${setSheet}/>
     ${!linked && html`<button class="card wide hx-link" onClick=${() => go('settings/health')}><${Icon} n="link" size=${16}/><span>Connect Apple Health</span><${Icon} n="caret-right" size=${13}/></button>`}
     ${ratings[0]}<${BodyHistory}/>
-    <${Water} day=${day} onGoal=${setSheet}/><${Sleep} day=${day}/>${ratings[1]}<${Steps} day=${day} onGoal=${setSheet}/><${Exercise} day=${day}/><${Weight} day=${day} onGoal=${setSheet}/><${Food} day=${foodDay} onGoal=${setSheet}/>
+    <${Water} day=${day} onGoal=${setSheet}/><${Sleep} day=${day}/>${ratings[1]}<${Steps} day=${day} onGoal=${setSheet}/><${Exercise} day=${day}/><${PracticeNotes} day=${day}/><${Weight} day=${day} onGoal=${setSheet}/><${Food} day=${foodDay} onGoal=${setSheet}/>
     <${Running} day=${day}/>${ratings[2]}<${WaterCharts} day=${day}/>
     <${Metrics} day=${foodDay} kind="nutrition" list=${FOOD} daily title="Food" icon="bowl-food" c="orange"/><${Metrics} day=${day} kind="steps" list=${MOVING} daily title="Movement" icon="person-simple-walk" c="lime"/><${Metrics} day=${day} kind="steps" list=${BODY} title="Heart" icon="heartbeat" c="red"/>
     ${ratings[3]}

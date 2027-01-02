@@ -63,18 +63,6 @@ export function topWeekday(map) {
   const all = [...by].filter(([, v]) => v.length > 1).map(([w, v]) => [NAMES[w], mean(v)]).sort((a, b) => b[1] - a[1]);
   return all.length > 1 && all[0][1] > all[1][1] ? { name: all[0][0], avg: all[0][1] } : null;
 }
-export function SkillTrends() {
-  const groups=new Map();
-  for(const c of list('checkin')) if(c.skillName && Number.isFinite(c.skillProgress)){
-    if(!groups.has(c.skillName)) groups.set(c.skillName,[]);
-    groups.get(c.skillName).push({x:dayDate(c.day),day:c.day,y:c.skillProgress});
-  }
-  return [...groups].map(([skill,points])=>html`<${Card} key=${skill} title=${'Progress in '+skill} c="violet" icon="chart-line">
-    <small>Compared with a month earlier · 5 is unchanged</small>
-    <${LineChart} label=${skill} points=${points.sort((a,b)=>a.day.localeCompare(b.day)).slice(-30)} format=${v=>num(v,1)+'/10'} height=${80}/>
-  </${Card}>`);
-}
-
 export function BookTrends() {
   const checks = list('checkin');
   const books = list('book').map(b => ({ ...b, history: bookHistory(checks, b.id) })).sort((a,b)=>Number(!!b.history.length)-Number(!!a.history.length));

@@ -26,7 +26,6 @@ export function washReminder(days, day) {
 export function changesFor(checks, days, part) {
   const byDay = new Map(checks.filter(c => c.part === part).map(c => [c.day,c]));
   return QUESTIONS.filter(q => q.part === part && q.type === 'scale' && !q.max).flatMap(q => {
-    if (q.id==='skillProgress') return [];
     const values = days.map(day => q.id==='rested' ? restedScore(byDay.get(day)) : byDay.get(day)?.[q.id] ?? null);
     const past = values.slice(0,-1).filter(Number.isFinite);
     if (past.length < 2 || values.at(-1) == null) return [];
@@ -50,7 +49,6 @@ export const QUESTIONS = [
   scale('am','rest','rested','How rested do you feel this morning?', 'Morning rest', ['Exhausted','Tired','Okay','Rested','Refreshed'],1),
   scale('am','pace','exerciseMood','How do you feel about exercising today?', 'Desire to exercise', ['Dreading it','Reluctant','Neutral','Looking forward to it','Excited'],3),
   Q('am','pace','soloMinutes','minutes','How much time would you like to yourself today?', 'Time wanted alone',4),
-  scale('am','focusPlan','skillProgress','Compared with a month ago, how are you doing at this activity?', 'Progress this month', ['Much worse','A little worse','About the same','Better','Much better'],7),
   scale('pm','day','scrollMood','How do you feel about how much time you spent scrolling today?', 'Satisfaction with scrolling', ['Way too much','Too much','A bit much','About right','Happy with it'],1),
   scale('pm', 'wind', 'livedValues', 'How well did your choices match your values?', 'Living your values', LEVEL, 3),
   scale('pm', 'time', 'meaning', 'How happy are you with how you spent today?', 'Time well spent', ['Poor','Fair','Okay','Good','Great'], 1),
@@ -80,6 +78,7 @@ export const QUESTIONS = [
 ];
 /** No longer asked. Kept so past days still show their answers. */
 export const RETIRED = [
+  scale('am','focusPlan','skillProgress','Compared with a month ago, how are you doing at this activity?', 'Progress this month', ['Much worse','A little worse','About the same','Better','Much better'],7),
   ...pastTopics,
   scale('am', 'values', 'confidenceToday', 'How confident are you about sticking to these?', 'Confidence in your values', LEVEL, 3),
   scale('pm', 'wind', 'unplug', 'How easy was it to stop thinking about work or school tonight?', 'Switching off', ['Hard', 'Tricky', 'Okay', 'Easy', 'Effortless'], 1),
@@ -119,8 +118,8 @@ export const RETIRED = [
   Q('pm', '', 'energy', 'ten', '', 'Night energy'), Q('pm', '', 'mood', 'ten', '', 'Night mood'), Q('pm', '', 'fun', 'ten', '', 'Fun'), Q('pm', '', 'proud', 'ten', '', 'Proud'), Q('pm', '', 'body', 'ten', '', 'Night body'), Q('pm', '', 'eating', 'ten', '', 'Eating'), Q('pm', '', 'social', 'ten', '', 'Time with people'), Q('pm', '', 'outside', 'word', '', 'Time outside'),
 ];
 export const TITLES = {
-  am: { drive: 'Looking ahead', focusPlan: 'Your progress', extraIdeas: 'More ideas', values: 'Your morals', reading: 'On your bookshelf', brief: 'Good morning', follow: 'From yesterday', rest: 'How you woke up', relationships: 'Relationships', pace: 'Today’s pace', body: 'Body check-in', today: 'Your plans', ahead: 'Looking forward', ideas: 'Quick ideas' },
-  pm: { growth: 'Today’s activities', time: 'Your time', wind: 'Winding down', extraIdeas: 'More ideas', reading: 'On your bookshelf', body: 'Body check-in', rating: 'How was today?', lift: 'Your whole day', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Daily check-in', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Reflection', ideas: 'Quick ideas', journal: 'Anything else?' },
+  am: { drive: 'Looking ahead', extraIdeas: 'More ideas', values: 'Your morals', reading: 'On your bookshelf', brief: 'Good morning', follow: 'From yesterday', rest: 'How you woke up', relationships: 'Relationships', pace: 'Today’s pace', body: 'Body check-in', today: 'Your plans', ahead: 'Looking forward', ideas: 'Quick ideas' },
+  pm: { practice: 'Next workout', growth: 'Today’s activities', time: 'Your time', wind: 'Winding down', extraIdeas: 'More ideas', reading: 'On your bookshelf', body: 'Body check-in', rating: 'How was today?', lift: 'Your whole day', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Daily check-in', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Reflection', ideas: 'Quick ideas', journal: 'Anything else?' },
 };
 export const DEEP = ["What are you getting better at?","What surprised you?","What do you want to be known for?","Any dream lately?","What are you saving for?","What song fits this week?"];
 const spot = (day, n) => ((daysBetween('2027-01-01', day) % n) + n) % n;
@@ -136,9 +135,38 @@ export function restedScore(c) {
   const v=[c?.feel,c?.energy].filter(Number.isFinite);
   return v.length ? Math.round(10*v.reduce((a,b)=>a+b,0)/v.length)/10 : null;
 }
-export function nextSkill(skills,checks,day) {
-  const seen=new Map(checks.filter(c=>c.day<day && c.skillName && c.skillProgress!=null).sort((a,b)=>a.day.localeCompare(b.day)).map(c=>[c.skillName,c.day]));
-  return [...new Set(skills)].sort((a,b)=>(seen.get(a)||'').localeCompare(seen.get(b)||''))[0];
+export function practiceHistory(checks,day) {
+  const groups=new Map();
+  for(const c of checks.filter(c=>c.day<=day && c.practiceNotes?.length).sort((a,b)=>b.day.localeCompare(a.day))){
+    for(const {activity,text} of c.practiceNotes) if(text?.trim()){
+      if(!groups.has(activity)) groups.set(activity,[]);
+      groups.get(activity).push({day:c.day,text});
+    }
+  }
+  return groups;
+}
+
+export function practiceFor(day,workouts,checks) {
+  const start=addDays(day,-6), past=checks.filter(c=>c.day<day);
+  const history=practiceHistory(past,day);
+  const recent=new Set(past.filter(c=>c.day>=start).flatMap(c=>c.practiceAsked||[]));
+  const aliases=new Map([['run','running'],['bike','cycling'],['cycle','cycling'],['walk','walking'],['swim','swimming'],['hike','hiking']]);
+  const activities=new Set();
+  for(const w of workouts) if(w.day>=start && w.day<=day){
+    const name=w.type?.trim().toLowerCase().replace(/^(outdoor|indoor) /,'');
+    if(!name || /^(other|unknown|exercise|workout|activity)$/.test(name)) continue;
+    const activity=aliases.get(name)||name;
+    if(!recent.has(activity)) activities.add(activity);
+  }
+  for(const note of checks.find(c=>c.day===day && c.practiceNotes)?.practiceNotes||[]) activities.add(note.activity);
+  return [...activities].map(activity=>({activity,previous:history.get(activity)?.[0]}));
+}
+
+export function appFor(day,apps,checks){
+  const past=checks.filter(c=>c.day<day && c.appChoice).sort((a,b)=>a.day.localeCompare(b.day));
+  if(past.at(-1)?.day>=addDays(day,-6)) return null;
+  const last=new Map(past.map(c=>[c.appChoice.name,c.day]));
+  return apps.filter(a=>a.minutes>0 && a.name).sort((a,b)=>(last.get(a.name)||'').localeCompare(last.get(b.name)||'') || b.minutes-a.minutes)[0]||null;
 }
 
 
@@ -172,7 +200,7 @@ export function reportDue(part, day, checks, facts) {
     if (!facts.company && !['newPeople','outgoing'].some(id=>due.has(id))) due.add('newPeople');
   }
   if (refresh) for(const q of QUESTIONS) if(q.part===part && filled(current[q.id])) due.add(q.id);
-  if (facts.skill===false) due.delete('skillProgress');
+  if (due.has('worthToday') && due.has('spendRegret')) due.delete(current?.spendRegret!=null?'worthToday':'spendRegret');
   if (facts.spent===false) for(const q of EXTRA) if(q.gate==='spent') due.delete(q.id);
   if (facts.study===false) for(const id of ['studyMethod','explain','challenge']) due.delete(id);
   if (facts.values===false) due.delete('livedValues');
@@ -184,8 +212,8 @@ export function reportDue(part, day, checks, facts) {
 const askedOn = (part, theme, due) => { const qs = QUESTIONS.filter(q => q.part === part && q.theme === theme); return !due || !qs.length || qs.some(q => due.includes(q.id)); };
 /** Which screens to show. Ones with nothing to ask about are left out. `due`: ids asked today, all when not given. */
 export const stepsFor = (part, s = {}) => (part === 'am'
-  ? ['brief', s.follow && 'follow', 'rest', 'body', 'pace', 'today', 'ahead', 'relationships', 'drive', 'focusPlan', s.reading && 'reading', 'values', s.ideas && 'ideas', s.ideas > 2 && 'extraIdeas']
-  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', s.top3 && 'check', s.body && 'body', 'day', 'time', 'social', s.reading && 'reading', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', 'growth', 'wind', s.ideas && 'ideas', 'journal'])
+  ? ['brief', s.follow && 'follow', 'rest', 'body', 'pace', 'today', 'ahead', 'relationships', 'drive', s.reading && 'reading', 'values', s.ideas && 'ideas', s.ideas > 2 && 'extraIdeas']
+  : ['rating', 'lift', s.exam && 'exam', s.follow && 'follow', s.top3 && 'check', s.body && 'body', 'day', 'time', 'social', s.reading && 'reading', (s.end || s.open) && 'habits', s.echo && 'echo', 'better', s.practice && 'practice', 'growth', 'wind', s.ideas && 'ideas', 'journal'])
   .filter(id => id && (id === 'relationships' || id === 'values' || (id === 'body' && s.body) || askedOn(part, id, s.due)));
 
 export const filled = v => typeof v === 'string' ? !!v.trim() : Array.isArray(v) ? v.some(filled) : v != null && (typeof v !== 'object' || filled(v.a));

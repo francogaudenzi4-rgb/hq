@@ -83,6 +83,12 @@ function ListPreview({id,day}) {
   return items.length<=4?html`<small>${names}</small>`:html`<details><summary>${names} · +${items.length-4}</summary><small>${items.slice(4).join(' · ')}</small></details>`;
 }
 
+export function PartnerIdea({person,day,type}){
+  if(!person || get(docId(day,'am'))?.collectAsked?.includes('date')) return null;
+  const q={...COLLECT.find(x=>x.id==='date'),id:'nextDate',text:'What would you like to do next time you see {name}?',about:{id:person.id,name:person.name}};
+  return html`<${Ask} q=${q} day=${day} part="pm" type=${type}/>`;
+}
+
 function Ask({ q, day, part, type }) {
   const [text, setText] = useState(''), [added, setAdded] = useState([]), s = useRef({ v: '', mine: [] }).current;
   const label = askText(q, q.about), done = !!get(docId(day, part))?.collectDone?.includes(q.id), many = q.type === 'text', options = optionsOf(q, context(day));
