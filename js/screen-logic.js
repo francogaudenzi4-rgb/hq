@@ -62,3 +62,14 @@ export function phoneUsage(records, fixes=[]) {
   }
   return days;
 }
+
+export function dailyOpens(events=[], overrides=[]) {
+  const by=new Map();
+  for(const {open,name} of events) if(open) {
+    const k=name.trim().toLowerCase();
+    by.set(k,{name,count:(by.get(k)?.count??0)+1});
+  }
+  for(const {name,count} of overrides) by.set(name.trim().toLowerCase(),{name,count,manual:true});
+  const apps=[...by.values()];
+  return {apps,total:apps.length?apps.reduce((s,a)=>s+a.count,0):null};
+}
