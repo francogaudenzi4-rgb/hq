@@ -3,9 +3,9 @@
 .rp-top,.rp-body,.rp-foot{width:100%;max-width:600px;margin:0 auto}
 .rp-top{padding:calc(env(safe-area-inset-top) + 12px) 16px 0}.rp-top>div:last-child{display:flex;align-items:center;justify-content:space-between;margin-top:8px}.rp-top span{display:flex;align-items:center;gap:7px;font-weight:650}.rp-top .icon-btn,.rp-foot .icon-btn{background:#ffffff1f}
 .rp-seg{display:flex;gap:4px}.rp-seg i{flex:1;height:4px;border-radius:2px;background:#ffffff2b;transition:background .4s}.rp-seg .on{background:#fff}.rp-seg .at{background:#ffffff96}
-.rp-body{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 16px;touch-action:pan-y}
+.rp-body{height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 16px 16px;touch-action:pan-y}
 .rp-foot{display:flex;gap:10px;align-items:center;padding:10px 16px calc(12px + env(safe-area-inset-bottom))}.rp-foot .btn{flex:1;min-height:52px;border-radius:26px;font-size:17px}.rp-foot .soft{background:#ffffff21}.rp-foot .icon-btn{width:52px;height:52px}.rp-foot .icon-btn:disabled{opacity:.3}
-.rp-step{display:grid;gap:14px;align-content:start;min-height:100%;animation:rp-in .42s var(--ease)}@keyframes rp-in{from{transform:translateX(calc(var(--dir,1)*44px));opacity:0}}
+.rp-step{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;min-height:100%;animation:rp-in .42s var(--ease)}@keyframes rp-in{from{transform:translateX(calc(var(--dir,1)*44px));opacity:0}}
 .rp-step h1{font-size:34px;line-height:1.06;letter-spacing:-.03em;margin:clamp(10px,4vh,38px) 0 8px;outline:0}
 .rp-did [aria-pressed=true]{background:var(--day);color:#071018}.rp-did [aria-pressed=true] *{color:inherit}
 .rp-fact{display:flex;align-items:center;gap:7px;font-size:15px;color:#ffffffd9}.rp-fact span{margin-left:auto}
@@ -62,3 +62,5 @@
 .rp-capture .btn{width:auto;min-height:46px}
 .rp-items{overflow-wrap:anywhere;font-size:15px}
 .rp-items>div{padding:8px 0;border-bottom:1px solid var(--line)}
+
+.rp-step :is(p,small,summary,.rp-items,.grade-check){overflow-wrap:anywhere}.rp-step :is(.cl-add,.rp-add){min-width:0}.rp-step :is(.cl-add,.rp-add) :is(input,textarea){min-width:0}

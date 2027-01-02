@@ -30,7 +30,7 @@ export default function Todo({ arg }) {
   const g = groups(list('todo')), t = open && get(open), week = lastDays(day, 7), doneOn = new Map(g.done.map(([d, x]) => [d, x.length]));
   const close = () => { setOpen(null); if (arg) go('todo'); };
   const rows = x => x.map(x => html`<${TodoRow} key=${x.id} t=${x} day=${day} onOpen=${x => setOpen(x.id)}/>`);
-  const ratings = trendRows("todo", ['priorities', 'realistic', 'control', 'quietTime', 'readyTomorrow', 'noise', 'taskFriction', 'distractions'], "Planning", "blue", 3);
+  const ratings = trendRows("todo", ['realistic','readyTomorrow','load'], "Planning", "blue", 3);
   return html`<${Page} title="To do" editable back="today">
     <${Card} cls="wide" c="blue"><form class="wform" onSubmit=${e => { e.preventDefault(); if (!title.trim()) return; add('todo', { title: title.trim() }); buzz(); setTitle(''); }}><input placeholder="Add something" aria-label="New to-do" value=${title} onInput=${e => setTitle(e.target.value)}/><button class="chip" disabled=${!title.trim()}>Add</button></form></${Card}>
     <${Card} title=${`To do soon, ${g.none.length}`} c="blue" cls="wide">${g.none.length ? rows(g.none) : html`<p class="quiet">Nothing waiting</p>`}</${Card}>

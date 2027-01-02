@@ -4,7 +4,7 @@ import { duration, phoneUsage } from '../screen-logic.js';
 import { html, useState, Icon, Card, Page, Bars, LineChart, Radar, Heat, Meter, Facts, Ratio, buzz, num, shortDate, dayDate } from '../ui.js';
 import { get, useStore, list } from '../store.js';
 import { bodyHistory } from '../report-logic.js';
-import { BookTrends, trendRows, Predictions } from '../trends.js';
+import { SkillTrends, BookTrends, trendRows, Predictions } from '../trends.js';
 import { dayKey, weekday, addDays, lastDays, daysBetween, toDate, sum, avg } from '../logic.js';
 import { counted, findings, dailyCompletion, byWeekday, habitTable, trackedDays, daySeries, goodDays, habitPairs, finishHours, lifeBalance, isRun } from '../insights.js';
 import { gather } from '../gather.js';
@@ -13,7 +13,7 @@ import { startInfo, mean } from '../data.js'; import { spentIn } from '../financ
 const dec = v => num(v, 1);
 const usd = v => '$' + num(v);
 // key, name, format
-const METRICS = [['sleep', 'Sleep', v => `${dec(v)} h`], ['water', 'Water', v => `${num(v)} oz`], ['exercise', 'Exercise', v => `${num(v)} min`], ['calories', 'Calories', v => num(v)], ['rating', 'Day rating', v => num(v)], ['energy', 'Energy', dec], ['stress', 'Stress', dec], ['habits', 'Habits done', dec], ['spending', 'Spending', usd], ['steps', 'Steps', v => num(v)]];
+const METRICS = [['sleep', 'Sleep', v => `${dec(v)} h`], ['water', 'Water', v => `${num(v)} oz`], ['exercise', 'Exercise', v => `${num(v)} min`], ['calories', 'Calories', v => num(v)], ['rating', 'Day rating', v => num(v)], ['energy', 'Morning rest', dec], ['stress', 'Stress', dec], ['habits', 'Habits done', dec], ['spending', 'Spending', usd], ['steps', 'Steps', v => num(v)]];
 const metric = key => METRICS.find(m => m[0] === key);
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const Stat = ({ v, t, s }) => html`<div class="hx-stat"><b>${v}</b><small>${t}</small>${s && html`<small>${s}</small>`}</div>`;
@@ -87,7 +87,7 @@ function records(data, v, completion, table) {
   const pages = new Map(); for (const r of data.readlog || []) pages.set(r.day, (pages.get(r.day) || 0) + Math.max(0, r.to - r.from)); best('most pages', pages, x => num(x));
   const streak = [...table].sort((a, b) => b.best - a.best)[0]; if (streak?.best) out.push([streak.best, 'day streak', streak.name]);
   let run = 0, top = 0, end; for (const c of completion) { if (c.pct == null) continue; run = c.pct === 100 ? run + 1 : 0; if (run > top) { top = run; end = c.day; } }
-  if (top) out.push([top, 'perfect days running', shortDate(end)]);
+  if (top) out.push([top, 'days in a row with all habits done', shortDate(end)]);
   return out;
 }
 
@@ -134,7 +134,7 @@ export default function Stats() {
     ${ratings[2]}<${Card} title=${auto.size?'Screen Time · 7 days incl. estimates':'Screen Time · 7 days'} icon="device-mobile" c="cyan" to="screen" action="Details">
       <${Bars} label="Daily phone use" format=${duration} bars=${lastDays(day,7).map(d=>({label:dayDate(d).slice(0,3),full:dayDate(d),value:get('screen:'+d)?.minutes??auto.get(d)?.minutes??null,hi:d===day}))}/>
     </${Card}>
-    ${ratings[3]}<${Habits} data=${data} day=${day}/><${BookTrends}/>${ratings[4]}
+    ${ratings[3]}<${Habits} data=${data} day=${day}/><${BookTrends}/><${SkillTrends}/>${ratings[4]}
     ${issues.length > 0 && html`<${Card} title="Body check-ins" icon="heartbeat" c="lime" to="health"><${Facts} items=${[[active, "Active"], [issues.length - active, "Gone"]]}/></${Card}>`}
     ${days > 0 && html`<${Weekdays} v=${v} completion=${completion} day=${day}/>`}${ratings[5]}<${Hours} data=${data} day=${day}/><${Plans} data=${data}/>
     ${wall.length > 0 && html`<${Card} title="Records" icon="trophy" c="gold" cls="wide"><div class="hx-wall">${wall.map(([n, t, s]) => html`<${Stat} v=${n} t=${t} s=${s}/>`)}</div></${Card}>`}

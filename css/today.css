@@ -8,14 +8,14 @@
 .minibars{display:flex;gap:4px;align-items:flex-end;height:34px;margin-top:5px}.minibars i{flex:1;border-radius:3px;background:var(--c)}
 .daygrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:6px}.daygrid i{aspect-ratio:1.7;border-radius:3px}.daygrid .now{outline:1.5px solid #fff}
 .weekdots{display:flex;justify-content:space-between;margin-top:9px}.weekdots i{width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font:650 10px var(--num);background:#ffffff14;color:var(--ink-2)}.weekdots .on{background:var(--c);color:#0d1a00}
-.bookrow{display:flex!important;gap:10px;align-items:center;margin-bottom:8px}.bkcover{width:44px;height:62px;border-radius:3px 7px 7px 3px;background:linear-gradient(100deg,#0004 7%,transparent 9%),linear-gradient(150deg,var(--c),#7d2f5e);font-size:7.5px;font-weight:720;line-height:1.1;padding:7px 4px 0 8px;overflow:hidden;flex:none;box-shadow:2px 3px 8px #0008}
+.bookrow .big{min-width:0;font-size:clamp(18px,5vw,25px)}.bookrow{display:flex!important;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}.bkcover{width:44px;height:62px;border-radius:3px 7px 7px 3px;background:linear-gradient(100deg,#0004 7%,transparent 9%),linear-gradient(150deg,var(--c),#7d2f5e);font-size:7.5px;font-weight:720;line-height:1.1;padding:7px 4px 0 8px;overflow:hidden;flex:none;box-shadow:2px 3px 8px #0008}
 .vs{display:flex;align-items:center;justify-content:space-between;font:760 23px var(--num)}.vs span{font-size:12.5px;color:var(--gold)}
 .insight{display:flex!important;align-items:center;gap:11px}.insight .ic{color:var(--c)}.insight div{flex:1;min-width:0}.insight b{font-size:14.5px;font-weight:640;display:block}
 .ideas{display:flex;gap:7px;flex-wrap:wrap}.ideas .chip{text-decoration:none;color:var(--ink)}.ideas .ic{color:var(--c)}.picked{background:var(--c)!important;color:#1c0613!important;transform:scale(1.06)}.picked .ic{color:inherit}
 /* The motivational line: no card, serif italic, so it never reads as a statistic. */
 .quote{margin:0;padding:12px 16px;text-align:center}.quote blockquote{margin:0}.quote p{font:italic 400 23px/1.28 ui-serif,Georgia,'Times New Roman',serif;text-wrap:balance}.quote p::before{content:'\201C'}.quote p::after{content:'\201D'}
 /* Quick links: swipes sideways inside itself, never the page. */
-.quick{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}.quick::-webkit-scrollbar{display:none}.quick .chip{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.quick{display:flex;gap:7px;flex-wrap:wrap}.quick .chip{max-width:100%;overflow-wrap:anywhere;flex:0 1 auto;display:inline-flex;align-items:center;gap:6px;min-height:44px;white-space:normal;text-decoration:none;color:var(--ink)}
 .startbar{margin:0;font-size:13px;font-weight:640}
 .done-line{display:flex!important;align-items:center;gap:9px;min-height:44px;color:inherit;text-decoration:none}.done-line b{flex:1;font-size:13.5px}.done-line .ic{color:var(--c)}
 

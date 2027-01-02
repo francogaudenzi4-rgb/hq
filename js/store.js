@@ -52,6 +52,10 @@ const view = r => {
   return data;
 };
 const shown = (r, today = dayKey()) => !r.deleted && countsFrom(r.kind, r.data, docs.get('settings')?.data.startDay, today);
+export function healthReading(kind,day,key) {
+  const r=docs.get(kind+':'+day);
+  return r && shown(r) && r.data.source!=='manual' ? r.data[key] ?? null : null;
+}
 export const get = id => {
   const r = docs.get(id);
   if (r && shown(r)) return view(r);

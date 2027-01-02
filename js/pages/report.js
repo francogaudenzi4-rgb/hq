@@ -7,9 +7,9 @@ import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isEnd, fmtTime
 import { movieList, funTitle } from '../life.js'; import { dayFacts, dayColor, dayWord, isDone, byDay, lastN, mean, water, sleepHours, minutes, steps as stepCounts, calories, spend, streakOf, startInfo } from '../data.js';
 import { FEEL, habitColor, toggleHabit, eventsOn } from '../parts.js'; import { quoteFor } from '../quotes.js';
 import { WeatherCard } from '../weather.js'; import { https, schoolItems } from '../school-logic.js';
-import { findings } from '../insights.js'; import { Predictions } from '../trends.js'; import { reportDue, buys } from '../report-logic.js'; import { CollectStep, collectAnswered, collectPicks } from '../collect.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
+import { findings } from '../insights.js'; import { Predictions } from '../trends.js'; import { reportDue, buys, restedScore, nextSkill } from '../report-logic.js'; import { CollectStep, collectAnswered, collectPicks } from '../collect.js'; import { gather } from '../gather.js'; import { initials } from '../people-logic.js';
 import { washes } from './laundry.js';
-import { ratingName, changesFor, washReminder, readingFor, bodyRating, bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, gradesDue, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
+import { ratingName, changesFor, washReminder, readingFor, bodyRating, bodyFor, moralFor, parseArg, echoFor, stepsFor, resumeStep, stepAnswered, filled, QUESTIONS, TITLES, deepFor, lookBack, usualSpend, nudges, betterDays, rateable, followups, peopleFor, lastScores, examsFor, examReply, schoolOn, crumblFor, memories, counts, ratingsOf, rankIn, rankText, surprises, pickSurprise, TAGS, RETIRED } from '../report-logic.js';
 
 const CLOSE = [['smiley-sad', 'Distant'], ['smiley-nervous', 'A bit off'], ['smiley-meh', 'Okay'], ['smiley', 'Close'], ['heart', 'Tight']];
 /** Word for a 0 to 10 answer. */
@@ -105,18 +105,27 @@ function PhoneLog({day}) {
     ${open && html`<${ScreenLog} day=${day} close=${()=>set(false)}/>`}`;
 }
 function Question({ q, day, doc, save, ctx, type }) {
-  const am = q.part === 'pm' ? get('checkin:am:' + day) || {} : {}, v = doc?.[q.id], set = x => save({ [q.id]: x }), tap = x => { const now = v === x ? null : x; q.id === 'studyHours' && !(now > 0) ? save({ studyHours: now, focus: null }) : set(now); }, many = x => set(v?.includes(x) ? v.filter(y => y !== x) : [...(v || []), x]);
-  let label = q.label, body = null;
-  if (q.id === 'livedValues' && !list('moral').length && v == null) return null;
-  if (q.gate === 'company' && !doc?.with?.length && v == null) return null;
-  if ((q.id === 'challenge' || q.gate === 'study') && !(doc?.studyHours > 0) && v == null) return null;
-  if (q.id === 'heard' && !doc?.with?.length && v == null) return null;
-  if (['realistic','taskFriction'].includes(q.id) && !filled(doc?.top3) && v == null) return null;
-  if (q.id === 'startWhen' && !filled(doc?.top3)) return null;
+  const am = q.part==='pm' ? get('checkin:am:'+day)||{} : {};
+  const v = q.id==='rested' ? restedScore(doc) : doc?.[q.id];
   if (!ctx.due.includes(q.id) && !filled(v)) return null;
+  if (q.id==='realistic' && !filled(doc?.top3) && v==null) return null;
+  if (q.gate==='company' && !doc?.with?.length) return null;
+  if ((q.id==='challenge'||q.gate==='study') && !(doc?.studyHours>0)) return null;
+  if (q.id==='livedValues' && !list('moral').length) return null;
+  if (q.id==='skillProgress' && !ctx.skill) return null;
+  if (q.gate==='spent' && !ctx.orders.length) return null;
+  const specific=['worthToday','spendRegret'].includes(q.id);
+  const order=specific ? (doc?.purchaseId ? ctx.orders.find(t=>t.id===doc.purchaseId) : ctx.orders[0]) : null;
+  if (specific && !order) return null;
+  const set=x=>save({[q.id]:x,...(q.id==='skillProgress'?{skillName:ctx.skill}:{}),...(order?{purchaseId:order.id}:{})});
+  const tap=x=>set(v===x?null:x), many=x=>set(v?.includes(x)?v.filter(y=>y!==x):[...(v||[]),x]);
+  let label=q.label, body=null;
+  if (q.id==='skillProgress') label='Compared with a month ago, how are you doing at '+ctx.skill+'?';
+  if (order) label=q.label.replace('this purchase','your '+money(order.amount,true)+' purchase'+(order.note?' at '+order.note:order.category?' for '+order.category:''));
   if (q.max === 100) label += ' (1–100)';
   if (q.type === 'scale') body = html`<${Slider} label=${q.short} min=${q.max === 100 ? 1 : 0} max=${q.max || 10} step=${q.max === 100 ? 1 : .1} words=${q.words} value=${v} onChange=${set}/>`;
-  else if (q.type === 'choice') { if (q.id === 'studyHours' && !ctx.school && v == null) return null; body = html`<${Chips} label=${q.label} options=${q.options} on=${x => v === x} pick=${tap}/>`; }
+  else if (q.type==='minutes') body=html`<${Slider} label=${q.short} value=${v} min=${0} max=${1440} step=${15} format=${duration} onChange=${set}/>`;
+  else if (q.type === 'choice') { body = html`<${Chips} label=${q.label} options=${q.options} on=${x => v === x} pick=${tap}/>`; }
   else if (q.type === 'mg') body = html`<${MgField} v=${v} set=${set} type=${type}/>`;
   else if (q.type === 'tags') body = html`<${Chips} label=${q.label} options=${TAGS} on=${x => !!v?.includes(x)} pick=${many}/>`;
   else if (q.type === 'text') body = html`<${Write} rows=${1} label=${q.short} place=${q.place} value=${v} onSave=${set} onType=${type}/>`;
@@ -125,10 +134,12 @@ function Question({ q, day, doc, save, ctx, type }) {
   else if (q.type === 'top3done') { const items = lookBack(am, doc).items; if (!items.length) return null; const done = am.top3.map((_, i) => !!v?.[i]);
     body = html`<${Chips} label=${label} options=${items.map(x => [x.i, x.text])} on=${i => done[i]} pick=${i => set(done.map((d, k) => k === i ? !d : d))}/>`; }
   else if (q.type === 'met') body = html`<${MetStep} doc=${doc} save=${save} type=${type}/>`;
-  else if (q.type === 'deep') { label = v?.q || deepFor(day); body = html`<${Write} rows=${2} label=${label} place="Optional" value=${v?.a} onSave=${a => set({ q: label, a })} onType=${type}/>`; }
-  // Focus only means something on a day he studied.
-  if (q.id === 'focus' && !(doc?.studyHours > 0) && v == null) return null;
-  return html`<div class="rp-q"><p>${label}</p>${body}${q.id==='scroll' && html`<${PhoneLog} day=${day}/>`}</div>`;
+  else if (q.type === 'deep') { label = v?.q || deepFor(day,list('checkin')); body = html`<${Write} rows=${2} label=${label} place="Optional" value=${v?.a} onSave=${a => set({ q: label, a })} onType=${type}/>`; }
+  return html`<div class="rp-q">${order && html`<small>${dayDate(day)}</small>`}<p>${label}</p>
+    ${q.id==='livedValues' && html`<div class="rp-items">${list('moral').map(x=>html`<div key=${x.id}>${x.title}</div>`)}</div>`}
+    ${q.id==='rested' && doc?.rested==null && v!=null && html`<small>${doc.feel!=null && doc.energy!=null?'Average of sleep and energy':'From your earlier rating'}</small>`}
+    ${q.id==='impulseBuy' && html`<div class="rp-items">${ctx.orders.map(t=>html`<div>${t.note||t.category} · ${money(t.amount,true)}</div>`)}</div>`}
+    ${body}${q.id==='scrollMood' && html`<${PhoneLog} day=${day}/>`}</div>`;
 }
 const ThemeStep = props => QUESTIONS.filter(q => q.part === props.part && q.theme === props.step).map(q => html`<${Question} key=${q.id} q=${q} ...${props}/>`);
 
@@ -247,11 +258,17 @@ function Flow({ part, day, edit }) {
     const missed = part === 'am' && !get('checkin:pm:' + prev)?.doneAt && (start.before || prev >= start.start);
     const reading = readingFor(list('book'), list('checkin'), day, part, dayKey());
     const school = schoolOn(day, events, canvas, settings().semester);
+    const orders=list('txn').filter(t=>t.day===day && buys(t)).sort((a,b)=>b.amount-a.amount);
+    const activities=[...list('fun').map(x=>x.title),...list('habit').filter(x=>!x.archived).map(x=>x.name),...list('workout').map(x=>x.type)];
+    if(list('readlog').length) activities.push('reading');
+    const skills=['guitar','reading','coloring','running','tennis','drawing','cooking','piano','swimming','cycling','golf','basketball','lifting','painting','writing','chess'].filter(k=>activities.some(a=>new RegExp('\\b'+(k==='running'?'run(?:ning)?':k)+'\\b','i').test(a)));
+    const skill=doc?.skillName || nextSkill(skills,list('checkin'),day);
     const due = reportDue(part,day,list('checkin'),{
-      term:school, study:school, company:list('person').length, workout:f.workouts.length,
-      spent:list('txn').some(t=>t.day === day && buys(t))
+      term:school, study:true, company:!!list('person').length, workout:!!f.workouts.length,
+      spent:!!orders.length, skill:!!skill, values:!!list('moral').length
     });
-    const c = { reading, body: check, fday, due, school, follow: part === 'am' ? followups(dataFor(), fday).filter(x => x.kind === 'book' || (missed && x.kind !== 'fun')) : edit ? rateable(dataFor(), fday).slice(0, 5) : followups(dataFor(), fday), habits: [...new Set([...f.p.due.filter(isEnd), ...f.p.now])], people: peopleFor(list('person')), exams: examsFor(day, canvas, events, list('checkin')) };
+    const c = { orders, skill, reading, body: check, fday, due, school, follow: part === 'am' ? followups(dataFor(), fday).filter(x => x.kind === 'book' || (missed && x.kind !== 'fun')) : edit ? rateable(dataFor(), fday).slice(0, 5) : followups(dataFor(), fday), habits: [...new Set([...f.p.due.filter(isEnd), ...f.p.now])], people: peopleFor(list('person')), exams: examsFor(day, canvas, events, list('checkin')) };
+    if (due.some(id=>['worthToday','spendRegret'].includes(id))) c.follow=c.follow.filter(x=>x.kind!=='txn');
     const echo = part === 'pm' ? echoFor(list('moment'), list('checkin').filter(x => x.part === 'pm'), day) : null;
     const options = { reading: reading.length, body: check.ask || check.open.length || doc?.symptoms?.length, due, follow: c.follow.length, end: c.habits.length, exam: c.exams.length, echo: !!echo, top3: filled(am.top3), };
     const base = stepsFor(part, options);
@@ -326,7 +343,7 @@ const WANTED = { yes: 'Wanted, did it', partly: 'Wanted, partly did', no: 'Wante
 
 /** Timed things to read, nothing to answer. */
 function Extras({ day }) { const cal = feed('calendar')?.data?.events, box = crumblFor(day, feed('crumbl')?.data);
-  return html`${gradesDue(day, cal, feed('canvas')?.data?.events, settings().semester) && html`<${Card} title="Grades" icon="graduation-cap" c="blue" to="school/grades"><p class="rp-insight">Add new grades</p></${Card}>`}
+  return html`
     ${box && html`<${Card} title=${box.week ? `Crumbl, week of ${shortDate(box.week)}` : 'Crumbl this week'} icon="bowl-food" c="pink"><ul class="rp-cookies">${box.cookies.map(c => html`<li key=${c.name}>${https(c.image) && html`<img src=${c.image} alt="" width="44" height="44" loading="lazy"/>`}<div><b>${c.name}</b>${c.note && html`<small>${c.note}</small>`}</div></li>`)}</ul>${https(box.url) && html`<a class="link" href=${box.url} target="_blank" rel="noopener">Lineup</a>`}</${Card}>`}`; }
 function Memories({ day }) { const old = memories(list('checkin'), list('moment'), day);
   return old.length > 0 && html`${old.map(m => html`<${Card} key=${m.label} title=${`${m.label}, ${dayDate(m.day)}`} icon="notebook" c="violet"><ul class="rp-list">${m.texts.slice(0, 4).map((t, i) => html`<li key=${i}>${t}</li>`)}</ul></${Card}>`)}`; }
@@ -418,8 +435,17 @@ export function DayReport({ day, part, brief }) {
 /** Every tapped or slid answer. Typed ones are in the quotes above. */
 function Answers({ f }) {
   const tag = k => TAGS.find(t => t[0] === k)?.[1] || k, ten = v => `${one(v)}/10`;
-  const show = (q, v) => q.type === 'mg' ? `${num(v)} mg` : q.max === 100 ? v + '/100' : q.type === 'scale' || q.type === 'ten' ? ten(v) : q.type === 'hours' ? `${one(v)} h` : q.type === 'choice' ? q.options.find(o => o[0] === v)?.[1] || `${one(v)} h` : q.type === 'word' ? v : q.type === 'tags' ? v.map(tag).join(', ') : q.type === 'person' ? personName(v) : q.type === 'people' ? v.map(personName).filter(Boolean).join(', ') : q.type === 'met' || q.type === 'reached' ? v === 'yes' ? 'Yes' : 'No' : null;
-  const rows = [...QUESTIONS, ...RETIRED].map(q => { const v = f[q.part]?.[q.id]; return [q.part + q.id, ratingName(q.id,q.short), filled(v) ? show(q, v) : null]; });
+  const show = (q, v) => q.type==='minutes'?duration(v):q.type === 'mg' ? `${num(v)} mg` : q.max === 100 ? v + '/100' : q.type === 'scale' || q.type === 'ten' ? ten(v) : q.type === 'hours' ? `${one(v)} h` : q.type === 'choice' ? q.options.find(o => o[0] === v)?.[1] || `${one(v)} h` : q.type === 'word' ? v : q.type === 'tags' ? v.map(tag).join(', ') : q.type === 'person' ? personName(v) : q.type === 'people' ? v.map(personName).filter(Boolean).join(', ') : q.type === 'met' || q.type === 'reached' ? v === 'yes' ? 'Yes' : 'No' : null;
+  const rows = [...QUESTIONS, ...RETIRED].map(q => {
+    const v=f[q.part]?.[q.id];
+    let title=ratingName(q.id,q.short);
+    if(q.id==='skillProgress' && f.am?.skillName) title='Progress in '+f.am.skillName;
+    if(['worthToday','spendRegret'].includes(q.id) && f.pm?.purchaseId) {
+      const item=get(f.pm.purchaseId);
+      if(item) title+=' · '+(item.note||item.category||'Purchase')+' '+money(item.amount,true);
+    }
+    return [q.part+q.id,title,filled(v)?show(q,v):null];
+  });
   for (const r of list('relation').filter(r => r.day === f.day && r.score != null)) if (personName(r.person)) rows.push([r.id, personName(r.person), ten(r.score)]);
   for (const c of [f.am, f.pm]) for (const x of c?.symptoms || []) rows.push([c.part + x.id, x.name + ' · ' + c.part.toUpperCase(), x.rating == null ? 'Gone' : ten(x.rating)]);
   const on = rows.filter(r => filled(r[2]));

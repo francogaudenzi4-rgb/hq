@@ -73,12 +73,12 @@ export const toast = (text, undo) => toastFn({ text, undo, k: Math.random() });
 export function Toaster() { const [ts, set] = useState([]); toastFn = t => { set(x => [...x.slice(-2), t]); setTimeout(() => set(x => x.filter(y => y.k !== t.k)), t.undo ? 7000 : 2600); };
   return html`<div class="toast-wrap" role="status">${ts.map(t => html`<div class="toast" key=${t.k}><span>${t.text}</span>${t.undo && html`<button onClick=${() => { buzz(); t.undo(); set(x => x.filter(y => y.k !== t.k)); }}>Undo</button>`}</div>`)}</div>`; }
 /** A rating in 0.1 steps. Blank until touched, so a skipped question stores nothing; `prefill` only places the thumb. */
-export function Slider({ label, value, prefill, words, onChange, min = 0, max = 10, step = .1 }) {
+export function Slider({ label, value, prefill, words, onChange, min = 0, max = 10, step = .1, format }) {
   const [drag, setDrag] = useState(null), sent = useRef(value), set = drag ?? value ?? null, at = set ?? prefill ?? (min + max) / 2;
-  const word = words?.[Math.round((at - min) / (max - min) * (words.length - 1))], text = `${at.toFixed(step === 1 ? 0 : 1)}${word ? `, ${word}` : ''}`;
+  const word = words?.[Math.round((at - min) / (max - min) * (words.length - 1))], display = format ? format(at) : at.toFixed(step === 1 ? 0 : 1), text = `${display}${word ? `, ${word}` : ''}`;
   useEffect(() => { sent.current = value; }, [value]);
   const commit = v => { setDrag(null); const n = Math.round(v * 10) / 10; if (n === sent.current) return; sent.current = n; buzz(); onChange(n); };
-  return html`<div class=${`slider5${set == null ? ' unset' : ''}`}><div><b>${set == null && prefill == null ? '--' : at.toFixed(step === 1 ? 0 : 1)}</b><span>${set != null ? word : prefill != null ? 'Last time. Tap or slide' : 'Slide to rate'}</span></div>
+  return html`<div class=${`slider5${set == null ? ' unset' : ''}`}><div><b>${set == null && prefill == null ? '--' : display}</b><span>${set != null ? word : prefill != null ? 'Last time. Tap or slide' : format ? 'Slide to set time' : 'Slide to rate'}</span></div>
     <input type="range" min=${min} max=${max} step=${step} value=${at} aria-label=${label} aria-valuetext=${set == null ? `Not rated, ${text}` : text} style=${`--p:${(at - min) / (max - min) * 100}%`} onInput=${e => setDrag(+e.target.value)} onChange=${e => commit(+e.target.value)} onClick=${e => { if (value == null) commit(+e.target.value); }}/>
     ${words && html`<div class="ends" aria-hidden="true"><small>${words[0]}</small><small>${words.at(-1)}</small></div>`}</div>`;
 }

@@ -1,6 +1,7 @@
 // Answers from the morning and night reports over time. Shown on the page each one belongs to.
 import { PAIRS, pastPairs, pastTopics, NEW, pairedDays, pairStats } from './expectations.js';
-import { bookHistory, QUESTIONS, ratingQuestion, ratingName } from './report-logic.js';
+import { duration } from './screen-logic.js';
+import { restedScore, bookHistory, QUESTIONS, ratingQuestion, ratingName } from './report-logic.js';
 import { useEditing, buzz, html, useState, Sheet, Spark, Ratio, shortDate, Card, Facts, LineChart, num, dayDate } from './ui.js';
 import { list } from './store.js'; import { mean } from './data.js';
 import { weekday, dayKey } from './logic.js';
@@ -8,6 +9,10 @@ const current = new Set(QUESTIONS.map(q=>q.id));
 const OF10 = ', out of 10', LEVEL = { none: 0, some: 1, 'a little': 1, 'a lot': 2 };
 /** key -> [name, what it is, the report it comes from] */
 export const ANSWERS = {
+  rested:['Morning rest','Rested'+OF10,'am'],
+  soloMinutes:['Time wanted alone','Minutes','am'],
+  exerciseMood:['Desire to exercise','Exercise'+OF10,'am'],
+  scrollMood:['Scrolling satisfaction','Satisfaction'+OF10,'pm'],
   ...Object.fromEntries([...NEW,...pastTopics].map(q=>[q.id,[q.short,q.short+(q.max===100?', out of 100':OF10),q.part]])),
   dreamRecall: ['Dream recall', 'Dream recall' + OF10, 'am'],
   noise: ['Expected noise', 'Expected noise' + OF10, 'am'],
@@ -58,6 +63,18 @@ export function topWeekday(map) {
   const all = [...by].filter(([, v]) => v.length > 1).map(([w, v]) => [NAMES[w], mean(v)]).sort((a, b) => b[1] - a[1]);
   return all.length > 1 && all[0][1] > all[1][1] ? { name: all[0][0], avg: all[0][1] } : null;
 }
+export function SkillTrends() {
+  const groups=new Map();
+  for(const c of list('checkin')) if(c.skillName && Number.isFinite(c.skillProgress)){
+    if(!groups.has(c.skillName)) groups.set(c.skillName,[]);
+    groups.get(c.skillName).push({x:dayDate(c.day),day:c.day,y:c.skillProgress});
+  }
+  return [...groups].map(([skill,points])=>html`<${Card} key=${skill} title=${'Progress in '+skill} c="violet" icon="chart-line">
+    <small>Compared with a month earlier · 5 is unchanged</small>
+    <${LineChart} label=${skill} points=${points.sort((a,b)=>a.day.localeCompare(b.day)).slice(-30)} format=${v=>num(v,1)+'/10'} height=${80}/>
+  </${Card}>`);
+}
+
 export function BookTrends() {
   const checks = list('checkin');
   const books = list('book').map(b => ({ ...b, history: bookHistory(checks, b.id) })).sort((a,b)=>Number(!!b.history.length)-Number(!!a.history.length));
@@ -76,7 +93,7 @@ export function BookTrends() {
 export function Predictions({ day }) {
   const checks = list('checkin');
   const [choice, setChoice] = useState(null);
-  const groups = [...PAIRS,...pastPairs].map(pair => ({pair, rows:pairedDays(checks,pair).filter(r=>!day || r.day === day).slice(-30)})).filter(g=>g.rows.length);
+  const groups = (day?[...PAIRS,...pastPairs]:PAIRS).map(pair => ({pair, rows:pairedDays(checks,pair).filter(r=>!day || r.day === day).slice(-30)})).filter(g=>g.rows.length);
   if (!groups.length) return !day
     ? html`<${Card} title="Expected vs. actual" icon="chart-line" c="cyan"><${LineChart} points=${[]} label="Matched days" height=${92}/></${Card}>` : null;
   if (day) return html`<${Card} title="Morning vs. tonight" icon="chart-line" c="cyan">
@@ -111,14 +128,15 @@ export function trendGroups(keys, checks, day, count) {
 }
 
 export function trendRows(page, keys, title, c, count) {
-  const checks = list('checkin');
-  const all = page ? [...keys,...[...NEW,...pastTopics].filter(q=>q.page===page).map(q=>q.id)] : keys.length ? keys : Object.keys(ANSWERS);
+  const checks = list('checkin').map(c=>c.part==='am'?{...c,rested:restedScore(c)}:c);
+  const all = (page ? [...keys,...NEW.filter(q=>q.page===page).map(q=>q.id)] : keys.length ? keys : Object.keys(ANSWERS)).filter(k=>current.has(k));
   return trendGroups(all,checks,dayKey(),count).map((group,i)=>group.length
     ? html`<${TrendGrid} key=${title+i} keys=${group} checks=${checks} title=${title} c=${c}/>` : null);
 }
 
 function formatAnswer(key, v) {
   if (v == null) return '—';
+  if (key==='soloMinutes') return duration(v);
   if (key === 'phoneBed') return ['None','Some','A lot'][v];
   return num(v,1)+(key==='dayGuess'?'/100':key==='caffeineMg'?' mg':key==='studyHours'?' h':'/10');
 }
@@ -148,8 +166,9 @@ function TrendDetail({item:{key,map,days},editing}) {
   const latest = map.get(days.at(-1)), previous = map.get(days.at(-2));
   return html`<div class="c-blue">
     <${Prompt} id=${key} part=${ANSWERS[key][2]}/>
+    ${key==='rested' && html`<small>Earlier days use the average of sleep and energy, or the one rating recorded.</small>`}
     <div class="hq-reading"><${LineChart} key=${key} label=${ANSWERS[key][0]} points=${days.map(d => ({x:dayDate(d), y:map.get(d)}))} format=${fmt} height=${112}/></div>
     ${editing && days.length>0 && html`<a class="chip" href=${'#/report/'+ANSWERS[key][2]+'/'+days.at(-1)+'/edit'}>Edit latest report · ${dayDate(days.at(-1))}</a>`}
-    ${map.size > 1 && html`<${Facts} items=${[[key === 'phoneBed' ? num(mean([...map.values()]),1)+'/2' : fmt(mean([...map.values()])), 'All-time avg'], [(latest > previous ? '+' : '') + num(latest-previous,1), 'vs. last'], top && [top.name, 'Highest avg']]}/>`}
+    ${map.size > 1 && html`<${Facts} items=${[[key === 'phoneBed' ? num(mean([...map.values()]),1)+'/2' : fmt(mean([...map.values()])), 'All-time avg'], [(latest>previous?'+':latest<previous?'−':'')+(key==='soloMinutes'?duration(Math.abs(latest-previous)):num(Math.abs(latest-previous),1)), 'vs. last'], top && [top.name, 'Highest avg']]}/>`}
   </div>`;
 }

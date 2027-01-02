@@ -123,7 +123,7 @@ function Overview() {
   const all = schoolItems(canvas?.data?.events, cal?.data?.events, today), open = all.filter(x => !isDone(x));
   const names = [...new Set([...all.map(x => x.course), ...list('course').map(c => c.name)].filter(Boolean))].sort();
   const color = course => course ? HUES[names.indexOf(course) % HUES.length] : 'var(--ink-2)';
-  const ratings = trendRows("school", ['focus', 'studyHours', 'nerves', 'learning', 'challenge'], "Focus and studying", "blue", 3);
+  const ratings = trendRows("school", ['studyHours','challenge'], "Studying", "blue", 3);
   return html`<${Page} title="School" editable back="more" sub=${feed('canvas')?.error ? 'Canvas is not updating' : null} synced=${syncedOldest('canvas', 'calendar')}>
     <${Semester} events=${cal?.data?.events} today=${today}/>
     ${(canvas?.data || cal?.data || all.length > 0) && html`<${Exams} open=${open}/><${Workload} all=${all} today=${today} color=${color}/>`}

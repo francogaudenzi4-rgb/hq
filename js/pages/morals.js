@@ -20,7 +20,7 @@ export default function Morals() {
     else add('moral', { title });
     reset();
   };
-  const ratings = trendRows(null, ['confidenceToday', 'livedValues'], "Living your morals", "pink", 1);
+  const ratings = trendRows(null, ['livedValues'], "Living your morals", "pink", 1);
   return html`<${Page} title="Morals" editable back="more">
     <${Card} title="My values" icon="heart" c="pink" cls="wide">
       <form onSubmit=${save} style="display:flex;gap:8px">

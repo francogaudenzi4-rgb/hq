@@ -37,10 +37,10 @@ const topics = [
   ['me','direction','Next move','How sure are you of the next step toward your biggest goal?',5,'am'],
   ['me','future','Future plans','How much did you do today for the life you want in a year?',5],
   ['me','hardGoal','Taking on a challenge','How hard did you push yourself beyond what you usually do?',5],
-  ['money','worthToday','Value for money','How happy are you with what you got for your money today?',2,'spent',quality],
+  ['money','worthToday','Value for money','How satisfied are you with this purchase?',2,'spent',quality],
   ['money','impulseBuy','Impulse spending','How much of today’s spending was on things you hadn’t planned to buy?',3,'spent',['None','A little','Half','Most','All']],
   ['money','buyAgain','Would buy again','How likely would you be to make today’s biggest purchase again?',4,'spent',['No way','Unlikely','Maybe','Likely','Definitely']],
-  ['money','spendRegret','Purchase regret','How much do you regret anything you bought today?',5,'spent'],
+  ['money','spendRegret','Purchase regret','How much do you regret this purchase?',5,'spent'],
   ['school','recall','Remembering class','How much of your last study session could you explain without notes?',4,'term'],
   ['school','classReady','Class preparation','How prepared do you feel for your next class?',4,'term'],
   ['school','studyMethod','Study method','How well did the way you studied work today?',3,'study',quality],
@@ -72,9 +72,9 @@ const allForecasts = allPairs.filter(p=>p.ask).map(p=>({
   type:'scale',max:p.max,every:p.max === 100 ? 1 : 4
 }));
 export const actualLoad = {page:'todo',id:'actualLoad',short:'Busyness · actual',label:'How busy did today end up being?',part:'pm',theme:'time',type:'scale',every:1,words:['Wide open','Light','Steady','Busy','Packed']};
-export const PAIRS = allPairs.filter(p=>p.id !== 'learning');
-export const EXTRA = allTopics.filter(q=>q.id !== 'friendTrust');
-export const FORECASTS = allForecasts.filter(q=>q.id !== 'learnGuess');
+export const PAIRS = allPairs.filter(p=>['day','pace','stress'].includes(p.id));
+export const EXTRA = allTopics.filter(q=>["phoneBored","friendSelf","worthToday","impulseBuy","spendRegret","studyMethod","explain","form","effort","fuel","selfTrust"].includes(q.id));
+export const FORECASTS = allForecasts.filter(q=>PAIRS.some(p=>p.am===q.id));
 export const pastPairs = allPairs.filter(p=>!PAIRS.includes(p));
 export const pastTopics = [...allTopics,...allForecasts].filter(q=>!EXTRA.includes(q) && !FORECASTS.includes(q));
 export const NEW = [...EXTRA,...FORECASTS,actualLoad];

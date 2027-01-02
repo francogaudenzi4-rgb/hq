@@ -251,7 +251,7 @@ export default function Fun({ arg }) {
     return html`<${Page} title=${place === 'books' ? 'Books' : 'Movies'} back="fun" editable>${content}<${QuoteLine} place=${place}/></${Page}>`;
   }
   if (spec && place !== 'ai') return html`<${IdeaPage} key=${own.id} f=${own} spec=${spec} logs=${logs} editing=${editing}/>`;
-  const ratings = trendRows("fun", ['scroll', 'downtime', 'progress', 'meaning', 'interruptions', 'creative', 'play'], "Free time", "violet", 3);
+  const ratings = trendRows("fun", ['meaning','interruptions'], "Free time", "violet", 3);
   return html`<${Page} title="Fun" back="more" editable sub=${html`<${Count} value=${month} format=${v => num(Math.round(v))}/> this month`}>
     <${Things} ideas=${ideas} logs=${logs} editing=${editing} focus=${arg === 'add'} onOpen=${f => setSheet({ type: 'idea', f })}/>
     ${ratings[0]}<${Picker} pool=${pool} doneToday=${doneToday} onMovie=${id => { const m = movies.find(x => x.ids.includes(id)); if (m) markSeen(m); }}/>

@@ -116,13 +116,13 @@ export default function Screen() {
   const parts=apps.slice(0,6).map((a,i)=>({label:a.name,value:a.minutes,color:'var(--'+colors[i]+')'}));
   const other=total-parts.reduce((sum,p)=>sum+p.value,0);
   if(other) parts.push({label:'Other time',value:other,color:'var(--ink-3)'});
-  const matched=rows.filter(Boolean).map(r=>({...r,scroll:get('checkin:pm:'+r.day)?.scroll})).filter(r=>Number.isFinite(r.scroll));
+  const matched=rows.filter(Boolean).map(r=>({...r,scroll:get('checkin:pm:'+r.day)?.scrollMood})).filter(r=>Number.isFinite(r.scroll));
   const byScroll=high=>duration(mean(matched.filter(r=>(r.scroll>=6)===high).map(r=>r.minutes)));
   const avg=mean(week.map(r=>r.minutes));
   const prior=rows.slice(0,7).filter(Boolean), diff=avg-mean(prior.map(r=>r.minutes));
   const lead=apps[0]?.minutes?apps[0]:null;
   const options=keys.filter(d=>d>=(settings().startDay||'') || d===today).reverse();
-  const ratings = trendRows("screen", ['scroll','phoneBed','distractions'], "Phone habits", "violet", 2);
+  const ratings = trendRows("screen", ['scrollMood','phoneBed'], "Phone habits", "violet", 2);
   return html`<${Page} title="Screen Time" back="more" synced=${last?new Date(last.at).toISOString():null} editable>
     ${editing && html`<${Card} title="Daily target" icon="target" cls="wide"><form class="form" onSubmit=${e=>{e.preventDefault();const n=e.currentTarget.elements.limit.value;saveSettings({phoneLimit:n?+n:null});buzz();toast('Target saved');}}>
       <${Field} label="Minutes · blank for none"><input type="number" inputmode="numeric" min="1" max="1440" name="limit" defaultValue=${limit??''}/></${Field}><button class="btn soft">Save target</button></form></${Card}>`}
@@ -150,10 +150,10 @@ export default function Screen() {
         ${lead && html`<small style="overflow-wrap:anywhere">Top logged app · ${lead.name} · ${lead.days}/${week.length} logged days</small>`}
         ${parts.map(p=>html`<div class="row"><div style="overflow-wrap:anywhere"><b style=${'color:'+p.color}>${p.label}</b></div><b>${duration(p.value)}</b><small>${num(100*p.value/total)}%</small></div>`)}` : html`<${LineChart} points=${[]} label="App time" height=${90}/>`}
     </${Card}>
-    <${Card} title="Phone time by scrolling rating" icon="chart-line" c="violet" info="Average phone use on matched nights in the last 14 days, grouped by your mindless scrolling rating.">
+    ${matched.length>0 && html`<${Card} title="Phone time and scrolling satisfaction" icon="chart-line" c="violet" info="Average phone use on matched nights in the last 14 days, grouped by your satisfaction with scrolling.">
       <${Facts} items=${[[byScroll(false),'Below 6/10'],[byScroll(true),'6/10 or more'],[matched.length,'Matched days']]}/>
-      <${LineChart} label="Phone time on rated days" format=${duration} points=${matched.map(r=>({x:dayDate(r.day)+' · scroll '+r.scroll+'/10',y:r.minutes}))} height=${92}/>
-    </${Card}>
+      <${LineChart} label="Phone time on rated days" format=${duration} points=${matched.map(r=>({x:dayDate(r.day)+' · satisfaction '+r.scroll+'/10',y:r.minutes}))} height=${92}/>
+    </${Card}>`}
     ${ratings[1]}
     ${open==='opens' && html`<${OpenEditor} day=${day} events=${dayEvents} apps=${editorApps} close=${()=>show(false)}/>`}
     ${open==='visits' && html`<${Visits} day=${day} items=${auto.get(day)?.sessions||[]} close=${()=>show(false)}/>`}

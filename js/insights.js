@@ -1,7 +1,7 @@
 // Pure stats over plain doc arrays, keyed by kind. No DOM, no store, so node can test it.
 // Everything is indexed once into Maps, so per-day loops never scan a list.
 import { counted as countedRows, dailySpend, isSpend, monthSpend, netWorthSeries, spentIn } from './finance.js';
-import { TAGS } from './report-logic.js';
+import { TAGS, restedScore } from './report-logic.js';
 import { exerciseMinutes, addDays, daysBetween, weekday, lastDays, toDate, checkId, habitStats, dayProgress, compare, sum, avg } from './logic.js';
 
 export const KINDS = ['habit', 'check', 'water', 'sleep', 'workout', 'weight', 'checkin', 'nutrition', 'steps', 'readlog'];
@@ -129,9 +129,9 @@ export function findings(raw, today) {
 
   const days = [...trackedDays(data, today)];
   const compared = (id, icon, c, min, text) => { if (c && Math.abs(c.withIt - c.without) >= min) add(id, icon, text(c), `${c.n} days`, .4 + Math.min(.4, Math.abs(c.withIt - c.without) / min / 10)); };
-  const energy = meanBy(data.checkin, c => c.energy), pair = (a, b) => `${a}/10, not ${b}.`;
+  const energy = meanBy(data.checkin, c => c.part==='pm' ? null : restedScore(c)), pair = (a, b) => `${a}/10, not ${b}.`;
   compared('sleep-energy', 'lightning', compare(days, d => sleep.get(d) >= 8, d => sleep.has(d) ? energy.get(d) : null), .8,
-    c => `8+ h sleep: energy ${pair(fmt(c.withIt, 1), fmt(c.without, 1))}`);
+    c => `8+ h sleep: morning rest ${pair(fmt(c.withIt, 1), fmt(c.without, 1))}`);
 
   // Ratings from the morning and night reports. Each side needs 5 answered days.
   const paired = (id, icon, rows, key, yes, known, text) => { const m = meanBy(rows, c => c[key]); compared(id, icon, compare([...m.keys()].filter(known), yes, d => m.get(d)), .8, c => text(pair(fmt(c.withIt, 1), fmt(c.without, 1)))); };
@@ -170,7 +170,8 @@ export function findings(raw, today) {
   if (slept >= 72) add('sleep-total', 'bed', `${fmt(slept / 24, 1)} days asleep`, `${fmt(slept)} h`, .36);
   if (pages >= 50) add('read-total', 'book-open', `${fmt(pages)} pages read`, 'In all', .34);
   if (ticks >= 100) add('tick-total', 'check-circle', `${fmt(ticks)} habits done`, 'In all', .33);
-  const perfect = [...pct.values()].filter(p => p === 100).length; if (perfect) add('perfect', 'star', `${perfect} perfect ${perfect === 1 ? 'day' : 'days'}`, `${perfect}/${pct.size} days`, .4);
+  const habitDate=d=>toDate(d).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+  const perfect = [...pct.values()].filter(p => p === 100).length; if (perfect) add('perfect', 'star', pct.size===1 && keys[0]===addDays(today,-1) ? 'You finished every habit due yesterday' : `All habits completed on ${perfect}/${pct.size} days`, `${pct.size===1?habitDate(keys[0]):habitDate(keys[0])+' – '+habitDate(keys.at(-1))}`, .4);
   const beds = (data.sleep || []).filter(s => s.bed && s.day > addDays(today, -14)).map(s => { const t = new Date(s.bed); return (t.getHours() * 60 + t.getMinutes() + 720) % 1440; });
   if (beds.length >= 5) { const m = (Math.round(avg(beds)) + 720) % 1440, h = Math.floor(m / 60); add('bedtime', 'moon', `Usual bedtime: ${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`, '2-week average', .35); }
 
@@ -186,7 +187,7 @@ export function findings(raw, today) {
   calm('workout-stress', d => moved.get(d) > 0, 'Exercise days');
   calm('sleep-stress', d => sleep.get(d) >= 8, '8+ h sleep', d => sleep.has(d));
   versus('rating-week', 'star', rating, 4, (g, up) => `Day ratings ${up ? 'up' : 'down'} ${fmt(g)}`);
-  versus('energy-week', 'lightning', energy, .8, (g, up) => `Energy ${up ? 'up' : 'down'} ${fmt(g, 1)}`);
+  versus('energy-week', 'lightning', energy, .8, (g, up) => `Morning rest ${up ? 'up' : 'down'} ${fmt(g, 1)}`);
   versus('stress-week', 'brain', stress, .8, (g, up) => `Stress ${up ? 'up' : 'down'} ${fmt(g, 1)}`);
   versus('food-week', 'bowl-food', wholeDays(cal), 100, (g, up) => `${fmt(g)} ${up ? 'more' : 'fewer'} calories a day`);
 
@@ -228,7 +229,7 @@ export function daySeries(raw, today) {
   const zeros = m => { if (m.size) for (const d of tracked) if (!m.has(d)) m.set(d, 0); return m; };
   return {
     sleep: sumBy(data.sleep, s => s.hours), water: sumBy(data.water, w => w.oz), exercise: zeros(exerciseMinutes(data.workout, data.steps)),
-    calories: sumBy(data.nutrition, n => n.calories), rating: sumBy(pms, c => c.rating), energy: meanBy(data.checkin, c => c.energy),
+    calories: sumBy(data.nutrition, n => n.calories), rating: sumBy(pms, c => c.rating), energy: meanBy(data.checkin, c => c.part==='pm' ? null : restedScore(c)),
     stress: sumBy(pms, c => c.stress), habits: sumBy(data.check, () => 1), spending: zeros(dailySpend(data.txn || [])),
     steps: sumBy(data.steps, s => s.steps),
   };
@@ -313,7 +314,7 @@ export function lifeBalance(raw, today) {
       rating('Body feel', 'body', (data.checkin || []).filter(c => c.part === 'am'))]],
     ['Mind', [
       average('Day rating', v.rating, 100, a => `${fmt(a)}/100`),
-      rating('Energy', 'energy'),
+      rating('Morning rest','rested',(data.checkin||[]).filter(c=>c.part==='am').map(c=>({...c,rested:restedScore(c)}))),
       stress == null ? null : part('Calm', (11 - stress) / 10, `stress ${fmt(stress, 1)}/10`)]],
     ['Money', [spending(), saving(), worth()]],
     ['People', [

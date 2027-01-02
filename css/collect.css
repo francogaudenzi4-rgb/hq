@@ -1,4 +1,4 @@
 /* rotating questions in the reports; the question and chips use .rp-q from report.css */
-.cl-q+.cl-q{margin-top:10px}
+.grade-check{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid #ffffff24}.grade-check .split{grid-template-columns:repeat(2,minmax(0,1fr))}.grade-check :is(input,select){min-width:0;width:100%;font-size:16px;min-height:44px}.cl-q+.cl-q{margin-top:10px}
 .cl-add{display:flex;align-items:center;gap:8px}.cl-add input{flex:1;min-width:0;min-height:48px;border-radius:16px;background:#0000004d;border-color:#ffffff2e}.cl-add .icon-btn{width:44px;height:44px;background:#ffffff1f}.cl-add .icon-btn:disabled{opacity:.35}
 .cl-added{list-style:none;padding:0;display:grid;gap:4px}.cl-added li{display:flex;align-items:center;gap:6px;font-size:14px;overflow-wrap:anywhere}.cl-added .ic{color:var(--gold)}

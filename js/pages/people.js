@@ -134,7 +134,7 @@ function Mine({ people, editing, onOpen, onAdd }) {
   const rows = [...people].sort((a, b) => a.name.localeCompare(b.name)), others = rows.filter(p => !p.special);
   const work = workOn({ people: rows, scores: mine, moments: list('moment'), today: day });
   const now = p => closeness(mine, p.id, day).now;
-  const ratings = trendRows("people", ['outgoing', 'socialEnergy', 'connection', 'support', 'aloneTime', 'heard', 'belong'], "Social life", "pink", 3);
+  const ratings = trendRows("people", ['outgoing','soloMinutes'], "Social life", "pink", 3);
   return html`<${Scores} rows=${rows} scores=${mine} day=${day} onOpen=${onOpen}/>
     ${rows.filter(p => p.special).map(p => html`<${Card} key=${p.id} cls="wide pp-partner" c="pink" to=${'people/' + p.id}>
       <${Face} p=${p}/><h2>${p.name}</h2><div class="pp-head"><${Badge} v=${now(p)}/><${Tiny} scores=${mine} p=${p} day=${day}/></div></${Card}>`)}

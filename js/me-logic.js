@@ -1,5 +1,6 @@
 // Pure rules for the About you page. No browser APIs, so node can test them.
 import { addDays, avg, countsFrom, daysBetween, keyOf, lastDays, toDate, weekday } from './logic.js';
+import { restedScore } from './report-logic.js';
 import { dailySpend, merchantOf } from './finance.js';
 
 const n0 = v => Math.round(v).toLocaleString('en-US'), n1 = v => (Math.round(v * 10) / 10).toLocaleString('en-US');
@@ -18,7 +19,7 @@ export const METRICS = {
   slept: { label: 'How well you slept', icon: 'moon', good: 1, min: .8, max: 10, show: of10, up: 'better sleep', down: 'worse sleep' },
   steps: { label: 'Steps', icon: 'person-simple-walk', good: 1, min: 800, show: n0, up: 'more steps', down: 'fewer steps', tip: 'Take a 15 minute walk after a meal.' },
   exercise: { label: 'Exercise', icon: 'fire', good: 1, min: 8, show: v => `${n0(v)} min`, up: 'more exercise', down: 'less exercise', tip: 'Pick a time for 20 minutes of moving.' },
-  energy: { label: 'Energy', icon: 'lightning', good: 1, min: .8, max: 10, show: of10, up: 'more energy', down: 'less energy' },
+  energy: { label: 'Morning rest', icon: 'lightning', good: 1, min: .8, max: 10, show: of10, up: 'feeling more rested', down: 'feeling less rested' },
   stress: { label: 'Stress', icon: 'brain', good: -1, min: .8, max: 10, show: of10, up: 'more stress', down: 'less stress' },
   focus: { label: 'Focus', icon: 'brain', good: 1, min: .8, max: 10, show: of10, up: 'better focus', down: 'worse focus' },
   study: { label: 'Time studying', icon: 'graduation-cap', good: 1, min: .5, show: hrs, up: 'more time studying', down: 'less time studying' },
@@ -46,7 +47,7 @@ export function dayRows(raw, today) {
     return {
       day, hours: r.hours ?? am.hours ?? null, bed: r.bed ?? null, next: by.get(addDays(day, 1))?.hours ?? null, stepGoal: raw.settings?.stepGoal || null,
       steps: total(r.steps), exercise: total(r.exercise ?? (health && day >= firstMove ? 0 : null)), spent: total(r.spent ?? (day >= firstBuy ? 0 : null)),
-      rating: pm.rating ?? null, slept: am.feel ?? null, energy: mean([am.energy, pm.energy]), stress: pm.stress ?? null, focus: pm.focus ?? null, study: pm.studyHours ?? null,
+      rating: pm.rating ?? null, slept: am.feel ?? null, energy: restedScore(am) ?? pm.energy ?? null, stress: pm.stress ?? null, focus: pm.focus ?? null, study: pm.studyHours ?? null,
       outgoing: pm.outgoing ?? null, fun: pm.up?.includes('fun') || r.did ? 1 : pm.up || pm.down ? 0 : null, scroll: pm.scroll ?? null, caffeine: pm.caffeineMg ?? null,
       phone: am.phoneBed ?? null, people: r.met || pm.with?.length ? 1 : pm.with ? 0 : null, best: pm.best?.trim() || null,
     };

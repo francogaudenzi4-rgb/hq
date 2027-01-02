@@ -1,5 +1,5 @@
 import { html, Ratio, useState, Icon, Card, Sheet, Page, Field, Seg, Bars, LineChart, Donut, Rings, Heat, Gauge, Count, Meter, Facts, useEditing, toast, buzz, burst, num, shortDate, dayDate, go } from '../ui.js';
-import { useStore, list, get, add, put, patch, remove, settings, saveSettings, syncedOldest } from '../store.js';
+import { useStore, list, get, healthReading, add, put, patch, remove, settings, saveSettings, syncedOldest } from '../store.js';
 import { keyOf, dayKey, addDays, lastDays, toDate, sum } from '../logic.js';
 import { findings, weekStart, isRun, predict5k, weightTrend, sleepDebt } from '../insights.js';
 import { bodyHistory } from '../report-logic.js';
@@ -116,7 +116,7 @@ function Exercise({ day }) {
       ${mins.size > 0 && html`<${Bars} label="Exercise minutes a day by type, last 14 days, line at 30" format=${v => `${num(v)} min`} goal=${30} bars=${keys.map(d => ({ label: letter(d), full: `${dayDate(d)} ${all.filter(w => w.day === d).map(w => w.type).join(', ')}`, value: mins.get(d) ?? null, hi: d === day, parts: parts(d) }))}/><div class="legend"><span>Line: 30 min</span></div>`}
       ${shown.length ? shown.map(w => html`<div class="row" key=${w.id}><span class="dot"><${Icon} n=${typeOf(w.type)[1]} fill/></span><div><b>${w.type}, ${dayDate(w.day)}</b><small>${details(w)}</small></div></div>`) : html`<p class="quiet">From Apple Health</p>`}${all.length > 3 && html`<button class="link" onClick=${() => { buzz(); setEvery(!every); }}>${every ? 'Show fewer' : `Show all ${Math.min(all.length, 60)}`}</button>`}</${Card}>
     <${Card} half title="By type, 30 days" icon="chart-donut" c="lime">${byType.length ? html`<${Donut} size=${126} parts=${byType} center=${num(sum(byType.map(p => p.value)))} sub="minutes" format=${v => `${num(v)}`} label="Minutes by exercise type, last 30 days"/><div class="legend hx-center">${byType.map(p => html`<span><i style=${`background:${p.color}`}></i>${p.label}</span>`)}</div>` : html`<p class="quiet">No workouts yet</p>`}</${Card}>
-    <${Card} half title="Active days" icon="fire" c="lime"><${Heat} cells=${cells} label="Last 13 weeks"/><${Facts} items=${[[`${cells.filter(c => c.level > 0).length}/${cells.filter(c => c.level != null).length}`, 'days active']]}/></${Card}>`;
+    <${Card} cls="wide" title="Days with exercise" icon="fire" c="lime"><${Heat} cells=${cells} label="Last 13 weeks"/><${Facts} items=${[[`${cells.filter(c => c.level > 0).length}/${cells.filter(c => c.level != null).length}`, 'days active']]}/></${Card}>`;
 }
 
 function Running({ day }) {
@@ -201,7 +201,14 @@ function FoodEditor({today,onClose,readings}) {
   const [day,select]=useState(today), yesterday=addDays(today,-1);
   const kind=readings?'readingFix':'nutritionFix', id=kind+':'+day, old=get(id)?.fields || {};
   const shown=READINGS.filter(([source,k])=>get(source+':'+day)?.[k]!=null || old[k]!=null);
-  const current=readings?Object.fromEntries(shown.map(([source,k])=>[k,get(source+':'+day)?.[k]])):list('nutrition').find(r=>r.day===day);
+  const automatic=k=>healthReading(readings?shown.find(x=>x[1]===k)[0]:'nutrition',day,k);
+  const restore=k=>{
+    const fields={...get(id)?.fields};
+    delete fields[k];
+    if(Object.keys(fields).length) put(kind,id,{day,fields});
+    else if(get(id)) remove(id);
+    buzz(); toast('Using Apple Health');
+  };
   const inputs=readings?shown.map(([source,...field])=>field):NUTRIENTS;
   const save=e=>{
     e.preventDefault();
@@ -219,9 +226,10 @@ function FoodEditor({today,onClose,readings}) {
   return html`<${Sheet} title=${readings?'Correct readings':'Correct nutrition'} onClose=${onClose}>
     <div class="chips">${[today,yesterday].filter(d=>startInfo().before || d>=startInfo().start).map(d=>html`<button class="chip" aria-pressed=${d===day} onClick=${()=>{buzz(); select(d);}}>${d===today?'Today':'Yesterday'} · ${dayDate(d)}</button>`)}</div>
     <form class="form" key=${day} onSubmit=${save}>
-      <small>Clear a correction to use Apple Health.</small>
-      <div class="hq-fields">${inputs.map(([k,title,u])=>html`<${Field} label=${title+' · '+u} hint=${old[k]!=null?'Corrected':''}>
-        <input name=${k} type="number" min=${k==='lb'?0.1:0} max=${k==='hours'?24:undefined} step=${['steps','flights'].includes(k)?1:'any'} inputmode="decimal" defaultValue=${old[k]??''} placeholder=${String(current?.[k]??'—')}/></${Field}>`)}</div>
+      <small>Enter a number to override Apple Health.</small>
+      <div class="hq-fields">${inputs.map(([k,title,u])=>html`<div class="health-field" key=${k+':'+(old[k]??'auto')}><${Field} label=${title+' · '+u} hint=${(old[k]!=null?'Manual · ':'')+'Health '+(automatic(k)==null?'—':num(automatic(k),2)+' '+u)}>
+        <input name=${k} type="number" min=${k==='lb'?0.1:0} max=${k==='hours'?24:undefined} step=${['steps','flights'].includes(k)?1:'any'} inputmode="decimal" defaultValue=${old[k]??''} placeholder=${String(automatic(k)??'—')}/></${Field}>
+        ${old[k]!=null && html`<button class="link" type="button" aria-label=${"Use Health for "+title} onClick=${()=>restore(k)}>Use Health</button>`}</div>`)}</div>
       ${inputs.length?html`<button class="btn">${readings?'Save readings':'Save nutrition'}</button>`:html`<p>No synced readings</p>`}
     </form></${Sheet}>`;
 }
@@ -257,7 +265,7 @@ export default function Health() {
   const oz = sum(list('water').filter(w => w.day === day).map(w => w.oz)), hours = get('sleep:' + day)?.hours ?? get('checkin:am:' + day)?.hours ?? null;
   const linked = ['weight', 'sleep', 'workout', 'nutrition', 'steps'].some(kind => list(kind).some(d => d.source === 'health'));
   const foodDay=keyOf(new Date());
-  const ratings = trendRows("health", ['feel', 'energy', 'body', 'moveReady', 'attention', 'unplug', 'caffeineMg', 'phoneBed', 'dreamRecall', 'wakeEase', 'decisions'], "How you felt", "red", 4);
+  const ratings = trendRows("health", ['rested','exerciseMood','caffeineMg','phoneBed','dreamRecall','wakeEase','stress'], "How you felt", "red", 4);
   return html`<${Page} title="Health" editable synced=${syncedOldest('shortcut_1', 'shortcut_2')} sub=${found?.text}>
     <${Manage} onOpen=${setSheet}/><${Summary} day=${day} oz=${oz} hours=${hours} onGoal=${setSheet}/>
     ${!linked && html`<button class="card wide hx-link" onClick=${() => go('settings/health')}><${Icon} n="link" size=${16}/><span>Connect Apple Health</span><${Icon} n="caret-right" size=${13}/></button>`}

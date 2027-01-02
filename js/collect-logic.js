@@ -33,37 +33,37 @@ const untouched = c => reading(c).filter(b => { const last = c.readlogs.filter(l
 /** People not marked as seen for two weeks, longest ago first. */
 const slipping = c => c.habits.filter(h => !h.archived && h.total >= 14 && h.kept / h.total < .5).sort((a, b) => a.kept / a.total - b.kept / b.total).slice(0, 4);
 const washDue = c => { const last = c.washDays.at(-1); return !last || daysBetween(last, c.day) >= (usualGap(c.washDays) ?? 7); };
-// Fridays the report already links to the grades page.
-const gradesOld = c => c.schoolOn && new Date(c.day + 'T12:00').getDay() !== 5 && (!c.gradesDay || daysBetween(c.gradesDay, c.day) >= 14);
+// Check the latest term once a week.
+const gradesOld = c => c.schoolOn && (!c.gradesDay || daysBetween(c.gradesDay, c.day) >= 7);
 
 const Q = (id, section, every, type, text, target, x = {}) => ({ id, section, every, type, text, target, ...x, when: x.when || (x.pool && (c => x.pool(c).length > 0)) });
 /**
  * Every question. `every` = days between asks. `pool` = what it can be about, taken in turn; {name} in the text is that thing.
  * `have` = how much that part of the app holds, so empty parts go first. `am` = may also be asked in the morning. `lead` goes before a to-do.
  */
-export const COLLECT = [
+export const ideaCatalog = [
   Q('todo', 'todo', 2, 'text', 'Anything for your to-do list?', 'todo', { am: true, place: 'Return the package', have: c => open(c).length }),
-  Q('stale', 'todo', 10, 'choice', 'Still need “{name}”?', 'stale', { am: true, pool: c => open(c).filter(t => t.created && daysBetween(t.created.slice(0, 10), c.day) >= 14).map(named), options: () => [['keep', 'Keep it'], ['done', 'Did it'], ['drop', 'Drop it']], have: c => open(c).length }),
+  Q('stale', 'todo', 7, 'choice', 'Still need to do “{name}”?', 'stale', { am: true, pool: c => open(c).filter(t => t.created && daysBetween(t.created.slice(0, 10), c.day) >= 14).map(named), options: () => [['keep', 'Keep it'], ['done', 'Did it'], ['drop', 'Drop it']], have: c => open(c).length }),
   Q('wish', 'shopping', 3, 'text', 'Anything for your wish list?', 'wish', { am: true, place: 'Something you want to buy', have: c => (c.wishes || []).length }),
-  Q('laundry', 'laundry', 2, 'choice', 'Did you do laundry?', 'laundry', { when: washDue, options: c => [['today', 'Today'], c.day !== c.startDay && ['yesterday', 'Yesterday'], ['no', 'Not yet']].filter(Boolean), have: c => c.washDays.length }),
+  Q('laundry', 'laundry', 4, 'choice', 'Have you done laundry?', 'laundry', { when: washDue, options: c => [['today', 'Today'], c.day !== c.startDay && ['yesterday', 'Yesterday'], ['no', 'Not yet']].filter(Boolean), have: c => c.washDays.length }),
   Q('recipe', 'cooking', 3, 'text', 'Something to bake or cook?', 'recipe', { am: true, place: 'Banana bread', have: c => cooking(c)?.items?.length || 0 }),
-  Q('movie', 'movies', 5, 'text', 'A movie to watch?', 'movie', { am: true, place: 'Title', have: c => c.movies.filter(m => !m.seen).length }),
+  Q('movie', 'movies', 3, 'text', 'Any movies to add to your list?', 'movie', { am: true, place: 'Title', have: c => c.movies.filter(m => !m.seen).length }),
   Q('page', 'books', 3, 'number', 'What page of {name}?', 'page', { place: 'Page', pool: c => untouched(c).map(named), have: c => c.readlogs.length }),
   Q('pages', 'books', 7, 'number', 'How many pages in {name}?', 'pages', { place: 'Pages', pool: c => reading(c).filter(b => !b.pages).map(named), have: () => 0 }),
-  Q('book', 'books', 7, 'text', 'What will you read next?', 'book', { am: true, place: 'Title', when: c => !reading(c).length, have: () => 0 }),
+  Q('book', 'books', 5, 'text', 'What will you read next?', 'book', { am: true, place: 'Title', when: c => !reading(c).length, have: () => 0 }),
   Q('song', 'guitar', 4, 'text', 'A song to learn on guitar?', 'item', { am: true, place: 'Song', pool: c => [guitar(c)].filter(Boolean).map(named), have: c => guitar(c)?.items?.length || 0 }),
-  Q('fun', 'fun', 4, 'text', 'Something fun to try?', 'fun', { am: true, icon: 'star', place: 'Go bowling', have: c => c.funs.length }),
+  Q('fun', 'fun', 3, 'text', 'Anything to add to your Fun list?', 'fun', { am: true, icon: 'star', place: 'Go bowling', have: c => c.funs.length }),
   Q('project', 'fun', 14, 'text', 'What is next for “{name}”?', 'item', { place: 'Next part', pool: c => c.funs.filter(f => f.list && !isCooking(f.title) && !isGuitar(f.title)).map(named), have: c => c.funs.length }),
-  Q('place', 'places', 7, 'text', 'A place you want to go?', 'fun', { am: true, icon: 'map-pin', place: 'Restaurant, trail, city', have: c => c.funs.filter(f => f.icon === 'map-pin').length }),
-  Q('gift', 'partner', 14, 'text', 'A gift idea for {name}?', 'idea', { am: true, place: 'Gift', pool: partner, have: c => partner(c)[0].ideas?.length || 0 }),
-  Q('date', 'partner', 10, 'text', 'A date idea with {name}?', 'idea', { am: true, place: 'Mini golf', pool: partner, have: c => partner(c)[0].ideas?.length || 0 }),
-  Q('note', 'people', 10, 'text', 'Something {name} likes?', 'note', { place: 'Food, hobby, music', pool: partnerFirst, have: c => c.people.filter(p => p.notes).length }),
-  Q('birthday', 'people', 10, 'date', 'When is {name}’s birthday?', 'birthday', { pool: c => partnerFirst(c).filter(p => !p.birthday), have: c => c.people.filter(p => p.birthday).length }),
+  Q('place', 'places', 5, 'text', 'A place you want to go?', 'fun', { am: true, icon: 'map-pin', place: 'Restaurant, trail, city', have: c => c.funs.filter(f => f.icon === 'map-pin').length }),
+  Q('gift', 'partner', 7, 'text', 'A gift idea for {name}?', 'idea', { am: true, place: 'Gift', pool: partner, have: c => partner(c)[0].ideas?.length || 0 }),
+  Q('date', 'partner', 6, 'text', 'A date idea with {name}?', 'idea', { am: true, place: 'Mini golf', pool: partner, have: c => partner(c)[0].ideas?.length || 0 }),
+  Q('note', 'people', 6, 'text', 'Something {name} likes?', 'note', { place: 'Food, hobby, music', pool: partnerFirst, have: c => c.people.filter(p => p.notes).length }),
+  Q('birthday', 'people', 1, 'date', 'When is {name}’s birthday?', 'birthday', { pool: c => partnerFirst(c).filter(p => !p.birthday && !c.askedBirthdays?.has(p.id)), have: c => c.people.filter(p => p.birthday).length }),
   Q('present', 'people', 7, 'text', 'A birthday gift for {name}?', 'note', { lead: 'Gift idea:', place: 'Gift', pool: c => c.people.filter(p => !p.special && p.birthday && p.birthday <= c.day && nextAnniversary(p.birthday, c.day, 12).left <= 21), have: () => 0 }),
   Q('person', 'people', 30, 'text', 'Who else matters to you?', 'person', { place: 'Name', have: c => c.people.length }),
-  Q('grade', 'school', 14, 'number', 'Grade in {name}, in percent?', 'grade', { place: '%', pool: c => gradesOld(c) ? byTerm(c.courses)[0]?.list || [] : [], have: c => c.courses.filter(x => x.percent != null).length }),
+  Q('grade', 'school', 7, 'number', 'Are these grades accurate?', 'grade', { place: '%', pool: c => gradesOld(c) ? byTerm(c.courses)[0]?.list || [] : [], have: c => c.courses.filter(x => x.percent != null).length }),
   Q('professor', 'school', 10, 'text', 'Something to ask a professor?', 'todo', { lead: 'Ask professor:', am: true, place: 'Question', when: c => c.schoolOn, have: c => c.courses.length }),
-  Q('habit', 'habits', 30, 'text', 'A habit to add?', 'habit', { am: true, place: 'Stretch', have: c => c.habits.length }),
+  Q('habit', 'habits', 7, 'text', 'Want to add a habit?', 'habit', { am: true, place: 'Stretch', have: c => c.habits.length }),
   Q('drop', 'habits', 30, 'choice', 'Pause one of these habits?', 'drop', { when: c => slipping(c).length > 0, options: c => [...slipping(c).map(h => [h.id, h.name]), ['keep', 'Keep all']], have: c => c.habits.length }),
   Q('sub', 'money', 21, 'yesno', 'Still using {name}?', 'sub', { pool: c => c.subs, have: () => 1 }),
   Q('plan', 'plans', 14, 'text', 'Something to plan this month?', 'todo', { lead: 'Plan', place: 'Trip, concert, dinner', have: c => open(c).filter(t => /^plan /i.test(t.title)).length }),
@@ -74,21 +74,22 @@ export const COLLECT = [
   Q('outing', 'places', 8, 'text', 'An outdoor spot to explore?', 'fun', { am: true, icon: 'mountains', place: 'Trail or park', have: c => c.funs.length }),
   Q('together', 'people', 6, 'text', 'An activity with {name}?', 'note', { am: true, lead: 'Try together:', place: 'An afternoon hike', pool: partnerFirst, have: c => c.people.filter(p => p.notes).length }),
   Q('restock', 'shopping', 7, 'text', 'Anything running low at home?', 'todo', { am: true, lead: 'Restock', place: 'Dish soap', have: () => 0 }),
-  Q('practice', 'guitar', 9, 'text', 'A guitar technique to practice?', 'item', { am: true, place: 'Fingerpicking', pool: c => [guitar(c)].filter(Boolean).map(named), have: c => guitar(c)?.items?.length || 0 }),
-  Q('topic', 'school', 6, 'text', 'A topic to review?', 'todo', { lead: 'Review', place: 'Class topic', when: c => c.schoolOn, have: c => c.courses.length }),
-  Q('memory', 'you', 12, 'text', 'What should future you remember?', 'capsule', { place: 'A moment from today', have: c => c.capsules.length }),
-  Q('capsule', 'you', 30, 'text', 'A note to you in a month?', 'capsule', { am: true, place: 'Dear me', have: c => c.capsules.length }),
+  Q('practice', 'guitar', 6, 'text', 'A guitar technique to practice?', 'item', { am: true, place: 'Fingerpicking', pool: c => [guitar(c)].filter(Boolean).map(named), have: c => guitar(c)?.items?.length || 0 }),
+  Q('topic', 'school', 6, 'text', 'A topic to review?', 'todo', { lead: 'Review', place: 'Class topic', when: c => c.schoolOn && c.studied, have: c => c.courses.length }),
+  Q('memory', 'you', 7, 'text', 'What should future you remember?', 'capsule', { place: 'A moment from today', have: c => c.capsules.length }),
+  Q('capsule', 'you', 14, 'text', 'A note to you in a month?', 'capsule', { am: true, place: 'Dear me', have: c => c.capsules.length }),
 ];
+export const COLLECT = ideaCatalog.filter(q=>!["page","pages","project","person","professor","drop","sub","plan","appointment","repair","promise","skill","outing"].includes(q.id));
 export const askText = (q, about) => q.text.replace('{name}', about?.name || '');
 export const optionsOf = (q, ctx) => q.type === 'yesno' ? [['yes', 'Yes'], ['no', 'No']] : q.options?.(ctx) || null;
 
 /** Today's questions, each with what it is `about`. More room in shorter reports, one per section, nothing the other report already asked today. */
 export function pickCollect(ctx, history, day, part, sections = 10) {
   const other = new Set(history.filter(h => h.day === day && h.part !== part).flatMap(h => h.asked || []).map(id => COLLECT.find(q => q.id === id)?.section)), c = { ...ctx, day }, used = new Set(), out = [];
-  const best = dueList(COLLECT, history, day, c).filter(x => (part === 'pm' || x.q.am) && !other.has(x.q.section)).map(x => ({ ...x, score: x.late / x.q.every + 1 / (1 + x.q.have(c)) })).sort((a, b) => b.score - a.score);
+  const best = dueList(COLLECT, history, day, c).filter(x => (part === 'pm' || x.q.am) && !other.has(x.q.section)).map(x => ({ ...x, score: (x.q.id==='birthday'?5:x.q.id==='grade'?3:0) + x.late / x.q.every + 1 / (1 + x.q.have(c)) })).sort((a, b) => b.score - a.score);
   for (const { q, times } of best) {
     if (out.length >= Math.max(1, Math.min(4, 13 - sections))) break; if (used.has(q.section)) continue;
-    const pool = q.pool?.(c), about = pool && pool[times % pool.length]; used.add(q.section); out.push({ ...q, about: about ? { id: about.id, name: about.name } : null });
+    const pool = q.pool?.(c), about = pool && pool[q.id==='birthday'?0:times % pool.length]; used.add(q.section); out.push({ ...q, about: about ? { id: about.id, name: about.name } : null });
   }
   return out;
 }
