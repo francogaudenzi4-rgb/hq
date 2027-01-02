@@ -14,7 +14,7 @@ const pct = (a, b) => b ? Math.round(a / b * 100) : null;
 /** 1 done, 0 missed, null when not due (or today and still open). */
 const mark = (h, d, today) => { const c = counting(h, today); if (c.start && d < c.start) return null; if (isDone(d, h.id)) return 1; return d !== today && isDue(c, d) ? 0 : null; };
 
-function HabitSheet({ h, onClose }) {
+export function HabitSheet({ h, onClose }) {
   const [f, set] = useState({ name: '', icon: 'star', slot: 'any', link: '', ...h, times: h.times || [], days: h.days?.length ? h.days : EVERY });
   // Guessing stops as soon as the icon or group is picked by hand.
   const [picked, setPicked] = useState({ icon: !!h.id, slot: !!h.id }), [err, setErr] = useState('');
@@ -31,7 +31,7 @@ function HabitSheet({ h, onClose }) {
     buzz(); toast('Saved'); onClose();
   };
   return html`<${Sheet} title=${h.id ? 'Edit habit' : 'New habit'} onClose=${onClose}><form class="form" onSubmit=${save}>
-    <${Field} label="Name"><input required value=${f.name} onInput=${e => name(e.target.value)}/></${Field}>
+    <${Field} label="Name" hint=${h.start ? "Tracking since "+shortDate(h.start) : "Starts today"}><input required value=${f.name} onInput=${e => name(e.target.value)}/></${Field}>
     <div class="field"><span>Icon</span><div class="icons" role="group" aria-label="Icon">${ICONS.map(i => html`<button type="button" aria-label=${i.replace(/-/g, ' ')} aria-pressed=${i === f.icon} onClick=${() => pick('icon', i)}><${Icon} n=${i} fill/></button>`)}</div></div>
     <div class="field"><span>Group</span><div class="chips" role="group" aria-label="Group">${GROUPS.map(([end, t]) => html`<button type="button" class="chip" aria-pressed=${isEnd(f) === end} onClick=${() => isEnd(f) !== end && pick('slot', end ? 'end' : 'any')}>${t}</button>`)}</div></div>
     <div class="field"><span>Which days</span><div class="chips" role="group" aria-label="Which days">${WEEK.map((w, i) => html`<button type="button" class="chip" aria-label=${w} aria-pressed=${f.days.includes(i)} onClick=${() => set({ ...f, days: f.days.includes(i) ? f.days.filter(d => d !== i) : [...f.days, i] })}>${w.slice(0, 2)}</button>`)}</div></div>
@@ -41,7 +41,7 @@ function HabitSheet({ h, onClose }) {
     ${err && html`<p class="down" role="alert">${err}</p>`}<button class="btn">Save habit</button></form></${Sheet}>`;
 }
 
-const pause = h => { buzz(); patch(h.id, pauseHabit(h, dayKey())); toast(`${h.name} paused. History is kept.`, () => patch(h.id, { archived: false, archivedOn: null })); };
+export const pause = h => { buzz(); patch(h.id, pauseHabit(h, dayKey())); toast(`${h.name} paused. History is kept.`, () => patch(h.id, { archived: false, archivedOn: null })); };
 
 function Tile({ h, today, editing, rows, i, onEdit }) {
   const s = streakOf(h, today), k = pct(s.kept, s.total), done = isDone(today, h.id);

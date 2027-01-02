@@ -11,7 +11,7 @@ const pairs = [
   ['use', 'Time well spent', 'useGuess', 'meaning', 'How happy do you expect to be with how you spend today?', quality, 'todo'],
   ['friends', 'Connection', 'connectGuess', 'connection', 'How connected do you expect to feel to other people today?', levels, 'people'],
   ['projects', 'Project progress', 'projectGuess', 'progress', 'How much progress do you expect on personal projects today?', levels, 'me'],
-  ['scroll', 'Mindless scrolling', 'scrollGuess', 'scroll', 'How much do you think you’ll scroll just to kill time?', many, 'fun'],
+  ['scroll', 'Mindless scrolling', 'scrollGuess', 'scroll', 'How much do you think you’ll scroll just to kill time?', many, 'screen'],
   ['fun', 'Free time enjoyment', 'funGuess', 'play', 'How much fun do you think you’ll have in your free time?', levels, 'fun'],
   ['confidence', 'Self-confidence', 'confidenceGuess', 'selfTrust', 'How confident do you expect to feel today?', levels, 'me'],
   ['learning', 'Learning', 'learnGuess', 'learning', 'How much do you expect to learn today?', levels, 'school'],
@@ -20,6 +20,10 @@ const pairs = [
 ];
 export const PAIRS = pairs.map(([id,label,am,pm,ask,words,page]) => ({id,label,am,pm,ask,words,page,max:id === 'day' ? 100 : 10}));
 const topics = [
+  ['screen','phonePurpose','Purposeful use','How often did you pick up your phone with a specific task in mind?',4],
+  ['screen','phoneStop','Stopping on time','How easy was it to put your phone down when you meant to?',4,null,ease],
+  ['screen','phoneBored','Boredom','How often did boredom lead you to open an app?',5],
+  ['screen','phoneMeals','Phone at meals','How much of your mealtime did you spend on your phone?',6],
   // Page, key, chart label, question, days, condition, scale
   ['people','friendEffort','Making plans','How much effort did you put into making plans with friends?',5],
   ['people','friendTrust','Opening up','How easy was it to tell a friend what was really going on?',4,'company',ease],

@@ -112,7 +112,7 @@ export const RETIRED = [
 ];
 export const TITLES = {
   am: { drive: 'Your predictions', focusPlan: 'Looking ahead', extraIdeas: 'More ideas', values: 'Your morals', reading: 'On your bookshelf', brief: 'Good morning', follow: 'From yesterday', rest: 'Sleep and energy', relationships: 'Relationships', pace: 'Today’s pace', body: 'Body check-in', today: 'Your plans', ahead: 'Looking forward', ideas: 'Quick ideas' },
-  pm: { growth: 'A closer look', time: 'Your time', wind: 'Winding down', extraIdeas: 'More ideas', reading: 'On your bookshelf', body: 'Body check-in', rating: 'How was today?', lift: 'Why?', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Reflection', ideas: 'Quick ideas', journal: 'Anything else?' },
+  pm: { growth: 'A closer look', time: 'Your time', wind: 'Winding down', extraIdeas: 'More ideas', reading: 'On your bookshelf', body: 'Body check-in', rating: 'How was today?', lift: 'Your whole day', exam: 'Your exam', follow: 'From today', check: 'This morning', day: 'Your head', social: 'People', habits: 'Habits', good: 'Best moment?', bad: 'Anything wrong?', echo: 'Looking back', better: 'Reflection', ideas: 'Quick ideas', journal: 'Anything else?' },
 };
 /** One per turn. An odd count over 31, so asking every other day still visits them all. */
 export const DEEP = ['What did you avoid today, and why?', 'What are you getting better at?', 'What did you want but not say?', 'What would you tell a friend with your day?', 'What surprised you?', 'What did you do just for you?', 'What do people get wrong about you?', 'When were you patient?', 'What do you want to be known for?', 'What did you change your mind about?', 'Where did you show courage?', 'Which habit is helping most?', 'What do you want more of?', 'What do you want less of?', 'What are you curious about?', 'When did you feel calm?', 'What would 10-year-old you think of you?', 'Who did you show up for?', 'What would last year’s you think?', 'What felt easy that used to be hard?', 'What did you learn?', 'Any dream lately?', 'Which rule of yours is worth keeping?', 'Whose opinion matters most right now?', 'What would you do with a free Saturday?', 'What skill do you wish you had?', 'What rule do you live by?', 'What belief are you testing?', 'What are you saving for?', 'What makes you lose track of time?', 'Who do you admire lately?', 'Which fear is smaller than it was?', 'What song fits this week?', 'What do people come to you for?', 'What would you make with free time?'];
@@ -264,12 +264,12 @@ export function examsFor(day, canvas, calendar, checkins = []) {
 /** A warm line about an exam for the night recap. */
 export const examReply = e => e.feel == null ? `${e.title} done. Good job.` : e.feel >= 6.5 ? `Great work on ${e.title}.` : e.feel >= 4.5 ? `${e.title} done. Real effort.` : `Hard one. Be kind to yourself.`;
 /** Whether classes are running: the calendar's semester, else canvas work due within two weeks. */
-export function schoolOn(day, calendar, canvas) {
-  const s = semester(calendar, day); if (s && s.start <= day && day <= s.end) return true;
+export function schoolOn(day, calendar, canvas, dates) {
+  const s = semester(calendar, day, dates); if (s && s.start <= day && day <= s.end) return true;
   return (canvas || []).some(c => { const d = new Date(c.due); return !!c.due && !Number.isNaN(+d) && Math.abs(daysBetween(day, keyOf(d))) <= 14; });
 }
 /** Once a week (Fridays) while school is on. */
-export const gradesDue = (day, calendar, canvas) => weekday(day) === 5 && schoolOn(day, calendar, canvas);
+export const gradesDue = (day, calendar, canvas, dates) => weekday(day) === 5 && schoolOn(day, calendar, canvas, dates);
 /** The cookie lineup, on Mondays only. */
 export const crumblFor = (day, data) => weekday(day) === 1 && data?.cookies?.length ? data : null;
 /** What he wrote a week, a month and a year before `day`. */

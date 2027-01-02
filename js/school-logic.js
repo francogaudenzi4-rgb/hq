@@ -95,11 +95,11 @@ export function freeTime(blocks, from, to) {
 const BEGIN = /\b(class(es)? (begin|start)s?|first day of (class(es)?|school|the semester|semester)|semester (begins|starts))\b/i;
 const END = /\b(last day of (class(es)?|finals?|school|the semester|semester)|finals? (week )?ends?|final exams end|semester ends)\b/i;
 /** The semester around today, read from calendar events. null unless a start and an end are both there. */
-export function semester(events, today) {
+export function semester(events, today, dates) {
   const marks = re => (events || []).filter(e => re.test(e.title || '')).map(e => safeDays(e).at(-1)).filter(Boolean).sort();
   const starts = marks(BEGIN); let ends = marks(END); if (!ends.length) ends = marks(/\bfinals?\b/i);
   const pairs = starts.map(start => ({ start, end: ends.filter(d => d > start && daysBetween(start, d) <= 200).at(-1) })).filter(p => p.end);
-  const p = pairs.find(p => p.end >= today) || pairs.at(-1); if (!p) return null;
+  const p = dates?.start && dates.end > dates.start ? dates : pairs.find(p => p.end >= today) || pairs.at(-1); if (!p) return null;
   const total = daysBetween(p.start, p.end), passed = Math.max(0, Math.min(total, daysBetween(p.start, today)));
   return { ...p, total, passed, left: total - passed, pct: Math.round(passed / total * 100), startsIn: Math.max(0, daysBetween(today, p.start)) };
 }

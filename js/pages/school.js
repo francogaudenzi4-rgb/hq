@@ -39,7 +39,19 @@ function Exams({ open }) {
   return html`<${Card} title="Exams" icon="exam" c="gold" cls="wide">${ex.length ? ex.map(x => { const url = https(x.url); return html`<div key=${x.id} class="sch-examrow"><b>${x.left === 0 ? 'Today' : x.left === 1 ? 'Tomorrow' : html`${x.left}<small>days</small>`}</b><span>${x.name}<small>${[x.course, when(x)].filter(Boolean).join(', ')}</small></span>${url && html`<a class="icon-btn" href=${url} target="_blank" rel="noopener" aria-label=${`Open ${x.name}`} onClick=${buzz}><${Icon} n="arrow-square-out" size=${18}/></a>`}</div>`; }) : html`<p class="quiet">None scheduled</p>`}</${Card}>`;
 }
 function Semester({ events, today }) {
-  const s = semester(events, today); if (!s) return null;
+  const saved = settings().semester, s = semester(events, today, saved);
+  if (useEditing()) return html`<${Card} title="Semester dates" icon="flag" cls="wide">
+    <form key=${JSON.stringify(saved)||"calendar"} class="form" onSubmit=${e=>{
+      e.preventDefault(); const {start,end}=Object.fromEntries(new FormData(e.currentTarget));
+      if (end<=start) return toast('End must be after start');
+      buzz(); saveSettings({semester:{start,end}}); toast('Semester saved');
+    }}>
+      <div class="hq-fields">${[['start','First day'],['end','Last day']].map(([k,name])=>html`<${Field} label=${name}><input required type="date" name=${k} defaultValue=${s?.[k] || ''}/></${Field}>`)}</div>
+      <button class="btn">Save dates</button>
+      ${saved && html`<button type="button" class="btn soft" onClick=${()=>{ buzz(); saveSettings({semester:null}); toast('Using calendar dates'); }}>Use calendar dates</button>`}
+      <a class="chip" href="#/school/grades">Grades and GPA</a>
+    </form></${Card}>`;
+  if (!s) return null;
   return html`<${Card} title="Semester" icon="flag" cls="wide"><div class="sch-sem"><${Facts} items=${[[`${s.pct}%`, 'done'], s.startsIn ? [s.startsIn, 'days to start'] : [s.left, 'days left']]}/></div>
     <div class="meter" role="progressbar" aria-label="Semester progress" aria-valuenow=${s.pct}><i style=${`width:${s.pct}%;background:var(--c)`}></i></div><div class="sch-ends"><small>${short(s.start)}</small><small>${short(s.end)}</small></div></${Card}>`;
 }
@@ -85,7 +97,7 @@ function Grades() {
   const grades = Object.keys(POINTS).map(g => ({ label: g, full: `Grade ${g}`, value: shown.filter(c => c.grade === g).reduce((a, c) => a + (+c.credits || 0), 0) })).filter(b => b.value);
   const set = (c, d, el) => { if (el && !el.validity.valid) return toast('Percent goes from 0 to 150'); patch(c.id, d, 'course'); stamp(); buzz(); toast(`${c.name} saved`); };
   const add = () => { buzz(); setEdit({}); };
-  return html`<${Page} title="Grades" back="school" sub=${updatedText()} editable=${saved.length > 0}>
+  return html`<${Page} title="Grades" back="school" sub=${updatedText()} editable>
     <${EnterGpa} courses=${saved}/>
     <${Card} title="Course grades" icon="book-open" cls="wide" action=${saved.length ? tried ? 'End what if' : 'Try grades' : null} onAction=${() => { buzz(); setTried(tried ? null : {}); }}>
       ${(tried || editing) && html`<p class="quiet">${tried ? `What if: ${two(gpa(shown).gpa)}, not saved` : 'Tap a course to edit'}</p>`}
@@ -111,11 +123,12 @@ function Overview() {
   const all = schoolItems(canvas?.data?.events, cal?.data?.events, today), open = all.filter(x => !isDone(x));
   const names = [...new Set([...all.map(x => x.course), ...list('course').map(c => c.name)].filter(Boolean))].sort();
   const color = course => course ? HUES[names.indexOf(course) % HUES.length] : 'var(--ink-2)';
-  return html`<${Page} title="School" back="more" sub=${feed('canvas')?.error ? 'Canvas is not updating' : null} synced=${syncedOldest('canvas', 'calendar')}>
+  return html`<${Page} title="School" editable back="more" sub=${feed('canvas')?.error ? 'Canvas is not updating' : null} synced=${syncedOldest('canvas', 'calendar')}>
+    <${Semester} events=${cal?.data?.events} today=${today}/>
     ${(canvas?.data || cal?.data || all.length > 0) && html`<${Exams} open=${open}/><${Workload} all=${all} today=${today} color=${color}/>`}
     <${Due} all=${all} color=${color}/>
     <${Gpa}/>
-    <${Semester} events=${cal?.data?.events} today=${today}/>
+
     <${Done} all=${all} color=${color}/>
     <${Connect} canvas=${canvas}/>
     <${Trends} page="school" title="Focus and studying" c="blue" keys=${['focus', 'studyHours', 'nerves', 'learning', 'challenge']}/><${QuoteLine} place="school"/></${Page}>`;

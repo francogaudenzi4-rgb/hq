@@ -65,6 +65,17 @@ const HEALTH_PARTS = [
   ] },
 ];
 export const GUIDES = {
+  screen: {
+    gives:'Selected apps · automatic estimates',
+    steps:[
+      {t:'Copy your private tracking address',d:['Use this address for both automations. It differs from your Health address.'],address:true},
+      {t:'On your iPhone, open Shortcuts',d:['Automation → + → App → Choose. Start with one app. Select Is Opened only, then Run Immediately. Tap Next.']},
+      {t:'Add Get Contents of URL',d:['Choose a blank automation. Add Get Contents of URL and paste the tracking address in URL. Expand the action. Set Method to POST.'],copy:['Get Contents of URL']},
+      {t:'Send the start',d:['Request Body → JSON → Add New Field → Text. Key: event. Value: open Social. Replace Social with your app name. Save.'],copy:['event','open Social']},
+      {t:'Make a second automation',d:['Same app, Is Closed only, Run Immediately. Repeat the POST with the same address and key. Use close followed by the same app name.'],copy:['close Social']},
+      {t:'Test one visit',d:['Open the app for a minute, then switch to HQ. Allow the requests if prompted. Check the latest event above after sync. Repeat for other apps.']},
+    ]
+  },
   calendar: {
     gives: 'Your events on Today',
     steps: [

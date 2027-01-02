@@ -1,4 +1,5 @@
-import { html, useState, useEffect, Icon, Card, Sheet, UndoButton, Spark, Rings, Count, Heat, Meter, Synced, Ratio, go, buzz, num, money, shortDate, dayDate } from '../ui.js';
+import { HabitSheet as HabitEditor, pause } from './habits.js';
+import { html, EditButton, useState, useEffect, Icon, Card, Sheet, UndoButton, Spark, Rings, Count, Heat, Meter, Synced, Ratio, go, buzz, num, money, shortDate, dayDate } from '../ui.js';
 import { useStore, list, feed, syncedOldest, settings, saveSettings, status, get, add, hasDay } from '../store.js';
 import { dayKey, addDays, daysBetween, greeting, fmtTime, sum, keyOf, lastDays, weekday, isEnd, dueDay } from '../logic.js';
 import { isDone, dayFacts, startInfo, sleepHours, minutes, spend, weights, lastN, mean, netWorth, perfectRun, streakOf, counting, dayColor, scoreOf, steps } from '../data.js'; import { netWorthSeries, firstDays, monthSpend, counted } from '../finance.js';
@@ -70,7 +71,7 @@ function Bored() {
   const f = list('fun').sort((a, b) => a.order - b.order), [pick, set] = useState(null); if (!f.length) return null; return html`<${Card} title="Bored?" icon="shuffle" c="pink" action="Pick for me" onAction=${() => { buzz(); let n = 0; const roll = () => { set(f[Math.floor(Math.random() * f.length)].id); if (++n < 9) setTimeout(roll, 50 + n * 18); else buzz(); }; roll(); }}><div class="ideas">${f.map(x => html`<button class=${'chip' + (pick === x.id ? ' picked' : '')} aria-pressed=${done.has(x.id)} onClick=${e => doIt(x, e.currentTarget)} key=${x.id}><${Icon} n=${done.has(x.id) ? 'check-circle' : x.icon || 'star'} fill size=${16}/>${funTitle(x.title)}</button>`)}<a href="#/fun" class="chip">Fun <${Icon} n="caret-right" size=${12}/></a></div></${Card}>`; }
 
 export default function Today() {
-  useStore(); const [more, setMore] = useState(null), now = new Date(), hour = now.getHours(), day = dayKey(now), s = settings(), st = startInfo(day), f = dayFacts(day), all = f.p.due.length;
+  useStore(); const [editing,setEditing]=useState(false), [habit,setHabit]=useState(null), [more, setMore] = useState(null), now = new Date(), hour = now.getHours(), day = dayKey(now), s = settings(), st = startInfo(day), f = dayFacts(day), all = f.p.due.length;
   const nfl = feed('nfl')?.data, night = hour >= 18 || hour < 4;
   const cards = {
     report: html`<${ReportCard} key="report" day=${day} hour=${hour}/>`, plans: html`<${Next} key="plans" day=${day} now=${now}/>`, weather: html`<${WeatherCard} key="weather"/>`, todos: html`<${Todos} key="todos" day=${day}/>`,
@@ -80,8 +81,17 @@ export default function Today() {
     quote: html`<figure class="quote" key="quote"><blockquote><p>${lineOfHour(now)}</p></blockquote></figure>`, bored: html`<${Bored} key="bored"/>`, memory: html`<${Memory} key="memory"/>`, links: html`<${QuickLinks} key="links"/>`,
   };
   const order = homeOrder({ reportDone: !!get(`checkin:${night ? 'pm' : 'am'}:${day}`)?.doneAt, schoolSoon: schoolDue(day).some(x => daysBetween(day, dueDay(x)) <= 1), gameDay: !!(nfl?.live || nfl?.next && dayKey(new Date(nfl.next.date)) === day) });
-  return html`<${Scene} hour=${hour} done=${f.p.done.length} total=${all} title=${`${greeting(hour)}${s.name ? ', ' + s.name : ''}`} sub=${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} side=${html`<${UndoButton}/>`}>${!st.before && html`<span class="pill">Day ${st.n}</span>`}<${Synced} at=${syncedOldest('shortcut_1', 'shortcut_2')}/></${Scene}>
-  <div class="stack home">${st.before && html`<p class="card c-gold startbar" role="note">Fully resets ${shortDate(st.start)}, ${st.left} ${st.left === 1 ? 'day' : 'days'} left. Habits, goals and ideas stay.</p>`}${order.map(id => cards[id])}
+  return html`<${Scene} hour=${hour} done=${f.p.done.length} total=${all} title=${`${greeting(hour)}${s.name ? ', ' + s.name : ''}`} sub=${new Date(day+'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} side=${html`<${UndoButton}/>`}>${!st.before && html`<span class="pill">Day ${st.n}</span>`}<${Synced} at=${syncedOldest('shortcut_1', 'shortcut_2')}/></${Scene}>
+  <${EditButton} on=${editing} toggle=${setEditing}/>
+  <div class="stack home">
+    ${editing && html`<${Card} title="Daily habits" cls="wide" icon="list-checks" c="gold" action="Add habit" onAction=${()=>{buzz();setHabit({});}}>
+      ${list('habit').filter(h=>!h.archived).sort((a,b)=>a.order-b.order).map(h=>html`<div class="row" key=${h.id}><div><b>${h.name}</b><small>${isEnd(h)?'Tonight':'Any time'}</small></div>
+        <button class="chip" aria-label=${'Edit '+h.name} onClick=${()=>{buzz();setHabit(h);}}>Edit</button>
+        <button class="chip" aria-label=${'Pause '+h.name} onClick=${()=>pause(h)}>Pause</button></div>`)}
+      <small>Pause keeps your history.</small>
+      <div class="chips"><a class="chip" href="#/habits">All habits</a><a class="chip" href="#/settings/goals">Profile & goals</a><a class="chip" href="#/journal">Reports</a><a class="chip" href="#/school">School</a><a class="chip" href="#/health">Health</a></div>
+    </${Card}>`}
+    ${habit && html`<${HabitEditor} h=${habit} onClose=${()=>setHabit(null)}/>`}${st.before && html`<p class="card c-gold startbar" role="note">Fully resets ${shortDate(st.start)}, ${st.left} ${st.left === 1 ? 'day' : 'days'} left. Habits, goals and ideas stay.</p>`}${order.map(id => cards[id])}
     ${status.storage ? html`<p class="down wide" role="alert">${status.storage}</p>` : status.pending > 0 && (status.error || !status.online) && html`<p class="quiet wide" role="status">${status.pending} ${status.pending === 1 ? 'change' : 'changes'} waiting to sync</p>`}</div>
   ${more && html`<${HabitSheet} h=${more} day=${day} onClose=${() => setMore(null)}/>`}`;
 }

@@ -2,7 +2,7 @@
 import { Trends } from '../trends.js';
 import { QuoteLine } from '../parts.js';
 import { html, useState, useMemo, Icon, Card, Page, Sheet, Field, Bars, Meter, Facts, Ratio, useEditing, buzz, burst, toast, num, money, dayDate, shortDate } from '../ui.js';
-import { useStore, list, add, patch, remove, feed } from '../store.js';
+import { useStore, list, add, patch, remove, feed, settings } from '../store.js';
 import { dayKey, addDays, weekday } from '../logic.js';
 import { startInfo, dayColor } from '../data.js';
 import { gather } from '../gather.js'; import { findings, counted } from '../insights.js'; import { movieList, Lifts } from '../life.js';
@@ -79,7 +79,7 @@ const Favorites = ({ groups }) => html`<${Card} title="Your favorites" icon="hea
 
 let draft = ''; // survives an accidental close of the sheet
 function NoteSheet({ day, onClose }) {
-  const term = semester(feed('calendar')?.data?.events, day), end = term?.end > day ? term.end : '', [text, setText] = useState(draft), [when, setWhen] = useState('month'), [date, setDate] = useState(end);
+  const term = semester(feed('calendar')?.data?.events, day, settings().semester), end = term?.end > day ? term.end : '', [text, setText] = useState(draft), [when, setWhen] = useState('month'), [date, setDate] = useState(end);
   const opens = when === 'month' ? monthsAfter(day, 1) : when === 'year' ? monthsAfter(day, 12) : date, ok = canSeal(text, opens, day);
   const seal = e => { e.preventDefault(); if (!ok) return; const id = add('capsule', { title: 'Sealed note', text: text.trim(), day, opens }); draft = ''; buzz(); toast(`Sealed until ${longDate(opens)}`, () => remove(id)); onClose(); }; // the title keeps the words out of the Undo list
   return html`<${Sheet} title="Note to future you" onClose=${onClose}><form class="form" onSubmit=${seal}>
@@ -108,7 +108,7 @@ export default function Me() {
     return { rows, tests, have: soFar(rows, day), all: learned(rows, findings(data, day)), best: bestDays(rows), week: weekRecap(rows, day, data.moment), idea: suggest(rows, day, tests), favs: favorites({ ...data, movie: movieList(data.movie), fun: list('fun') }, day) };
   }, [data, day]);
   const at = { day, done: v.rows.at(-1)?.day === day && v.rows.at(-1).rating != null }, live = v.tests.find(x => day <= x.to), plan = live || v.idea.pick, hint = plan && `${live ? 'Keep going with your experiment: ' : ''}${plan.title}`;
-  return html`<${Page} title="About you" editable=${list('capsule').length > 0}>
+  return html`<${Page} title="About you" editable>
     <${Learned} all=${v.all} have=${v.have.reports} at=${at}/><${Lifts} checkins=${counted(data, day).checkin}/><${Best} best=${v.best} idea=${hint} have=${v.have.rated} at=${at}/><${Week} week=${v.week} idea=${hint} have=${v.have.week} at=${at}/>
     <${Experiment} tests=${v.tests} rows=${v.rows} idea=${v.idea} at=${at}/><${Favorites} groups=${v.favs}/><${Notes} day=${day}/><${Trends} page="me" title="Personal check-ins" keys=${['room', 'patience']} c="violet"/><${QuoteLine} place="me"/></${Page}>`;
 }

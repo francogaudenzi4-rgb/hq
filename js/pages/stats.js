@@ -1,7 +1,8 @@
 import { QuoteLine } from '../parts.js';
 import { LifeCards, Lifts } from '../life.js';
+import { duration, phoneUsage } from '../screen-logic.js';
 import { html, useState, Icon, Card, Page, Bars, LineChart, Radar, Heat, Meter, Facts, Ratio, buzz, num, shortDate, dayDate } from '../ui.js';
-import { useStore, list } from '../store.js';
+import { get, useStore, list } from '../store.js';
 import { bodyHistory } from '../report-logic.js';
 import { BookTrends, Trends, Predictions } from '../trends.js';
 import { dayKey, weekday, addDays, lastDays, daysBetween, toDate, sum, avg } from '../logic.js';
@@ -44,9 +45,9 @@ function Plans({ data }) {
 }
 
 function Rating({ v, day, keys }) {
-  if (!keys.some(d => v.rating.has(d))) return null;
+  if (!keys.some(d => v.rating.has(d))) return html`<${Card} title="Day ratings" icon="star" c="gold" cls="wide"><${LineChart} label="Day ratings" points=${[]}/></${Card}>`;
   const week = mean(lastDays(day, 7).map(d => v.rating.get(d) ?? null)), all = [...v.rating.values()];
-  return html`<${Card} title="Day ratings" icon="star" c="gold" cls="wide"><${Facts} items=${[[week == null ? '--' : `${num(week)}/100`, '7 days'], [`${num(mean(all))}/100`, 'average'], [`${all.filter(x => x >= 60).length}/${all.length}`, '60 or more']]}/>
+  return html`<${Card} title="Day ratings" icon="star" c="gold" cls="wide"><${Facts} items=${[[week == null ? '--' : `${num(week)}/100`, '7-day avg'], [`${num(mean(all))}/100`, 'average'], [`${all.filter(x => x >= 60).length}/${all.length}`, '60 or more']]}/>
     <${LineChart} label="Day rating" height=${120} points=${keys.map(d => ({ x: dayDate(d), y: v.rating.get(d) ?? null }))}/></${Card}>`;
 }
 
@@ -124,10 +125,14 @@ export default function Stats() {
   const shown = completion.slice(-365), pad = shown.length ? weekday(shown[0].day) : 0;
   const cells = [...Array.from({ length: pad }, (_, i) => ({ key: addDays(shown[0].day, i - pad), level: null })), ...shown.map(c => ({ key: c.day, level: c.pct == null ? null : c.pct / 100 }))];
   const issues = bodyHistory(data.checkin), active = issues.filter(x => x.points.at(-1).rating != null).length;
+  const auto=phoneUsage(list("phoneEvents"));
   const wall = records(data, v, completion, table), st = startInfo(day);
   return html`<${Page} title="Stats" back="more" sub=${st.before ? `Resets ${shortDate(st.start)}` : `${days} ${days === 1 ? 'day' : 'days'} recorded`}>
     <${Balance} data=${{ ...raw, balance: list('balance') }} day=${day}/><${Predictions}/><${Findings} data=${data} day=${day}/><${Rating} v=${v} day=${day} keys=${keys}/><${Lifts} checkins=${data.checkin}/><${GoodDay} data=${data} day=${day}/>
     ${days > 0 && cells.length > 0 && html`<${Card} title="Habits, daily" icon="squares-four" c="gold" cls="wide"><${Heat} cells=${cells} label="Brighter: more done" format=${c => c.level == null ? 'No habits due' : `${Math.round(c.level * 100)}% of habits done`}/></${Card}>`}
+    <${Card} title=${auto.size?'Screen Time · 7 days incl. estimates':'Screen Time · 7 days'} icon="device-mobile" c="cyan" to="screen" action="Details">
+      <${Bars} label="Daily phone use" format=${duration} bars=${lastDays(day,7).map(d=>({label:dayDate(d).slice(0,3),full:dayDate(d),value:get('screen:'+d)?.minutes??auto.get(d)?.minutes??null,hi:d===day}))}/>
+    </${Card}>
     <${Habits} data=${data} day=${day}/><${BookTrends}/><${Trends} title="Report answers"/>
     ${issues.length > 0 && html`<${Card} title="Body check-ins" icon="heartbeat" c="lime" to="health"><${Facts} items=${[[active, "Active"], [issues.length - active, "Gone"]]}/></${Card}>`}
     ${days > 0 && html`<${Weekdays} v=${v} completion=${completion} day=${day}/>`}<${Hours} data=${data} day=${day}/><${Plans} data=${data}/>

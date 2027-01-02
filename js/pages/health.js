@@ -1,5 +1,5 @@
 import { html, Ratio, useState, Icon, Card, Sheet, Page, Field, Seg, Bars, LineChart, Donut, Rings, Heat, Gauge, Count, Meter, Facts, useEditing, toast, buzz, burst, num, shortDate, dayDate, go } from '../ui.js';
-import { useStore, list, get, add, patch, remove, settings, saveSettings, syncedOldest } from '../store.js';
+import { useStore, list, get, add, put, patch, remove, settings, saveSettings, syncedOldest } from '../store.js';
 import { dayKey, addDays, lastDays, toDate, sum } from '../logic.js';
 import { findings, weekStart, isRun, predict5k, weightTrend, sleepDebt } from '../insights.js';
 import { bodyHistory } from '../report-logic.js';
@@ -81,7 +81,7 @@ function Sleep({ day }) {
 const RANGES = [[7, 'Week'], [30, 'Month'], [90, '3 mo'], [365, 'Year'], [0, 'All']];
 function Weight({ day, onGoal }) {
   const all = newest(rows('weight', day)), [range, setRange] = useState(30), goal = settings().weightGoal, by = byDay(all);
-  if (!all.length) return html`<${Card} title="Weight" icon="scales" c="orange" cls="wide"><p class="quiet">From Apple Health</p><${Goal} k="weightGoal" onGoal=${onGoal}>${goal ? `Goal ${dec(goal)} lb` : 'Set a goal weight'}</${Goal}></${Card}>`;
+  if (!all.length) return html`<${Card} title="Weight" icon="scales" c="orange" cls="wide"><${LineChart} label="Weight" points=${[]} height=${80}/><${Goal} k="weightGoal" onGoal=${onGoal}>${goal ? `Goal ${dec(goal)} lb` : 'Set a goal weight'}</${Goal}></${Card}>`;
   const oldest = all[all.length - 1].day, keys = lastDays(day, range || Math.round((toDate(day) - toDate(oldest)) / 864e5) + 1), inside = all.filter(w => w.day >= keys[0]);
   const smooth = keys.map(d => mean(lastDays(d, 7).map(x => by.get(x)?.lb ?? null))), change = inside.length > 1 ? inside[0].lb - inside[inside.length - 1].lb : null, t = weightTrend(all, goal, day), signed = v => `${v > 0 ? '+' : ''}${dec(v)}`;
   return html`<${Card} title="Weight" icon="scales" c="orange" cls="wide">
@@ -132,12 +132,17 @@ function Running({ day }) {
 
 function Food({ day, onGoal }) {
   const by = byDay(rows('nutrition', day)), f = byDay(list('nutrition')).get(day), goal = settings().calorieGoal, keys = lastDays(day, 14), avg = mean(keys.map(d => by.get(d)?.calories ?? null));
-  const lb = newest(list('weight').filter(w => w.day <= day))[0]?.lb, perLb = lb ? keys.map(d => by.get(d)?.protein != null ? by.get(d).protein / lb : null) : [], latest = perLb.filter(v => v != null).at(-1);
+  const weights = newest(list('weight').filter(w=>w.lb>0));
+  const perLb = keys.map(d=>{
+    const lb=weights.find(w=>w.day<=d)?.lb, grams=by.get(d)?.protein;
+    return lb && grams!=null ? grams/lb : null;
+  });
+  const protein = v=>v==null?'—':num(v,2)+' g';
   const macros = [['protein', 'Protein', 'var(--red)', 4], ['carbs', 'Carbs', 'var(--gold)', 4], ['fat', 'Fat', 'var(--violet)', 9]].map(([key, label, color, cal]) => ({ label, color, g: f?.[key] ?? null, value: (f?.[key] || 0) * cal }));
   return html`<${Card} title="Calories" icon="bowl-food" c="orange" cls="wide"><div class="big">${f?.calories != null ? num(f.calories) : '--'}<small><${Goal} k="calorieGoal" onGoal=${onGoal}><i class="slash">/</i>${num(goal)} cal</${Goal}></small></div><${Meter} label="Calories today" value=${f?.calories || 0} max=${goal}/>
       <${Bars} label="Calories a day, last 14 days" goal=${goal} bars=${bars(keys, d => by.get(d)?.calories ?? null, day)}/>${avg != null && html`<${Facts} items=${[[num(avg), '14-day avg']]}/>`}</${Card}>
-    <${Card} half title="Macros today" icon="chart-pie-slice" c="orange">${sum(macros.map(m => m.value)) > 0 ? html`<${Donut} size=${96} parts=${macros} center=${`${num(macros[0].g || 0)}g`} sub="protein" format=${v => `${num(v)} cal`} label="Calories from protein, carbs and fat"/><div class="legend hx-center">${macros.map(m => html`<span><i style=${`background:${m.color}`}></i>${m.label} ${num(m.g || 0)}g</span>`)}</div>` : html`<p class="quiet">From Apple Health</p>`}</${Card}>
-    ${latest != null && html`<${Card} half title="Protein per lb" icon="barbell" c="orange"><${LineChart} label="Grams of protein per pound of body weight" format=${v => `${num(v, 2)} g`} height=${60} axis=${false} points=${keys.map((d, i) => ({ x: dayDate(d), y: perLb[i] }))}/><${Facts} items=${[[`${num(mean(perLb), 2)} g`, '14-day avg']]}/></${Card}>`}`;
+    <${Card} half title="Macros today" icon="chart-pie-slice" c="orange">${sum(macros.map(m => m.value)) > 0 ? html`<${Donut} size=${96} parts=${macros} center=${`${num(macros[0].g)}g`} sub="protein" format=${v => `${num(v)} cal`} label="Calories from protein, carbs and fat"/><div class="legend hx-center">${macros.map(m => html`<span><i style=${`background:${m.color}`}></i>${m.label} ${num(m.g)}g</span>`)}</div>` : html`<p class="quiet">From Apple Health</p>`}</${Card}>
+    <${Card} half title="Protein per lb" icon="barbell" c="orange"><${LineChart} label="Grams of protein per pound of body weight" format=${v => `${num(v, 2)} g`} rest="14-day trend" height=${76} axis=${false} points=${keys.map((d, i) => ({ x: dayDate(d), y: perLb[i] }))}/><${Facts} items=${[[protein(perLb.at(-1)), 'Today'],[protein(mean(perLb)), '14-day avg']]}/></${Card}>`;
 }
 
 // [field, short name, unit, decimals, explanation (only for the uncommon)]
@@ -148,13 +153,17 @@ const BODY = [['restingHr', 'Resting', 'bpm', 0], ['hrv', 'HRV', 'ms', 0, 'HRV i
 function Metrics({ day, kind, list: fields, daily, title, icon, c }) {
   const [pick, setPick] = useState(null), by = byDay(rows(kind, day)), month = lastDays(day, 30), keys = daily ? lastDays(day, 14) : month;
   if (fields === MOVING) for (const [d, exerciseMin] of minutes()) if (d <= day) by.set(d, { ...by.get(d), exerciseMin });
-  const have = fields.filter(([key]) => month.some(d => by.get(d)?.[key] != null));
+  const have = fields === FOOD ? fields : fields.filter(([key]) => month.some(d => by.get(d)?.[key] != null));
   if (!have.length) return null;
   const [key, name, unit, dp, info] = have.find(f => f[0] === pick) || have[0], val = d => by.get(d)?.[key] ?? null, f = v => `${num(v, dp)} ${unit}`, avg = mean(keys.map(val)), label = `${name}, last ${keys.length} days`;
-  return html`<${Card} title=${title} icon=${icon} c=${c} cls="wide" info=${info}>
+  const ref = key==='fiber'?28:key==='sodium'?2300:key==='sugar'?mean(keys.slice(0,-1).map(val)):null;
+  const hint = key==='sugar' ? 'Total sugars have no FDA Daily Value. The line shows your previous 13 days with available readings.' : 'FDA Daily Value for a 2,000 calorie diet. Individual needs vary.';
+  return html`<${Card} title=${title} icon=${icon} c=${c} cls="wide" info=${fields===FOOD?hint:info}>
     ${have.length > 1 && html`<div class="chips" role="group" aria-label=${title}>${have.map(([k, n]) => html`<button key=${k} class="chip" aria-pressed=${k === key} onClick=${() => { buzz(); setPick(k); }}>${n}</button>`)}</div>`}
-    ${daily ? html`<${Bars} key=${key} label=${label} format=${f} height=${70} bars=${bars(keys, val, day)}/>` : html`<${LineChart} key=${key} label=${label} format=${f} height=${70} axis=${false} points=${keys.map(d => ({ x: dayDate(d), y: val(d) }))}/>`}
-    ${avg != null && html`<${Facts} items=${[[f(avg), `${keys.length}-day avg`]]}/>`}</${Card}>`;
+    ${fields===FOOD && html`<div class=${ref?"hq-guide":"quiet"}><span>${key==='fiber'?'Aim for 28 g+':key==='sodium'?'Under 2,300 mg':ref==null?'Total sugar · no FDA Daily Value':'Usual '+f(ref)}</span>
+      <b>${val(day)==null?'':key==='sodium' && val(day)>=ref?'At or above limit':key==='fiber' && val(day)>=ref?'Goal met':key==='fiber'?f(ref-val(day))+' to go':''}</b></div>`}
+    ${daily ? html`<${Bars} key=${key} label=${label} goal=${ref} format=${f} height=${fields===FOOD?114:70} bars=${bars(keys, val, day)}/>` : html`<${LineChart} key=${key} label=${label} format=${f} height=${70} axis=${false} points=${keys.map(d => ({ x: dayDate(d), y: val(d) }))}/>`}
+    <${Facts} items=${[[val(day)==null?'—':f(val(day)),'Today'],[avg==null?'—':f(avg), `${keys.length}-day avg`]]}/></${Card}>`;
 }
 function Steps({ day, onGoal }) {
   const all = newest(rows('steps', day)), by = byDay(all), two = lastDays(day, 14), goal = stepGoal(), today = by.get(day)?.steps;
@@ -184,9 +193,40 @@ function GoalsSheet({ focus, onClose }) {
   return html`<${Sheet} title="Health goals" onClose=${onClose}><form class="form" onSubmit=${e => { e.preventDefault(); saveSettings(Object.fromEntries(GOALS.map(([key]) => [key, +f[key] || null]))); buzz(); toast('Goals saved'); onClose(); }}>
     ${GOALS.map(([key, label, min, max]) => html`<${Field} label=${label}><input type="number" inputmode="decimal" step="any" autofocus=${key === focus} min=${min} max=${max} required=${key !== 'weightGoal'} value=${f[key]} onInput=${e => set({ ...f, [key]: e.target.value })}/></${Field}>`)}<button class="btn">Save goals</button></form></${Sheet}>`;
 }
+const READINGS = [['steps','steps','Steps','count'],['steps','activeCal','Active energy','cal'],['steps','exerciseMin','Exercise','min'],['steps','miles','Distance','mi'],['steps','flights','Stairs','flights'],['steps','standMin','Standing','min'],['steps','restingHr','Resting heart','bpm'],['steps','hrv','HRV','ms'],['steps','respRate','Breathing','per min'],['weight','lb','Weight','lb'],['sleep','hours','Sleep','hours']];
+const NUTRIENTS = [['calories','Calories','cal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g'],...FOOD];
+function FoodEditor({today,onClose,readings}) {
+  const [day,select]=useState(today), yesterday=addDays(today,-1);
+  const kind=readings?'readingFix':'nutritionFix', id=kind+':'+day, old=get(id)?.fields || {};
+  const shown=READINGS.filter(([source,k])=>get(source+':'+day)?.[k]!=null || old[k]!=null);
+  const current=readings?Object.fromEntries(shown.map(([source,k])=>[k,get(source+':'+day)?.[k]])):list('nutrition').find(r=>r.day===day);
+  const inputs=readings?shown.map(([source,...field])=>field):NUTRIENTS;
+  const save=e=>{
+    e.preventDefault();
+    const now=dayKey();
+    if (![now,addDays(now,-1)].includes(day)) return toast('Reopen Health to update the date');
+    const fields={...get(id)?.fields};
+    for (const el of e.currentTarget.elements) {
+      if (!el.name || el.value===el.defaultValue) continue;
+      if (el.value==='') delete fields[el.name]; else fields[el.name]=Number(el.value);
+    }
+    if (Object.keys(fields).length) put(kind,id,{day,fields});
+    else if (get(id)) remove(id);
+    buzz(); toast(readings?'Readings saved':'Nutrition saved'); onClose();
+  };
+  return html`<${Sheet} title=${readings?'Correct readings':'Correct nutrition'} onClose=${onClose}>
+    <div class="chips">${[today,yesterday].filter(d=>startInfo().before || d>=startInfo().start).map(d=>html`<button class="chip" aria-pressed=${d===day} onClick=${()=>{buzz(); select(d);}}>${d===today?'Today':'Yesterday'} · ${dayDate(d)}</button>`)}</div>
+    <form class="form" key=${day} onSubmit=${save}>
+      <small>Clear a correction to use Apple Health.</small>
+      <div class="hq-fields">${inputs.map(([k,title,u])=>html`<${Field} label=${title+' · '+u} hint=${old[k]!=null?'Corrected':''}>
+        <input name=${k} type="number" min=${k==='lb'?0.1:0} max=${k==='hours'?24:undefined} step=${['steps','flights'].includes(k)?1:'any'} inputmode="decimal" defaultValue=${old[k]??''} placeholder=${String(current?.[k]??'—')}/></${Field}>`)}</div>
+      ${inputs.length?html`<button class="btn">${readings?'Save readings':'Save nutrition'}</button>`:html`<p>No synced readings</p>`}
+    </form></${Sheet}>`;
+}
+
 function Manage({ onOpen }) {
   if (!useEditing()) return null;
-  return html`<section class="card wide"><div class="chips">${[['buttons', 'drop', 'Water buttons'], ['goals', 'target', 'Goals']].map(([key, i, t]) => html`<button class="chip" onClick=${() => { buzz(); onOpen(key); }}><${Icon} n=${i} fill size=${16}/>${t}</button>`)}</div></section>`;
+  return html`<section class="card wide"><div class="chips">${[['food','bowl-food','Correct nutrition'], ['readings','heartbeat','Correct readings'], ['buttons', 'drop', 'Water buttons'], ['goals', 'target', 'Goals']].map(([key, i, t]) => html`<button class="chip" onClick=${() => { buzz(); onOpen(key); }}><${Icon} n=${i} fill size=${16}/>${t}</button>`)}</div></section>`;
 }
 
 function BodyHistory() {
@@ -223,5 +263,6 @@ export default function Health() {
     <${Metrics} day=${day} kind="nutrition" list=${FOOD} daily title="Food" icon="bowl-food" c="orange"/><${Metrics} day=${day} kind="steps" list=${MOVING} daily title="Movement" icon="person-simple-walk" c="lime"/><${Metrics} day=${day} kind="steps" list=${BODY} title="Heart" icon="heartbeat" c="red"/>
     <${Trends} page="health" title="How you felt" c="red" keys=${['feel', 'energy', 'body', 'moveReady', 'attention', 'unplug', 'caffeineMg', 'phoneBed', 'dreamRecall', 'wakeEase', 'decisions']}/>
   <${QuoteLine} place="health"/></${Page}>
+    ${(sheet === 'food'||sheet==='readings') && html`<${FoodEditor} readings=${sheet==='readings'} today=${day} onClose=${close}/>`}
     ${sheet === 'buttons' && html`<${ButtonsSheet} onClose=${close}/>`}${(sheet === 'goals' || sheet?.endsWith('Goal')) && html`<${GoalsSheet} focus=${sheet} onClose=${close}/>`}`;
 }

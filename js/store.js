@@ -41,11 +41,35 @@ function index(row) {
 const countPending = () => { let n = 0; for (const r of docs.values()) if (r.dirty) n++; status.pending = n; };
 
 // ---- reading ----
-const view = r => ({ id: r.id, ...tenScale(r.kind, r.data) });
+// Corrections are separate documents so later Health syncs cannot erase them.
+const view = r => {
+  const data = {id:r.id, ...tenScale(r.kind, r.data)};
+  if (r.kind === 'nutrition') Object.assign(data, get('nutritionFix:'+data.day)?.fields);
+  if (['steps','weight','sleep'].includes(r.kind)) {
+    const fix=get('readingFix:'+data.day)?.fields;
+    if (fix) for (const k of Object.keys(fix)) if (data[k]!=null) data[k]=fix[k];
+  }
+  return data;
+};
 const shown = (r, today = dayKey()) => !r.deleted && countsFrom(r.kind, r.data, docs.get('settings')?.data.startDay, today);
-export const get = id => { const r = docs.get(id); return r && shown(r) ? view(r) : null; };
+export const get = id => {
+  const r = docs.get(id);
+  if (r && shown(r)) return view(r);
+  if (id?.startsWith?.('nutrition:')) {
+    const fix = get('nutritionFix:'+id.slice(10));
+    if (fix) return {id,day:fix.day,...fix.fields};
+  }
+  return null;
+};
 export const has = id => { const r = docs.get(id); return !!r && shown(r); };
-export const list = kind => { const today = dayKey(); return [...(byKind.get(kind)?.values() || [])].filter(r => shown(r, today)).map(view); };
+export const list = kind => {
+  const today = dayKey(), rows = [...(byKind.get(kind)?.values() || [])].filter(r => shown(r, today)).map(view);
+  if (kind === 'nutrition') {
+    const days = new Set(rows.map(r=>r.day));
+    for (const {day,fields} of list('nutritionFix')) if (!days.has(day)) rows.push({id:'nutrition:'+day,day,...fields});
+  }
+  return rows;
+};
 export const hasDay = (kind, day) => { const key = kind + dayKey(); if (!dayCache.has(key)) dayCache.set(key, new Set(list(kind).map(d => d.day))); return dayCache.get(key).has(day); };
 export const feed = key => feeds.get(key) || null;           // { data, error, fetched_at }
 /** When the phone last sent health data or notes. */

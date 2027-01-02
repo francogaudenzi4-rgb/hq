@@ -1,4 +1,6 @@
 // Morning and night reports: one question per screen, saved as he goes, then the day on one page.
+import { ScreenLog } from './screen.js';
+import { duration, phoneUsage } from '../screen-logic.js';
 import { html, useState, useEffect, useRef, useMemo, Icon, Card, Slider, LineChart, Gauge, Rings, Count, Ratio, Facts, go, buzz, burst, toast, num, money, shortDate, dayDate } from '../ui.js';
 import { useStore, list, get, has, hasDay, uid, add, put, patch, remove, feed, settings } from '../store.js';
 import { dayKey, addDays, lastDays, toDate, daysBetween, checkId, isEnd, fmtTime } from '../logic.js';
@@ -97,6 +99,11 @@ function Plans({ doc, type, save, day }) {
     ${left.length > 0 && html`<button class="chip rp-todo" onClick=${() => { buzz(); const ids = left.map(title => add('todo', { title })); toast('Added to your to-dos', () => ids.forEach(remove)); }}><${Icon} n="list-checks" fill size=${18}/>Add to to-dos</button>`}`;
 }
 /** The control for one row of QUESTIONS, or nothing when it does not apply today. */
+function PhoneLog({day}) {
+  const [open,set]=useState(false), record=get('screen:'+day)??phoneUsage(list('phoneEvents')).get(day);
+  return html`<button class="chip" onClick=${()=>{buzz();set(true);}}>${record?(record.auto?'Tracked est. · ':'Screen Time · ')+duration(record.minutes):'Log screen time'} · ${dayDate(day)}</button>
+    ${open && html`<${ScreenLog} day=${day} close=${()=>set(false)}/>`}`;
+}
 function Question({ q, day, doc, save, ctx, type }) {
   const am = q.part === 'pm' ? get('checkin:am:' + day) || {} : {}, v = doc?.[q.id], set = x => save({ [q.id]: x }), tap = x => { const now = v === x ? null : x; q.id === 'studyHours' && !(now > 0) ? save({ studyHours: now, focus: null }) : set(now); }, many = x => set(v?.includes(x) ? v.filter(y => y !== x) : [...(v || []), x]);
   let label = q.label, body = null;
@@ -121,7 +128,7 @@ function Question({ q, day, doc, save, ctx, type }) {
   else if (q.type === 'deep') { label = v?.q || deepFor(day); body = html`<${Write} rows=${2} label=${label} place="Optional" value=${v?.a} onSave=${a => set({ q: label, a })} onType=${type}/>`; }
   // Focus only means something on a day he studied.
   if (q.id === 'focus' && !(doc?.studyHours > 0) && v == null) return null;
-  return html`<div class="rp-q"><p>${label}</p>${body}</div>`;
+  return html`<div class="rp-q"><p>${label}</p>${body}${q.id==='scroll' && html`<${PhoneLog} day=${day}/>`}</div>`;
 }
 const ThemeStep = props => QUESTIONS.filter(q => q.part === props.part && q.theme === props.step).map(q => html`<${Question} key=${q.id} q=${q} ...${props}/>`);
 
@@ -133,7 +140,7 @@ const MomentStep = good => ({ day, type }) => {
 
 const GoodThing = MomentStep(true), BadThing = MomentStep(false);
 /** Why the day was good or bad, in his own words. */
-const LiftStep = props => html`<div class="rp-q"><p>What made it better?</p><${GoodThing} ...${props}/></div><div class="rp-q"><p>What made it worse?</p><${BadThing} ...${props}/></div>`;
+const LiftStep = props => html`<small>Review both lists. Add anything you missed.</small><div class="rp-q"><p>What went well, even briefly?</p><${GoodThing} ...${props}/></div><div class="rp-q"><p>What was hard?</p><${BadThing} ...${props}/></div>`;
 /** Something he wrote days ago, with everything he said about it since. */
 function EchoStep({ day, doc, save, ctx, type }) {
   const m = get(ctx.echo.id) || ctx.echo, ups = m.updates || [], n = daysBetween(m.day, day);
@@ -239,7 +246,7 @@ function Flow({ part, day, edit }) {
     const start = startInfo();
     const missed = part === 'am' && !get('checkin:pm:' + prev)?.doneAt && (start.before || prev >= start.start);
     const reading = readingFor(list('book'), list('checkin'), day, part, dayKey());
-    const school = schoolOn(day, events, canvas);
+    const school = schoolOn(day, events, canvas, settings().semester);
     const due = reportDue(part,day,list('checkin'),{
       term:school, study:school, company:list('person').length, workout:f.workouts.length,
       spent:list('txn').some(t=>t.day === day && buys(t))
@@ -251,12 +258,16 @@ function Flow({ part, day, edit }) {
     const ideas = collectPicks(day, part, base.length);
     return { ...c, echo, ideas, steps: stepsFor(part, { ...options, ideas: ideas.length }) };
   });
-  const [i, setI] = useState(() => { const s = localStorage.getItem('hq-report') || ''; return edit ? 0 : resumeStep(ctx.steps, doc, s.startsWith(key) ? s.slice(key.length) : null, part); });
+  const [i, setI] = useState(() => { const s = localStorage.getItem('hq-report') || ''; const index = resumeStep(ctx.steps, doc, s.startsWith(key) ? s.slice(key.length) : null, part);
+    if (edit) return 0;
+    if (part === 'pm' && !doc?.doneAt && !doc?.reviewedMoments && index > ctx.steps.indexOf('lift')) return ctx.steps.indexOf('lift');
+    return index; });
   const [dir, setDir] = useState(1), [typed, setTyped] = useState(false), [live, setLive] = useState(null), [view, setView] = useState(null), n = ctx.steps.length, step = ctx.steps[i], end = i >= n;
   const save = p => patch(id, { day, part, asked: ctx.due, ...p }, 'checkin');
   const move = to => { clearTimeout(beat.current); const k = Math.max(0, Math.min(n, to)); if (k === i) return;
     if (k > i && [...body.current.querySelectorAll('.rp-capture input')].some(x => x.value.trim())) return toast('Tap Add or clear the text');
     if (step === 'body' && k > i && body.current.querySelector('input[aria-label="New body issue"]')?.value.trim()) return toast('Rate it or clear the name');
+    if (step === 'lift' && k > i) save({ reviewedMoments:true });
     if (step === 'body' && k > i && ctx.body.ask && !doc?.bodyAsked) save({ bodyAsked: true });
     setDir(k > i ? 1 : -1); setTyped(false); setLive(null); setI(k); localStorage.setItem('hq-report', key + (ctx.steps[k] || 'report')); };
   const close = () => { clearTimeout(beat.current); buzz(); go(day === dayKey() ? 'today' : 'journal'); };
@@ -315,7 +326,7 @@ const WANTED = { yes: 'Wanted, did it', partly: 'Wanted, partly did', no: 'Wante
 
 /** Timed things to read, nothing to answer. */
 function Extras({ day }) { const cal = feed('calendar')?.data?.events, box = crumblFor(day, feed('crumbl')?.data);
-  return html`${gradesDue(day, cal, feed('canvas')?.data?.events) && html`<${Card} title="Grades" icon="graduation-cap" c="blue" to="school/grades"><p class="rp-insight">Add new grades</p></${Card}>`}
+  return html`${gradesDue(day, cal, feed('canvas')?.data?.events, settings().semester) && html`<${Card} title="Grades" icon="graduation-cap" c="blue" to="school/grades"><p class="rp-insight">Add new grades</p></${Card}>`}
     ${box && html`<${Card} title=${box.week ? `Crumbl, week of ${shortDate(box.week)}` : 'Crumbl this week'} icon="bowl-food" c="pink"><ul class="rp-cookies">${box.cookies.map(c => html`<li key=${c.name}>${https(c.image) && html`<img src=${c.image} alt="" width="44" height="44" loading="lazy"/>`}<div><b>${c.name}</b>${c.note && html`<small>${c.note}</small>`}</div></li>`)}</ul>${https(box.url) && html`<a class="link" href=${box.url} target="_blank" rel="noopener">Lineup</a>`}</${Card}>`}`; }
 function Memories({ day }) { const old = memories(list('checkin'), list('moment'), day);
   return old.length > 0 && html`${old.map(m => html`<${Card} key=${m.label} title=${`${m.label}, ${dayDate(m.day)}`} icon="notebook" c="violet"><ul class="rp-list">${m.texts.slice(0, 4).map((t, i) => html`<li key=${i}>${t}</li>`)}</ul></${Card}>`)}`; }

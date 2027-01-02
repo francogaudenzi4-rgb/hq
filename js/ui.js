@@ -38,8 +38,26 @@ export const Field = ({ label, hint, children }) => html`<label class="field"><s
 export function UndoButton() { useStore(); const [open, set] = useState(false), n = actions().length; if (!n && !open) return null;
   return html`<button class="icon-btn" aria-label=${`Undo, ${n} recent`} onClick=${() => { buzz(); set(true); }}><${Icon} n="arrow-counter-clockwise"/></button>${open && html`<${Sheet} title="Undo" onClose=${() => set(false)}>${n ? html`<p class="quiet">Undo any of these, in any order.</p><div>${actions().slice(0, 40).map(a => html`<div class="row" key=${a.id}><div><b>${a.title}</b><small>${a.detail}, ${ago(a.at)}</small></div><button class="chip" onClick=${() => { buzz(); undoAction(a.id); }}>Undo</button></div>`)}</div>` : html`<p class="quiet">Nothing left to undo.</p>`}</${Sheet}>`}`; }
 /** editable adds an Edit button; read it with useEditing(). */
-export function Page({ title, sub, synced, action, onAction, back, editable, children }) { const on = useEditing(); useEffect(() => () => setEditing(false), []);
-  return html`<div class="page"><header class="page-h">${back && html`<button class="icon-btn" aria-label="Back" onClick=${() => go(back)}><${Icon} n="caret-left"/></button>`}<div><h1>${title}</h1>${sub && html`<p>${sub}</p>`}<${Synced} at=${synced}/></div><${UndoButton}/>${action && (!editable || on) && html`<button class="icon-btn" aria-label=${action} onClick=${onAction}><${Icon} n="plus"/></button>`}${editable && html`<button class="chip c-gold" aria-pressed=${on} onClick=${() => { buzz(); setEditing(!on); }}>${on ? 'Done' : 'Edit'}</button>`}</header>${children}</div>`; }
+export function EditButton({on, toggle}) {
+  return html`<button class="chip c-gold hq-edit" aria-pressed=${on} onClick=${()=>{buzz(); toggle(!on); if (!on) window.scrollTo(0,0);}}>
+    <${Icon} n=${on?'check-circle':'pencil-simple'} size=${17}/>${on?'Done':'Edit'}</button>`;
+}
+const editLinks = {
+  'Stats':[['journal','Ratings & reports'],['habits','Habits'],['health','Health'],['settings/goals','Goals'],['screen','Screen Time']],
+  'More':[['settings/goals','Profile & goals'],['habits','Habits'],['settings','Connections']],
+  'About you':[['settings/goals','Profile & goals'],['journal','Reports']],
+  'Good and bad days':[['report/am','Morning report'],['report/pm','Night report']],
+  Calendar:[['settings/calendar','Google Calendar'],['settings/canvas','Canvas'],['school','Semester dates']],
+  'Files & notes':[['settings/notes','Apple Notes'],['settings/google','Drive & Gmail']],
+  Chargers:[['settings/sleeper','Fantasy league']],
+  Music:[['settings/spotify','Spotify account']], Claude:[['settings/laptop','Laptop setup']],
+  Settings:[['settings/goals','Profile & goals'],['settings/data','Account & backup']],
+};
+export function Page({ title, sub, synced, action, onAction, back, editable, children }) { const on = useEditing(), links = Object.hasOwn(editLinks,title) && (!editable || title==='About you') ? editLinks[title] : null; useEffect(() => () => setEditing(false), []);
+  return html`<div class="page"><header class="page-h">${back && html`<button class="icon-btn" aria-label="Back" onClick=${() => go(back)}><${Icon} n="caret-left"/></button>`}<div><h1>${title}</h1>${sub && html`<p>${sub}</p>`}<${Synced} at=${synced}/></div><${UndoButton}/>${action && (!editable || on) && html`<button class="icon-btn" aria-label=${action} onClick=${onAction}><${Icon} n="plus"/></button>`}</header>
+    ${(editable || links) && html`<${EditButton} on=${on} toggle=${setEditing}/>`}
+    ${on && links && html`<div class="card wide chips">${links.map(([path,name])=>html`<a href=${'#/'+path} class="chip" onClick=${buzz}>${name}</a>`)}</div>`}
+    ${children}</div>`; }
 export function Password({ value, onInput, ...rest }) { const [show, set] = useState(false); const on = e => { e.preventDefault(); set(true); }, off = () => set(false); return html`<div class="pw"><input type=${show ? 'text' : 'password'} value=${value} onInput=${onInput} ...${rest}/><button type="button" aria-label="Hold to show password" onPointerDown=${on} onPointerUp=${off} onPointerLeave=${off} onPointerCancel=${off} onContextMenu=${e => e.preventDefault()}><${Icon} n="eye" fill=${show}/></button></div>`; }
 
 /** Bottom sheet on phones, centred panel on laptops. Native dialog, so Escape and focus work. */

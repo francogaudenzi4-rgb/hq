@@ -74,7 +74,7 @@ function Main() {
   const next = todo.find(c => !c.on || c.on === here) || todo[0], count = `${done.length}/${all.length} connected`;
   return html`<${Page} title="Settings" back="more">
     <div class="wide set-cols"><${Card} title="This device" icon="device-mobile"><${Notifications}/><${LockSwitch}/></${Card}>
-    <${Card} title="App" icon="gear"><${Row} to="goals" icon="target" c="orange" title="Goals and profile" sub=${`${num(s.waterGoal)} oz, ${num(s.calorieGoal)} cal`}/><${Row} to="byhand" icon="note-pencil" title="Add by hand"/><${Row} to="data" icon="cloud-check" c="blue" title="Your data" sub="Backup, password, sign out"/></${Card}>
+    <${Card} title="App" icon="gear"><${Row} to="goals" icon="target" c="orange" title="Goals and profile" sub=${`${num(s.waterGoal)} oz, ${num(s.calorieGoal)} cal`}/><${Row} to="screen" icon="device-mobile" title="Screen Time" sub="Automatic app tracking"/><${Row} to="byhand" icon="note-pencil" title="Add by hand"/><${Row} to="data" icon="cloud-check" c="blue" title="Your data" sub="Backup, password, sign out"/></${Card}>
     ${todo.length > 0 && html`<${Card} title=${count} icon="link">${todo.map(c => html`<${Row} key=${c.id} to=${c.id} icon=${c.icon} c=${c.c} title=${c.title} end=${c === next ? 'Next' : c.on && c.on !== here ? `On your ${c.on}` : ''}/>`)}</${Card}>`}
     ${done.length > 0 && html`<${Card} title=${todo.length ? 'Connected' : count} icon="check-circle">${done.map(c => html`<${Row} key=${c.id} to=${c.id} icon=${c.icon} c=${c.c} title=${c.title} end="Done" ok/>`)}</${Card}>`}</div>
   <${QuoteLine} place="settings"/></${Page}>`;
@@ -95,7 +95,8 @@ async function loadAddress() {
   if (saved && !address) localStorage.removeItem(addressKey());
   notify();
 }
-function Address({ manage }) {
+function Address({ manage, phone }) {
+  const target=phone?address.replace('/ingest?', '/phone-time?'):address;
   const [busy, err, run] = useTask(), others = known ? known.length - (address ? 1 : 0) : 0;
   const make = () => run(async () => {
     const t = hex(crypto.getRandomValues(new Uint8Array(32))), url = `${SUPABASE_URL}/functions/v1/ingest?t=${t}`, token_hash = await print(url);
@@ -108,7 +109,7 @@ function Address({ manage }) {
     const { error } = await sb.from('ingest_tokens').delete().neq('token_hash', await print(address)); if (error) throw new Error('Could not turn off the old addresses. Try again.');
     await loadAddress(); toast('Old addresses are off');
   }); };
-  return html`<div class="address">${address ? html`<code class="token">${address}</code><button class="btn soft" onClick=${() => copy(address)}>Copy address</button><p class="quiet">Keep it private</p>`
+  return html`<div class="address">${address ? html`<code class="token">${target}</code><button class="btn soft" onClick=${() => copy(target)}>${phone?'Copy tracking address':'Copy address'}</button><p class="quiet">Keep it private</p>`
     : html`${others > 0 && html`<p class="quiet">Your old one still works</p>`}<button class="btn soft" disabled=${demo || busy || !known} onClick=${make}>${others ? 'Add an address' : 'Make my address'}</button>`}
     ${manage && address && others > 0 && html`<button class="btn bad" disabled=${busy} onClick=${drop}>Turn off old addresses (${others})</button>`}
     <${Err} text=${err}/></div>`;
@@ -121,7 +122,7 @@ function Steps({ id }) {
   const tick = (k, el) => { buzz(); if (!done[k]) burst(el); saveSettings({ guide: { ...done, [k]: !done[k] } }); };
   const list = (steps, key) => html`<ol class="guide">${steps.map((s, i) => { const k = `${key}:${i}`; return html`<li key=${k} class=${done[k] ? 'done' : ''}>
       <button class="num" aria-pressed=${!!done[k]} aria-label=${`Step ${i + 1} done`} onClick=${e => tick(k, e.currentTarget)}>${done[k] ? html`<${Icon} n="check"/>` : i + 1}</button>
-      <div><h3>${s.t}</h3>${s.d.map(l => html`<p>${l}</p>`)}${s.address && (id === 'google' && address ? html`<p>The script you copied above already has it.</p>` : html`<${Address}/>`)}${s.copy && html`<div class="chips">${s.copy.map(c => html`<button class="chip mono" aria-label=${c.length > 90 ? null : `Copy ${c}`} onClick=${() => copy(c)}>${c.length > 90 ? 'Copy this text' : c}</button>`)}</div>`}</div></li>`; })}</ol>`;
+      <div><h3>${s.t}</h3>${s.d.map(l => html`<p>${l}</p>`)}${s.address && (id === 'google' && address ? html`<p>The script you copied above already has it.</p>` : html`<${Address} phone=${id==='screen'}/>`)}${s.copy && html`<div class="chips">${s.copy.map(c => html`<button class="chip mono" aria-label=${c.length > 90 ? null : `Copy ${c}`} onClick=${() => copy(c)}>${c.length > 90 ? 'Copy this text' : c}</button>`)}</div>`}</div></li>`; })}</ol>`;
   const table = rows => html`<table class="lines"><thead><tr><th>Line</th><th>Box</th><th>Pick</th></tr></thead><tbody>${rows.map(([line, box, pick = 'Value']) => html`<tr key=${line}><td>${line}:</td><td>${box}</td><td>${pick}</td></tr>`)}</tbody></table><p class="quiet">A "?" means the name is not checked: pick the closest one.</p>`;
   const count = (steps, key) => `${steps.filter((_, i) => done[`${key}:${i}`]).length}/${steps.length} done`;
   if (g.parts) return parts.map(p => { const key = `${id}:${p.title}`; return html`<details class="card wide fold" key=${key} open=${p.open}><summary>${p.title}${p.steps && html`<small>${count(p.steps, key)}</small>`}</summary>${p.steps ? list(p.steps, key) : table(p.table)}</details>`; });
@@ -322,7 +323,23 @@ function Data() {
 
 const BY_HAND = [['school/grades', 'graduation-cap', 'Grades and GPA'], ['today', 'drop', 'Water and habits'], ['fun', 'guitar', 'Books and pages read'], ['report', 'note-pencil', 'Morning and night']];
 const ByHand = () => html`<${Card} cls="wide" title="Only you can add these" icon="note-pencil">${BY_HAND.map(([to, icon, title]) => html`<a class="row set" key=${title} href=${'#/' + to} onClick=${buzz}><span class="dot"><${Icon} n=${icon} fill/></span><div><b>${title}</b></div><${Icon} n="caret-right" size=${13}/></a>`)}</${Card}>`;
-const SCREENS = { calendar: ['Google Calendar', FeedSetup], canvas: ['Canvas', FeedSetup], sleeper: ['Sleeper', FeedSetup], letterboxd: ['Letterboxd', FeedSetup], health: ['Apple Health', PhoneSetup], photos: ['Photos', PhoneSetup], notes: ['Apple Notes', PhoneSetup], byhand: ['Add by hand', ByHand], google: ['Google Drive and Gmail', GoogleSetup], spotify: ['Spotify', SpotifySetup], laptop: ['Claude', LaptopSetup], banks: ['Banks', Banks], investing: ['Investing', Banks], polymarket: ['Polymarket', Banks], goals: ['Goals and profile', Goals], data: ['Your data', Data] };
+function PhoneTime() {
+  const last=list('phoneEvents').flatMap(r=>r.events).sort((a,b)=>b.at-a.at)[0];
+  return html`<${Card} cls="wide" title="Track selected apps" icon="device-mobile" c="cyan">
+    <b>${last ? last.name+' · '+(last.open?'opened':'closed')+' · '+new Date(last.at).toLocaleString() : 'Waiting for the first event'}</b>
+    <p class="quiet">Two automations per app. HQ records the label and arrival time only. Turn them off in Shortcuts to stop tracking.</p>
+    <a class="chip" href="#/screen">View screen time</a>
+  </${Card}>
+  <${Steps} id="screen"/>
+  <${Card} cls="wide" title="Full iPhone total · optional" icon="device-mobile" c="cyan">
+    <div class="row">1. Settings → Screen Time → App & Website Activity. Turn it on.</div>
+    <div class="row">2. See All App & Website Activity → Day. Choose your iPhone under Devices.</div>
+    <div class="row">3. Match the date in HQ. Enter the total and the apps you want to follow.</div>
+    <p class="quiet">Enter Apple’s full total by hand. It takes priority over the estimate.</p>
+    <a href="#/screen" class="btn" onClick=${buzz}>Log screen time</a>
+  </${Card}><${Card} title="Cut down on scrolling" icon="timer"><p>Screen Time → App Limits → Add Limit. Pick the apps that pull you in.</p></${Card}>`;
+}
+const SCREENS = { screen:['Screen Time',PhoneTime], calendar: ['Google Calendar', FeedSetup], canvas: ['Canvas', FeedSetup], sleeper: ['Sleeper', FeedSetup], letterboxd: ['Letterboxd', FeedSetup], health: ['Apple Health', PhoneSetup], photos: ['Photos', PhoneSetup], notes: ['Apple Notes', PhoneSetup], byhand: ['Add by hand', ByHand], google: ['Google Drive and Gmail', GoogleSetup], spotify: ['Spotify', SpotifySetup], laptop: ['Claude', LaptopSetup], banks: ['Banks', Banks], investing: ['Investing', Banks], polymarket: ['Polymarket', Banks], goals: ['Goals and profile', Goals], data: ['Your data', Data] };
 export default function Settings({ arg }) {
   useStore();
   const s = SCREENS[arg];
